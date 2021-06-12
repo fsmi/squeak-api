@@ -1,0 +1,25 @@
+# python cache files
+*.pyc
+__pycache__/
+
+# common virtualenv names
+env/
+venv/
+
+# mypy
+.mypy_cache
+
+# pytest
+.pytest_cache
+
+# coverage.py
+.coverage
+htmlcov/
+coverage.json
+coverage.xml
+*,cover
+
+# setuptools
+dist/
+build/
+*.egg-info/

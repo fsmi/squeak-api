@@ -1,0 +1,33 @@
+SETUPPY = ./setup.py
+SETUPPYOPTS =
+
+.PHONY: build sdist bdist
+build sdist bdist:
+	$(SETUPPY) $(SETUPPYOPTS) $@
+
+.PHONY: docs
+docs:
+	$(MAKE) -C docs $(format)
+
+.PHONY: test
+test:
+	python3 -m coverage run -m pytest
+	$(MAKE) -C docs doctest
+
+.PHONY: clean
+clean:
+	# python cache files
+	find -name '*.pyc' -delete
+	find -name '__pycache__' -execdir rm -rf '{}' +
+
+	# testing and coverage
+	rm -rf .mypy_cache .pytest_cache htmlcov
+	rm -f .coverage coverage.json coverage.xml
+	find -name '*,cover' -delete
+
+	# setuptools
+	rm -rf dist build
+	find -name '*.egg-info' -execdir rm -rf '{}' +
+
+	# Docs
+	$(MAKE) -C docs $@
