@@ -6,10 +6,10 @@ from enum import Enum
 import pytest
 import strawberry
 
-from squeak_api import (Deposit, DocumentId, Faculty, Lecture, LectureId,
-                        Money, OralExam, OralExamState, OralExamType, Order,
-                        OrderState, Rating, Semester, SemesterKind,
-                        SolutionType, Upload, Url, WrittenExam,
+from squeak_api import (Cursor, CursorKind, Deposit, DocumentId, Faculty,
+                        Lecture, LectureId, Money, OralExam, OralExamState,
+                        OralExamType, Order, OrderState, Rating, Semester,
+                        SemesterKind, SolutionType, Upload, Url, WrittenExam,
                         WrittenExamState, WrittenExamType)
 
 
@@ -123,6 +123,73 @@ def test_hash_money():
 
 def test_money_repr():
     assert repr(Money(10)) == "MoneyType(10)"
+
+
+def test_serialize_cursor():
+    id = uuid.uuid1(0, 0)
+    time = datetime.now()
+    assert (
+        str(Cursor(CursorKind.WRITTEN_EXAM, time, id))
+        == f"written_exam;{time.isoformat()};{id}"
+    )
+    assert (
+        str(Cursor(CursorKind.ORAL_EXAM, time, id))
+        == f"oral_exam;{time.isoformat()};{id}"
+    )
+
+
+def test_parse_cursor():
+    id = uuid.uuid1(0, 0)
+    time = datetime.now()
+    assert Cursor.parse(f"written_exam;{time.isoformat()};{id}") == Cursor(
+        CursorKind.WRITTEN_EXAM, time, id
+    )
+    assert Cursor.parse(f"oral_exam;{time.isoformat()};{id}") == Cursor(
+        CursorKind.ORAL_EXAM, time, id
+    )
+    with pytest.raises(ValueError):
+        Cursor.parse("abc")
+    with pytest.raises(ValueError):
+        Cursor.parse("a;2020;123")
+    with pytest.raises(ValueError):
+        Cursor.parse(f"abc;{time.isoformat()};{id}")
+    with pytest.raises(ValueError):
+        Cursor.parse(f"written_exam;{time.isoformat()};123")
+    with pytest.raises(ValueError):
+        Cursor.parse("written_exam")
+    with pytest.raises(ValueError):
+        Cursor.parse(f"written_exam;{time.isoformat()};{id};")
+
+
+def test_compare_cursor():
+    id = uuid.uuid1(0, 0)
+    id2 = uuid.uuid1(1, 1)
+    time = datetime.now()
+    assert Cursor(CursorKind.ORAL_EXAM, time, id) == Cursor(
+        CursorKind.ORAL_EXAM, time, id
+    )
+    assert Cursor(CursorKind.ORAL_EXAM, time, id) != Cursor(
+        CursorKind.WRITTEN_EXAM, time, id
+    )
+    assert Cursor(CursorKind.ORAL_EXAM, time, id) != Cursor(
+        CursorKind.ORAL_EXAM, time, id2
+    )
+    assert Cursor(CursorKind.ORAL_EXAM, time, id) != 0
+
+
+def test_hash_cursor():
+    id = uuid.uuid1(0, 0)
+    time = datetime.now()
+    assert hash(Cursor(CursorKind.ORAL_EXAM, time, id))
+
+
+def test_cursor_repr():
+    id = uuid.uuid1(0, 0)
+    time = datetime.now()
+    assert (
+        repr(Cursor(CursorKind.ORAL_EXAM, time, id))
+        == f"CursorType(CursorKind.ORAL_EXAM, {time}, {id})"
+    )
 
 
 @pytest.mark.parametrize(

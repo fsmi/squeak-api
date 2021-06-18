@@ -13,6 +13,8 @@ from .document import (Document, Examiner, Faculty, Lecture, OralExam,
 from .order import Deposit, Order, OrderState, Upload
 # The "Type"-suffix of the scalars is only due to a limitation of strawberry,
 # so we remove it here
+from .scalars import CursorKind
+from .scalars import CursorType as Cursor
 from .scalars import DocumentIdType as DocumentId
 from .scalars import ExaminerIdType as ExaminerId
 from .scalars import FacultyIdType as FacultyId
@@ -25,8 +27,8 @@ from .scalars import UrlType as Url
 
 __version__ = "0.0"
 __all__ = [
-    "DocumentId", "ExaminerId", "FacultyId", "LectureId", "Money", "OrderId",
-    "SemesterKind", "Semester", "Url",
+    "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
+    "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam", "OralExamState",
     "OralExamType", "Rating", "SolutionType", "WrittenExam",
     "WrittenExamState", "WrittenExamType",

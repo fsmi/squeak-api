@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import functools
 import re
+from datetime import datetime
 from enum import Enum
 from typing import Any, NewType
 from uuid import UUID
@@ -153,4 +154,65 @@ Money = strawberry.scalar(
     serialize=lambda v: str(v),
     parse_value=lambda v: MoneyType.parse(v),
     description=("format: Int (signed)\n" "unit: milli-cent"),
+)
+
+
+class CursorKind(Enum):
+    # the names of the enum variants are used for
+    # serialization/deserialization and therefore lowercase
+    WRITTEN_EXAM = "written_exam"
+    ORAL_EXAM = "oral_exam"
+    ORDER = "order"
+    UPLOAD = "upload"
+    DEPOSIT = "deposit"
+
+
+class CursorType:
+    """
+    Used for cursor-based pagination. Format is opaque for the client.
+
+    Note that a cursor is always relative to the query where it was created.
+    """
+    # Internal format: CursorKind;timestamp;id
+    # The position of the cursor is determined based on timestamp and id.
+
+    def __init__(self, kind: CursorKind, timestamp: datetime, id: UUID):
+        self.kind = kind
+        self.timestamp = timestamp
+        self.id = id
+
+    def __str__(self) -> str:
+        return f"{self.kind.value};{self.timestamp.isoformat()};{self.id}"
+
+    def __repr__(self) -> str:
+        return f"CursorType({self.kind}, {self.timestamp}, {self.id})"
+
+    def __eq__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(
+                self.kind == other.kind
+                and self.timestamp == other.timestamp
+                and self.id == other.id
+            )
+        return False
+
+    def __hash__(self) -> int:
+        return hash((self.kind, self.timestamp, self.id))
+
+    @staticmethod
+    def parse(value: str) -> CursorType:
+        split = value.split(";", 2)
+        if len(split) == 3:
+            kind = CursorKind(split[0])
+            timestamp = datetime.fromisoformat(split[1])
+            id = UUID(split[2])
+            return CursorType(kind, timestamp, id)
+        raise ValueError(f"Invalid cursor: {value}")
+
+
+Cursor = strawberry.scalar(
+    CursorType,
+    serialize=lambda v: str(v),
+    parse_value=lambda v: CursorType.parse(v),
+    description="format: opaque",
 )
