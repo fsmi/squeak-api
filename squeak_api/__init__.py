@@ -16,13 +16,14 @@ from .scalars import DocumentIdType as DocumentId
 from .scalars import ExaminerIdType as ExaminerId
 from .scalars import FacultyIdType as FacultyId
 from .scalars import LectureIdType as LectureId
+from .scalars import MoneyType as Money
 from .scalars import SemesterKind
 from .scalars import SemesterType as Semester
 from .scalars import UrlType as Url
 
 __version__ = "0.0"
 __all__ = [
-    "DocumentId", "ExaminerId", "FacultyId", "LectureId",
+    "DocumentId", "ExaminerId", "FacultyId", "LectureId", "Money",
     "SemesterKind", "Semester", "Url",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam", "OralExamState",
     "OralExamType", "Rating", "SolutionType", "WrittenExam",

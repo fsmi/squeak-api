@@ -108,3 +108,40 @@ Semester = strawberry.scalar(
     parse_value=lambda v: SemesterType.parse(v),
     description=r"format: (WS|SS) (\d{2}|\d{4})",
 )
+
+
+@functools.total_ordering
+class MoneyType:
+    def __init__(self, value: int):
+        self.value = value
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    def __repr__(self) -> str:
+        return f"MoneyType({self.value})"
+
+    def __eq__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(self.value == other.value)
+        return False
+
+    def __lt__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(self.value < other.value)
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self.value)
+
+    @staticmethod
+    def parse(input: str) -> MoneyType:
+        return MoneyType(int(input))
+
+
+Money = strawberry.scalar(
+    MoneyType,
+    serialize=lambda v: str(v),
+    parse_value=lambda v: MoneyType.parse(v),
+    description=("format: Int (signed)\n" "unit: milli-cent"),
+)

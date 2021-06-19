@@ -6,9 +6,9 @@ from enum import Enum
 import pytest
 import strawberry
 
-from squeak_api import (DocumentId, Faculty, Lecture, LectureId, OralExam,
-                        OralExamState, OralExamType, Rating, Semester,
-                        SemesterKind, SolutionType, Url, WrittenExam,
+from squeak_api import (DocumentId, Faculty, Lecture, LectureId, Money,
+                        OralExam, OralExamState, OralExamType, Rating,
+                        Semester, SemesterKind, SolutionType, Url, WrittenExam,
                         WrittenExamState, WrittenExamType)
 
 
@@ -82,6 +82,46 @@ def test_lecture_repr():
     id = LectureId(uuid.uuid1(0, 0))
     lecture = Lecture(id, "LA", Faculty(id, "Mathe"), [], None)
     assert repr(lecture) == f"<Lecture: id={id}, display_name=LA>"
+
+
+def test_serialize_money():
+    assert str(Money(0)) == "0"
+    assert str(Money(10)) == "10"
+    assert str(Money(-1)) == "-1"
+
+
+# Money is an integer type with fixed unit
+def test_parse_money():
+    assert Money.parse("0") == Money(0)
+    assert Money.parse("10") == Money(10)
+    assert Money.parse("-1") == Money(-1)
+    with pytest.raises(ValueError):
+        Money.parse("abc")
+    with pytest.raises(ValueError):
+        Money.parse("")
+    with pytest.raises(ValueError):
+        Money.parse("1.0")
+    with pytest.raises(ValueError):
+        Money.parse("1,0")
+
+
+def test_compare_money():
+    assert Money(10) == Money(10)
+    assert Money(9) < Money(10)
+    assert Money(-1) < Money(10)
+    assert Money(10) <= Money(10)
+    assert not (Money(0) < Money(-1))
+    assert Money(0) != 0
+    with pytest.raises(TypeError):
+        assert Money(0) < 0
+
+
+def test_hash_money():
+    assert hash(Money(10))
+
+
+def test_money_repr():
+    assert repr(Money(10)) == "MoneyType(10)"
 
 
 @pytest.mark.parametrize(
