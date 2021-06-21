@@ -39,6 +39,9 @@ LectureId = _define_uuid_scalar("LectureId")
 ExaminerIdType = NewType("ExaminerIdType", UUID)
 ExaminerId = _define_uuid_scalar("ExaminerId")
 
+OrderIdType = NewType("OrderIdType", UUID)
+OrderId = _define_uuid_scalar("OrderId")
+
 UrlType = NewType("UrlType", str)
 Url = strawberry.scalar(
     NewType("Url", str),

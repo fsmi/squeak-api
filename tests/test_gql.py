@@ -7,9 +7,10 @@ import pytest
 import strawberry
 
 from squeak_api import (DocumentId, Faculty, Lecture, LectureId, Money,
-                        OralExam, OralExamState, OralExamType, Rating,
-                        Semester, SemesterKind, SolutionType, Url, WrittenExam,
-                        WrittenExamState, WrittenExamType)
+                        OralExam, OralExamState, OralExamType, Order,
+                        OrderState, Rating, Semester, SemesterKind,
+                        SolutionType, Url, WrittenExam, WrittenExamState,
+                        WrittenExamType)
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -399,3 +400,50 @@ def test_written_exam_repr():
         f"<WrittenExam: id={id}, date=2000-01-01, semester=SS 2021, "
         "file=None, type=EXAM, state=DONE, >"
     )
+
+
+@pytest.mark.parametrize(
+    "tag,price",
+    [
+        ("abc", 100),
+        ("123", -1),
+    ],
+)
+def test_order(tag, price):
+    order = Order(
+        uuid.uuid1(0, 0),
+        tag,
+        OrderState.PENDING,
+        datetime.now(),
+        Money(price),
+    )
+    query = """
+        {
+            order {
+                id
+                tag
+                state
+                created
+                price
+            }
+        }
+        """
+    expected_data = {
+        "id":       to_data(order.id),
+        "tag":      to_data(order.tag),
+        "state":    to_data(order.state),
+        "created":  to_data(order.created),
+        "price":    to_data(order.price),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def order(self) -> Order:
+            return order
+
+    schema = strawberry.Schema(query=Query)
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["order"]
+    assert result == expected_data
