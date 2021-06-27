@@ -1,1 +1,21 @@
+"""
+GraphQL API implementation for Squeak.
+
+We use Strawberry_ as library, which supports static typing.
+The GraphQL definitions are generated from the corresponding Python classes
+via decorators. The entrypoints for the API are the Query and Mutation classes.
+
+.. _Strawberry: https://strawberry.rocks/
+"""
+# The "Type"-suffix of the scalars is only due to a limitation of strawberry,
+# so we remove it here
+from .scalars import DocumentIdType as DocumentId
+from .scalars import ExaminerIdType as ExaminerId
+from .scalars import FacultyIdType as FacultyId
+from .scalars import LectureIdType as LectureId
+from .scalars import UrlType as Url
+
 __version__ = "0.0"
+__all__ = [
+    "DocumentId", "ExaminerId", "FacultyId", "LectureId", "Url"
+]
