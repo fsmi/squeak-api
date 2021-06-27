@@ -9,6 +9,9 @@ the suffix)
 """
 from __future__ import annotations
 
+import functools
+import re
+from enum import Enum
 from typing import Any, NewType
 from uuid import UUID
 
@@ -40,4 +43,68 @@ UrlType = NewType("UrlType", str)
 Url = strawberry.scalar(
     NewType("Url", str),
     description="format: RFC 3986 URL",
+)
+
+
+_SEMESTER_REGEX = re.compile(r"(WS|SS) (\d{2}|\d{4})$")
+
+
+class SemesterKind(Enum):
+    WS = "WS"
+    SS = "SS"
+
+
+@functools.total_ordering
+class SemesterType:
+    def __init__(self, kind: SemesterKind, year: int):
+        self.kind = kind
+        self.year = year
+
+    def __str__(self) -> str:
+        return f"{self.kind.name} {self.year}"
+
+    def __repr__(self) -> str:
+        return f"SemesterType({self.kind!r}, {self.year!r})"
+
+    def __eq__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(self.kind == other.kind and self.year == other.year)
+        return False
+
+    def __lt__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return self.year < other.year or (
+                self.year == other.year
+                and self.kind == SemesterKind.SS
+                and other.kind == SemesterKind.WS
+            )
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash((self.kind, self.year))
+
+    @staticmethod
+    def parse(input: str) -> SemesterType:
+        match = _SEMESTER_REGEX.match(input)
+        if match:
+            kind_group = match.groups()[0]
+            year_group = match.groups()[1]
+            if kind_group == "WS":
+                kind = SemesterKind.WS
+            else:
+                assert kind_group == "SS"
+                kind = SemesterKind.SS
+            year = int(year_group)
+            if year < 100:
+                # normalize year if only two digits are used
+                year += 2000
+            return SemesterType(kind, year)
+        raise ValueError(f"Invalid semester: {input}")
+
+
+Semester = strawberry.scalar(
+    SemesterType,
+    serialize=lambda v: str(v),
+    parse_value=lambda v: SemesterType.parse(v),
+    description=r"format: (WS|SS) (\d{2}|\d{4})",
 )
