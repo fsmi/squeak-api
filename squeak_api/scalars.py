@@ -64,7 +64,7 @@ class SemesterType:
         return f"{self.kind.name} {self.year}"
 
     def __repr__(self) -> str:
-        return f"SemesterType({self.kind!r}, {self.year!r})"
+        return f"SemesterType({self.kind}, {self.year})"
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):

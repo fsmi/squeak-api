@@ -1,6 +1,35 @@
-import pytest
+import copy
+import uuid
+from datetime import date, datetime
+from enum import Enum
 
-from squeak_api import Semester, SemesterKind
+import pytest
+import strawberry
+
+from squeak_api import (DocumentId, Lecture, LectureId, OralExam,
+                        OralExamState, OralExamType, Rating, Semester,
+                        SemesterKind, SolutionType, Url, WrittenExam,
+                        WrittenExamState, WrittenExamType)
+
+
+# Different kinds of values are "serialized" in different ways by
+# the strawberry executor. Here, all cases are defined in one place.
+def to_data(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value
+    if isinstance(value, Enum):
+        return value.name
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
 
 
 def test_serialize_semester():
@@ -33,3 +62,300 @@ def test_compare_semester():
     assert Semester.parse("SS 21") < Semester.parse("WS 21")
     assert Semester.parse("SS 21") <= Semester.parse("SS 21")
     assert not (Semester.parse("SS 21") < Semester.parse("SS 21"))
+    assert Semester.parse("SS 21") != 0
+    with pytest.raises(TypeError):
+        assert Semester.parse("SS 21") < 0
+
+
+def test_hash_semester():
+    assert hash(Semester(SemesterKind.WS, 2020))
+
+
+def test_semester_repr():
+    assert (
+        repr(Semester(SemesterKind.WS, 2020))
+        == "SemesterType(SemesterKind.WS, 2020)"
+    )
+
+
+def test_lecture_repr():
+    id = LectureId(uuid.uuid1(0, 0))
+    lecture = Lecture(id=id, display_name="LA", aliases=[], comment=None)
+    assert repr(lecture) == f"<Lecture: id={id}, display_name=LA>"
+
+
+@pytest.mark.parametrize(
+    "public_comment,internal_comment,file,num_pages,published_on",
+    [
+        (None, None, None, None, None),
+        (
+            "p_comment",
+            "i_comment",
+            Url("https://uni-kasulle.de/"),
+            42,
+            date.fromisoformat("2010-10-10"),
+        ),
+        ("", "", None, -1, None),
+    ],
+)
+def test_written_exam_response(
+    public_comment, internal_comment, file, num_pages, published_on
+):
+    id = DocumentId(uuid.uuid1(0, 0))
+    doc_date = date.fromisoformat("2000-01-01")
+    doc_updated = datetime.now()
+    public = not (published_on is None)
+    written_exam = WrittenExam(
+        id=id,
+        date=doc_date,
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=public_comment,
+        internal_comment=internal_comment,
+        file=file,
+        num_pages=num_pages,
+        published_on=published_on,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=doc_updated,
+        type=WrittenExamType.EXAM,
+        solution=SolutionType.OFFICIAL,
+        state=WrittenExamState.DONE,
+    )
+    query = """
+        {
+            writtenExam {
+                id
+                date
+                semester
+                publicComment
+                file
+                numPages
+                publishedOn
+                public
+                downloadable
+                rating
+                lastUpdated
+                type
+                solution
+                state
+            }
+        }
+        """
+    expected_data = {
+        "id":               to_data(written_exam.id),
+        "date":             to_data(written_exam.date),
+        "semester":         to_data(written_exam.semester),
+        "publicComment":    to_data(written_exam.public_comment),
+        "file":             to_data(written_exam.file),
+        "numPages":         to_data(written_exam.num_pages),
+        "publishedOn":      to_data(written_exam.published_on),
+        "public":           to_data(public),
+        "downloadable":     to_data(written_exam.downloadable),
+        "rating":           to_data(written_exam.rating),
+        "lastUpdated":      to_data(written_exam.last_updated),
+        "type":             to_data(written_exam.type),
+        "solution":         to_data(written_exam.solution),
+        "state":            to_data(written_exam.state),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def written_exam(self) -> WrittenExam:
+            return written_exam
+
+    schema = strawberry.Schema(query=Query)
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["writtenExam"]
+    assert result == expected_data
+
+
+@pytest.mark.parametrize(
+    "public_comment,internal_comment,file,num_pages,published_on",
+    [
+        (None, None, None, None, None),
+        (
+            "p_comment",
+            "i_comment",
+            Url("https://uni-kasulle.de/"),
+            42,
+            date.fromisoformat("2010-10-10"),
+        ),
+        ("", "", None, -1, None),
+    ],
+)
+def test_oral_exam_response(
+    public_comment, internal_comment, file, num_pages, published_on
+):
+    id = DocumentId(uuid.uuid1(0, 0))
+    doc_date = date.fromisoformat("2000-01-01")
+    doc_updated = datetime.now()
+    public = not (published_on is None)
+    oral_exam = OralExam(
+        id=id,
+        date=doc_date,
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=public_comment,
+        internal_comment=internal_comment,
+        file=file,
+        num_pages=num_pages,
+        published_on=published_on,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=doc_updated,
+        type=OralExamType.EXAM,
+        state=OralExamState.PENDING,
+    )
+    query = """
+        {
+            oralExam {
+                id
+                date
+                semester
+                publicComment
+                file
+                numPages
+                publishedOn
+                public
+                downloadable
+                rating
+                lastUpdated
+                type
+                state
+            }
+        }
+        """
+    expected_data = {
+        "id":               to_data(oral_exam.id),
+        "date":             to_data(oral_exam.date),
+        "semester":         to_data(oral_exam.semester),
+        "publicComment":    to_data(oral_exam.public_comment),
+        "file":             to_data(oral_exam.file),
+        "numPages":         to_data(oral_exam.num_pages),
+        "publishedOn":      to_data(oral_exam.published_on),
+        "public":           to_data(public),
+        "downloadable":     to_data(oral_exam.downloadable),
+        "rating":           to_data(oral_exam.rating),
+        "lastUpdated":      to_data(oral_exam.last_updated),
+        "type":             to_data(oral_exam.type),
+        "state":            to_data(oral_exam.state),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def oral_exam(self) -> OralExam:
+            return oral_exam
+
+    schema = strawberry.Schema(query=Query)
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["oralExam"]
+    assert result == expected_data
+
+
+# documents with equal id are considered equal
+def test_oral_exam_eq():
+    id = DocumentId(uuid.uuid1(0, 0))
+    document = OralExam(
+        id=id,
+        date=date.fromisoformat("2000-01-01"),
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=None,
+        internal_comment=None,
+        file=None,
+        num_pages=None,
+        published_on=None,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=datetime.now(),
+        type=OralExamType.EXAM,
+        state=OralExamState.PENDING,
+    )
+    document2 = copy.deepcopy(document)
+    document2.public_comment = "A comment."
+    document3 = copy.deepcopy(document)
+    document3.id = DocumentId(uuid.uuid1(1, 1))
+
+    assert document == document
+    assert document == document2
+    assert document != document3
+    assert document != 0
+
+
+# documents with equal id are considered equal
+def test_written_exam_eq():
+    id = DocumentId(uuid.uuid1(0, 0))
+    document = WrittenExam(
+        id=id,
+        date=date.fromisoformat("2000-01-01"),
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=None,
+        internal_comment=None,
+        file=None,
+        num_pages=None,
+        published_on=None,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=datetime.now(),
+        type=WrittenExamType.EXAM,
+        solution=SolutionType.OFFICIAL,
+        state=WrittenExamState.DONE,
+    )
+    document2 = copy.deepcopy(document)
+    document2.public_comment = "A comment."
+    document3 = copy.deepcopy(document)
+    document3.id = DocumentId(uuid.uuid1(1, 1))
+
+    assert document == document
+    assert document == document2
+    assert document != document3
+    assert document != 0
+
+
+def test_oral_exam_repr():
+    id = DocumentId(uuid.uuid1(0, 0))
+    document = OralExam(
+        id=id,
+        date=date.fromisoformat("2000-01-01"),
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=None,
+        internal_comment=None,
+        file=None,
+        num_pages=None,
+        published_on=None,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=datetime.now(),
+        type=OralExamType.EXAM,
+        state=OralExamState.PENDING,
+    )
+    assert repr(document) == (
+        f"<OralExam: id={id}, date=2000-01-01, semester=SS 2021, "
+        "file=None, type=EXAM, state=PENDING, >"
+    )
+
+
+def test_written_exam_repr():
+    id = DocumentId(uuid.uuid1(0, 0))
+    document = WrittenExam(
+        id=id,
+        date=date.fromisoformat("2000-01-01"),
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=None,
+        internal_comment=None,
+        file=None,
+        num_pages=None,
+        published_on=None,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=datetime.now(),
+        type=WrittenExamType.EXAM,
+        solution=SolutionType.OFFICIAL,
+        state=WrittenExamState.DONE,
+    )
+    assert repr(document) == (
+        f"<WrittenExam: id={id}, date=2000-01-01, semester=SS 2021, "
+        "file=None, type=EXAM, state=DONE, >"
+    )

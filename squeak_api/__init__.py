@@ -7,6 +7,9 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 
 .. _Strawberry: https://strawberry.rocks/
 """
+from .document import (Document, Examiner, Faculty, Lecture, OralExam,
+                       OralExamState, OralExamType, Rating, SolutionType,
+                       WrittenExam, WrittenExamState, WrittenExamType)
 # The "Type"-suffix of the scalars is only due to a limitation of strawberry,
 # so we remove it here
 from .scalars import DocumentIdType as DocumentId
@@ -20,5 +23,8 @@ from .scalars import UrlType as Url
 __version__ = "0.0"
 __all__ = [
     "DocumentId", "ExaminerId", "FacultyId", "LectureId",
-    "SemesterKind", "Semester", "Url"
+    "SemesterKind", "Semester", "Url",
+    "Document", "Examiner", "Faculty", "Lecture", "OralExam", "OralExamState",
+    "OralExamType", "Rating", "SolutionType", "WrittenExam",
+    "WrittenExamState", "WrittenExamType",
 ]
