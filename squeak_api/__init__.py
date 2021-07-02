@@ -8,9 +8,11 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 .. _Strawberry: https://strawberry.rocks/
 """
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
-                       OralExamState, OralExamType, Rating, SolutionType,
-                       WrittenExam, WrittenExamState, WrittenExamType)
-from .order import Deposit, Order, OrderState, Upload
+                       OralExamCursor, OralExamState, OralExamType, Rating,
+                       SolutionType, WrittenExam, WrittenExamCursor,
+                       WrittenExamState, WrittenExamType)
+from .order import (Deposit, DepositCursor, Order, OrderCursor, OrderState,
+                    Upload, UploadCursor)
 # The "Type"-suffix of the scalars is only due to a limitation of strawberry,
 # so we remove it here
 from .scalars import CursorKind
@@ -29,8 +31,10 @@ __version__ = "0.0"
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
-    "Document", "Examiner", "Faculty", "Lecture", "OralExam", "OralExamState",
-    "OralExamType", "Rating", "SolutionType", "WrittenExam",
+    "Document", "Examiner", "Faculty", "Lecture", "OralExam",
+    "OralExamCursor", "OralExamState", "OralExamType",
+    "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",
     "WrittenExamState", "WrittenExamType",
-    "Deposit", "Order", "OrderState", "Upload"
+    "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
+    "Upload", "UploadCursor"
 ]

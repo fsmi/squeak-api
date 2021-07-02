@@ -9,8 +9,9 @@ from typing import Any, List, Optional
 
 import strawberry
 
-from .scalars import (DocumentId, DocumentIdType, ExaminerId, FacultyId,
-                      LectureId, Semester, SemesterType, Url, UrlType)
+from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
+                      FacultyId, LectureId, Semester, SemesterType, Url,
+                      UrlType)
 
 
 @strawberry.interface
@@ -230,6 +231,12 @@ class WrittenExam(Document):
         return super().__eq__(other)
 
 
+@strawberry.type
+class WrittenExamCursor:
+    results: List[WrittenExam]
+    cursor: Optional[Cursor]
+
+
 @strawberry.enum
 class WrittenExamType(Enum):
     EXAM = "EXAM"
@@ -329,6 +336,12 @@ class OralExam(Document):
     # annotation (which creates a dataclass)
     def __eq__(self, other: Any) -> bool:
         return super().__eq__(other)
+
+
+@strawberry.type
+class OralExamCursor:
+    results: List[OralExam]
+    cursor: Optional[Cursor]
 
 
 @strawberry.enum

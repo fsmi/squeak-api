@@ -6,11 +6,13 @@ from enum import Enum
 import pytest
 import strawberry
 
-from squeak_api import (Cursor, CursorKind, Deposit, DocumentId, Faculty,
-                        Lecture, LectureId, Money, OralExam, OralExamState,
-                        OralExamType, Order, OrderState, Rating, Semester,
-                        SemesterKind, SolutionType, Upload, Url, WrittenExam,
-                        WrittenExamState, WrittenExamType)
+from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
+                        Faculty, Lecture, LectureId, Money, OralExam,
+                        OralExamCursor, OralExamState, OralExamType, Order,
+                        OrderCursor, OrderState, Rating, Semester,
+                        SemesterKind, SolutionType, Upload, UploadCursor, Url,
+                        WrittenExam, WrittenExamCursor, WrittenExamState,
+                        WrittenExamType)
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -612,4 +614,71 @@ def test_upload(tag):
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["upload"]
+    assert result == expected_data
+
+
+@pytest.mark.parametrize(
+    "field_name,cursor_kind,use_none",
+    [
+        ("writtenExamCursor", CursorKind.WRITTEN_EXAM, False),
+        ("writtenExamCursor", CursorKind.WRITTEN_EXAM, True),
+        ("oralExamCursor", CursorKind.ORAL_EXAM, False),
+        ("oralExamCursor", CursorKind.ORAL_EXAM, True),
+        ("orderCursor", CursorKind.ORDER, False),
+        ("orderCursor", CursorKind.ORDER, True),
+        ("depositCursor", CursorKind.DEPOSIT, False),
+        ("depositCursor", CursorKind.DEPOSIT, True),
+        ("uploadCursor", CursorKind.UPLOAD, False),
+        ("uploadCursor", CursorKind.UPLOAD, True),
+    ],
+)
+def test_cursor_types(field_name, cursor_kind, use_none):
+    if use_none:
+        cursor = None
+    else:
+        cursor = Cursor(cursor_kind, datetime.now(), uuid.uuid1(0, 0))
+    query = (
+        "{"
+        + field_name
+        + """
+            {
+                results {
+                    id
+                }
+                cursor
+            }
+        }
+        """
+    )
+    expected_data = {
+        "results": [],
+        "cursor": to_data(cursor),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def written_exam_cursor(self) -> WrittenExamCursor:
+            return WrittenExamCursor([], cursor)
+
+        @strawberry.field
+        def oral_exam_cursor(self) -> OralExamCursor:
+            return OralExamCursor([], cursor)
+
+        @strawberry.field
+        def order_cursor(self) -> OrderCursor:
+            return OrderCursor([], cursor)
+
+        @strawberry.field
+        def deposit_cursor(self) -> DepositCursor:
+            return DepositCursor([], cursor)
+
+        @strawberry.field
+        def upload_cursor(self) -> UploadCursor:
+            return UploadCursor([], cursor)
+
+    schema = strawberry.Schema(query=Query)
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data[field_name]
     assert result == expected_data
