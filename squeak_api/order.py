@@ -7,8 +7,8 @@ from typing import List
 
 import strawberry
 
-from .document import Document
-from .scalars import Money, OrderId
+from .document import Document, Lecture
+from .scalars import DepositId, Money, OrderId
 
 
 @strawberry.type
@@ -38,3 +38,20 @@ class OrderState(Enum):
     PENDING = "PENDING"
     PAID = "PAID"
     PRINTED = "PRINTED"
+
+
+@strawberry.type
+class Deposit:
+    """
+    A deposit entry for oral exams.
+    """
+
+    id: DepositId
+    tag: str
+    """The identifier that is entered by the user."""
+
+    timestamp: datetime.datetime
+    amount: Money
+
+    def lectures(self) -> List[Lecture]:
+        raise NotImplementedError  # TODO

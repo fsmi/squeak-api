@@ -6,8 +6,8 @@ from enum import Enum
 import pytest
 import strawberry
 
-from squeak_api import (DocumentId, Faculty, Lecture, LectureId, Money,
-                        OralExam, OralExamState, OralExamType, Order,
+from squeak_api import (Deposit, DocumentId, Faculty, Lecture, LectureId,
+                        Money, OralExam, OralExamState, OralExamType, Order,
                         OrderState, Rating, Semester, SemesterKind,
                         SolutionType, Url, WrittenExam, WrittenExamState,
                         WrittenExamType)
@@ -446,4 +446,48 @@ def test_order(tag, price):
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["order"]
+    assert result == expected_data
+
+
+@pytest.mark.parametrize(
+    "tag,amount",
+    [
+        ("abc", 100),
+        ("123", -1),
+    ],
+)
+def test_deposit(tag, amount):
+    deposit = Deposit(
+        uuid.uuid1(0, 0),
+        tag,
+        datetime.now(),
+        Money(amount),
+    )
+    query = """
+        {
+            deposit {
+                id
+                tag
+                timestamp
+                amount
+            }
+        }
+        """
+    expected_data = {
+        "id":         to_data(deposit.id),
+        "tag":        to_data(deposit.tag),
+        "timestamp":  to_data(deposit.timestamp),
+        "amount":     to_data(deposit.amount),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def deposit(self) -> Deposit:
+            return deposit
+
+    schema = strawberry.Schema(query=Query)
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["deposit"]
     assert result == expected_data
