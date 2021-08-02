@@ -129,6 +129,7 @@ class Lecture:
 
     id: LectureId
     display_name: str
+    faculty: Faculty
     aliases: List[str]
     comment: Optional[str]
 

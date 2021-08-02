@@ -6,7 +6,7 @@ from enum import Enum
 import pytest
 import strawberry
 
-from squeak_api import (DocumentId, Lecture, LectureId, OralExam,
+from squeak_api import (DocumentId, Faculty, Lecture, LectureId, OralExam,
                         OralExamState, OralExamType, Rating, Semester,
                         SemesterKind, SolutionType, Url, WrittenExam,
                         WrittenExamState, WrittenExamType)
@@ -80,7 +80,7 @@ def test_semester_repr():
 
 def test_lecture_repr():
     id = LectureId(uuid.uuid1(0, 0))
-    lecture = Lecture(id=id, display_name="LA", aliases=[], comment=None)
+    lecture = Lecture(id, "LA", Faculty(id, "Mathe"), [], None)
     assert repr(lecture) == f"<Lecture: id={id}, display_name=LA>"
 
 
