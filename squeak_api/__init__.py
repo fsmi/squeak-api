@@ -10,7 +10,7 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        OralExamState, OralExamType, Rating, SolutionType,
                        WrittenExam, WrittenExamState, WrittenExamType)
-from .order import Deposit, Order, OrderState
+from .order import Deposit, Order, OrderState, Upload
 # The "Type"-suffix of the scalars is only due to a limitation of strawberry,
 # so we remove it here
 from .scalars import DocumentIdType as DocumentId
@@ -30,5 +30,5 @@ __all__ = [
     "Document", "Examiner", "Faculty", "Lecture", "OralExam", "OralExamState",
     "OralExamType", "Rating", "SolutionType", "WrittenExam",
     "WrittenExamState", "WrittenExamType",
-    "Deposit", "Order", "OrderState",
+    "Deposit", "Order", "OrderState", "Upload"
 ]

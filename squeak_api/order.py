@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import datetime
 from enum import Enum
-from typing import List
+from typing import List, Optional
 
 import strawberry
 
 from .document import Document, Lecture
-from .scalars import DepositId, Money, OrderId
+from .scalars import DepositId, Money, OrderId, UploadId
 
 
 @strawberry.type
@@ -55,3 +55,20 @@ class Deposit:
 
     def lectures(self) -> List[Lecture]:
         raise NotImplementedError  # TODO
+
+
+@strawberry.type
+class Upload:
+    """
+    A document that is uploaded by a user (e.g. a transcript of an oral exam).
+    """
+
+    id: UploadId
+    tag: Optional[str]
+    """The identifier that is entered by the user."""
+
+    timestamp: datetime.datetime
+    document: Document
+    # Note: We could also load the associated document lazily.
+    # However, clients probably almost always need the information
+    # in the document, so this would not really be beneficial.

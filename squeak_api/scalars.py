@@ -45,6 +45,9 @@ OrderId = _define_uuid_scalar("OrderId")
 DepositIdType = NewType("DepositIdType", UUID)
 DepositId = _define_uuid_scalar("DepositId")
 
+UploadIdType = NewType("UploadIdType", UUID)
+UploadId = _define_uuid_scalar("UploadId")
+
 UrlType = NewType("UrlType", str)
 Url = strawberry.scalar(
     NewType("Url", str),

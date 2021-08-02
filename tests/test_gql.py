@@ -9,8 +9,8 @@ import strawberry
 from squeak_api import (Deposit, DocumentId, Faculty, Lecture, LectureId,
                         Money, OralExam, OralExamState, OralExamType, Order,
                         OrderState, Rating, Semester, SemesterKind,
-                        SolutionType, Url, WrittenExam, WrittenExamState,
-                        WrittenExamType)
+                        SolutionType, Upload, Url, WrittenExam,
+                        WrittenExamState, WrittenExamType)
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -490,4 +490,59 @@ def test_deposit(tag, amount):
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["deposit"]
+    assert result == expected_data
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [("abc"), ("123"), (None)],
+)
+def test_upload(tag):
+    id = DocumentId(uuid.uuid1(0, 0))
+    document = WrittenExam(
+        id=id,
+        date=date.fromisoformat("2000-01-01"),
+        semester=Semester(SemesterKind.SS, 2021),
+        public_comment=None,
+        internal_comment=None,
+        file=None,
+        num_pages=None,
+        published_on=None,
+        downloadable=False,
+        rating=Rating.NEUTRAL,
+        last_updated=datetime.now(),
+        type=WrittenExamType.EXAM,
+        solution=SolutionType.OFFICIAL,
+        state=WrittenExamState.DONE,
+    )
+    upload = Upload(uuid.uuid1(1, 1), tag, datetime.now(), document)
+    query = """
+        {
+            upload {
+                id
+                tag
+                timestamp
+                document {
+                    id
+                }
+            }
+        }
+        """
+    expected_data = {
+        "id":         to_data(upload.id),
+        "tag":        to_data(upload.tag),
+        "timestamp":  to_data(upload.timestamp),
+        "document": {"id": to_data(upload.document.id)},
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def upload(self) -> Upload:
+            return upload
+
+    schema = strawberry.Schema(query=Query, types=[WrittenExam])
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["upload"]
     assert result == expected_data
