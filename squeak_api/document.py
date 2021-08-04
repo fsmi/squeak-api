@@ -7,14 +7,14 @@ import datetime
 from enum import Enum
 from typing import Any, List, Optional
 
-import strawberry
-
 from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
                       FacultyId, LectureId, Semester, SemesterType, Url,
                       UrlType)
+from .utils.gql_annotations import (gql_doc, gql_enum, gql_field,
+                                    gql_interface, gql_type)
 
 
-@strawberry.interface
+@gql_interface
 class Document:
     """
     Documents are the central data type of Squeak.
@@ -35,15 +35,15 @@ class Document:
 
     id: DocumentId
 
-    @strawberry.field
+    @gql_field
     def faculty(self) -> Faculty:
         raise NotImplementedError  # TODO
 
-    @strawberry.field
+    @gql_field
     def lectures(self) -> List[Lecture]:
         raise NotImplementedError  # TODO
 
-    @strawberry.field
+    @gql_field
     def examiners(self) -> List[Examiner]:
         raise NotImplementedError  # TODO
 
@@ -52,20 +52,22 @@ class Document:
     public_comment: Optional[str]
     # TODO: internal_comment (only with permission)
 
-    file: Optional[Url]
-    """
-    Associated PDF file (might not exist yet).
+    file: Optional[Url] = gql_doc(
+        """
+        Associated PDF file (might not exist yet).
 
-    The file is also None if the document is not downloadable and
-    the user doesn't have special permission to download it.
-    """
+        The file is also None if the document is not downloadable and
+        the user doesn't have special permission to download it.
+        """
+    )
 
-    num_pages: Optional[int]
-    """Number of pages of associated file."""
+    num_pages: Optional[int] = gql_doc(
+        """Number of pages of associated file."""
+    )
 
     published_on: Optional[datetime.date]
 
-    @strawberry.field
+    @gql_field
     def public(self) -> bool:
         """
         If not public, the object is only accessible by
@@ -73,11 +75,13 @@ class Document:
         """
         return not (self.published_on is None)
 
-    downloadable: bool
-    """Whether the file is publicly downloadable without permissions."""
+    downloadable: bool = gql_doc(
+        """Whether the file is publicly downloadable without permissions."""
+    )
 
-    rating: Rating
-    """Rating for student-created documents."""
+    rating: Rating = gql_doc(
+        """Rating for student-created documents."""
+    )
 
     last_updated: datetime.datetime
 
@@ -113,13 +117,13 @@ class Document:
         return False
 
 
-@strawberry.type
+@gql_type
 class Faculty:
     id: FacultyId
     display_name: str
 
 
-@strawberry.type
+@gql_type
 class Lecture:
     """
     Lecture to which an exam belongs.
@@ -140,13 +144,13 @@ class Lecture:
         )
 
 
-@strawberry.type
+@gql_type
 class Examiner:
     id: ExaminerId
     display_name: str
 
 
-@strawberry.enum
+@gql_enum
 class Rating(Enum):
     """
     A rating of a student-created document
@@ -164,7 +168,7 @@ class Rating(Enum):
 
 # WRITTEN EXAMS
 
-@strawberry.type
+@gql_type
 class WrittenExam(Document):
     """
     An exam that is written by the students.
@@ -231,26 +235,26 @@ class WrittenExam(Document):
         return super().__eq__(other)
 
 
-@strawberry.type
+@gql_type
 class WrittenExamCursor:
     results: List[WrittenExam]
     cursor: Optional[Cursor]
 
 
-@strawberry.enum
+@gql_enum
 class WrittenExamType(Enum):
     EXAM = "EXAM"
     MOCK = "MOCK"
 
 
-@strawberry.enum
+@gql_enum
 class SolutionType(Enum):
     OFFICIAL = "OFFICIAL"
     UNOFFICIAL = "UNOFFICIAL"
     NONE = "NONE"
 
 
-@strawberry.enum
+@gql_enum
 class WrittenExamState(Enum):
     """States from requesting to publicing a written exam."""
 
@@ -275,7 +279,7 @@ class WrittenExamState(Enum):
 
 # ORAL EXAMS
 
-@strawberry.type
+@gql_type
 class OralExam(Document):
     """
     An oral exam.
@@ -338,19 +342,19 @@ class OralExam(Document):
         return super().__eq__(other)
 
 
-@strawberry.type
+@gql_type
 class OralExamCursor:
     results: List[OralExam]
     cursor: Optional[Cursor]
 
 
-@strawberry.enum
+@gql_enum
 class OralExamType(Enum):
     EXAM = "EXAM"
     REEXAM = "REEXAM"
 
 
-@strawberry.enum
+@gql_enum
 class OralExamState(Enum):
     PENDING = "PENDING"
     """Document was uploaded by a student, but it is not checked yet."""

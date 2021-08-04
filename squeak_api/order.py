@@ -5,13 +5,12 @@ import datetime
 from enum import Enum
 from typing import List, Optional
 
-import strawberry
-
 from .document import Document, Lecture
 from .scalars import Cursor, DepositId, Money, OrderId, UploadId
+from .utils.gql_annotations import gql_doc, gql_enum, gql_type
 
 
-@strawberry.type
+@gql_type
 class Order:
     """
     An order consists of a set of documents selected by the user.
@@ -22,8 +21,9 @@ class Order:
     """
 
     id: OrderId
-    tag: str
-    """The identifier that is entered by the user."""
+    tag: str = gql_doc(
+        """The identifier that is entered by the user."""
+    )
 
     state: OrderState
     created: datetime.datetime
@@ -33,28 +33,29 @@ class Order:
         raise NotImplementedError  # TODO
 
 
-@strawberry.type
+@gql_type
 class OrderCursor:
     results: List[Order]
     cursor: Optional[Cursor]
 
 
-@strawberry.enum
+@gql_enum
 class OrderState(Enum):
     PENDING = "PENDING"
     PAID = "PAID"
     PRINTED = "PRINTED"
 
 
-@strawberry.type
+@gql_type
 class Deposit:
     """
     A deposit entry for oral exams.
     """
 
     id: DepositId
-    tag: str
-    """The identifier that is entered by the user."""
+    tag: str = gql_doc(
+        """The identifier that is entered by the user."""
+    )
 
     timestamp: datetime.datetime
     amount: Money
@@ -63,21 +64,22 @@ class Deposit:
         raise NotImplementedError  # TODO
 
 
-@strawberry.type
+@gql_type
 class DepositCursor:
     results: List[Deposit]
     cursor: Optional[Cursor]
 
 
-@strawberry.type
+@gql_type
 class Upload:
     """
     A document that is uploaded by a user (e.g. a transcript of an oral exam).
     """
 
     id: UploadId
-    tag: Optional[str]
-    """The identifier that is entered by the user."""
+    tag: Optional[str] = gql_doc(
+        """The identifier that is entered by the user."""
+    )
 
     timestamp: datetime.datetime
     document: Document
@@ -86,7 +88,7 @@ class Upload:
     # in the document, so this would not really be beneficial.
 
 
-@strawberry.type
+@gql_type
 class UploadCursor:
     results: List[Upload]
     cursor: Optional[Cursor]
