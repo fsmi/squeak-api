@@ -1,1 +1,1 @@
-strawberry-graphql >= 0.64
+strawberry-graphql >= 0.69.4
