@@ -1,0 +1,17 @@
+type Query {
+  scalarField: TestScalar!
+
+  """Function docstring."""
+  testFn: X!
+}
+
+interface Y {
+  testField1: Int!
+}
+
+"""Type docstring."""
+type X implements Y {
+  testField1: Int!
+  testField2: E!
+}
+

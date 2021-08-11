@@ -1,0 +1,84 @@
+import filecmp
+import os.path
+import re
+from tempfile import TemporaryDirectory
+
+import pytest
+import strawberry
+
+from squeak_api.utils.generate_sdl import _parse_schema, generate_sdl
+from squeak_api.utils.gql_annotations import gql_type
+
+from .generate_schema.query import schema
+
+query = (
+    'type Query {\n'
+    '  scalarField: TestScalar!\n'
+    '\n'
+    '  """Function docstring."""\n'
+    '  testFn: X!\n'
+    '}\n'
+)
+
+type_x = (
+    '"""Type docstring."""\n'
+    'type X implements Y {\n'
+    '  testField1: Int!\n'
+    '  testField2: E!\n'
+    '}\n'
+)
+
+type_y = (
+    'interface Y {\n'
+    '  testField1: Int!\n'
+    '}\n'
+)
+
+test_scalar = (
+    '"""Scalar description."""\n'
+    'scalar TestScalar\n'
+)
+
+enum = (
+    '"""An enumeration."""\n'
+    'enum E {\n'
+    '  ZERO\n'
+    '}\n'
+)
+
+
+def test_parse_schema():
+    scalars, types = _parse_schema(str(schema))
+
+    assert scalars == [test_scalar]
+    assert types["Query"] == query
+    assert types["X"] == type_x
+    assert types["Y"] == type_y
+    assert types["E"] == enum
+    assert len(types) == 4
+
+
+def test_generate_schema():
+    with TemporaryDirectory() as tmpdir:
+        generate_sdl("tests/generate_schema", tmpdir, schema)
+        assert len(os.listdir(tmpdir)) == 3
+        for filename in ["query.gql", "other.gql", "scalars.gql"]:
+            in_path = os.path.join("tests/generate_schema", filename)
+            out_path = os.path.join(tmpdir, filename)
+            assert os.path.isfile(out_path)
+            assert filecmp.cmp(in_path, out_path, shallow=False)
+
+
+def test_def_not_found():
+    @gql_type
+    class NotFoundType:
+        field: int
+
+    error_schema = strawberry.Schema(NotFoundType)
+
+    with TemporaryDirectory() as tmpdir:
+        with pytest.raises(
+            ValueError,
+            match=re.escape("NotFoundType"),
+        ):
+            generate_sdl("tests/generate_schema", tmpdir, error_schema)

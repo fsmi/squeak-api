@@ -1,0 +1,5 @@
+"""An enumeration."""
+enum E {
+  ZERO
+}
+
