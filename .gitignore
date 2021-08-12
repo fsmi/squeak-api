@@ -1,3 +1,6 @@
+# configuration
+config.cfg
+
 # python cache files
 *.pyc
 __pycache__/

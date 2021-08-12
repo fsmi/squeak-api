@@ -6,6 +6,7 @@ Welcome to the Squeak API documentation!
    :maxdepth: 2
    :caption: Contents:
 
+   internals/index
 
 
 Indices and tables

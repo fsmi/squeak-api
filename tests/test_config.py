@@ -1,0 +1,77 @@
+import re
+
+import pytest
+
+from squeak_api.config import Config
+
+
+def test_initialize():
+    cfg = Config()
+    assert not cfg.initialized
+
+    cfg.initialize("squeak_api", "tests/config/minimal.cfg")
+    assert cfg.initialized
+    assert cfg.general.site_name == "Squeak", "Defaults not set"
+    assert cfg.general.secret_key == "minimal.cfg secret-key", (
+        "Custom values not set"
+    )
+
+
+def test_not_enough_config():
+    """
+    Some values must be set in the config
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[general] secret-key: must not be empty."),
+    ):
+        cfg.initialize("squeak_api", "tests/config/empty.cfg")
+
+
+def test_no_config():
+    """
+    A config file that doesn't exist is not an error
+
+    (But the missing secret-key still is)
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[general] secret-key: must not be empty."),
+    ):
+        cfg.initialize("squeak_api", "tests/config/nonexistent_file")
+
+
+def test_multiple_config():
+    """
+    Multiple configuration files can be given.
+    They might not exist
+    """
+    cfg = Config()
+    cfg.initialize("squeak_api", [
+        "tests/config/minimal.cfg",
+        "tests/config/nonexistent_file",
+        "tests/config/empty.cfg",
+        "tests/config/sitename.cfg",
+        "tests/not/even/a/folder/.cfg",
+    ])
+    assert cfg.initialized
+
+    assert cfg.general.site_name == "Testsuite"
+    assert cfg.general.secret_key == "minimal.cfg secret-key"
+
+
+def test_overwrite_config():
+    """
+    Later files override earlier
+    """
+    cfg = Config()
+    cfg.initialize("squeak_api", [
+        "tests/config/minimal.cfg",
+        "tests/config/advanced.cfg",
+        "tests/config/sitename.cfg",
+    ])
+
+    assert cfg.general.site_name == "Testsuite"
+    assert cfg.general.secret_key == "advanced.cfg secret-key"

@@ -7,6 +7,7 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 
 .. _Strawberry: https://strawberry.rocks/
 """
+from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        OralExamCursor, OralExamState, OralExamType, Rating,
                        SolutionType, WrittenExam, WrittenExamCursor,
@@ -28,6 +29,8 @@ from .scalars import SemesterType as Semester
 from .scalars import UrlType as Url
 
 __version__ = "0.0"
+
+# Reexports
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
@@ -38,3 +41,16 @@ __all__ = [
     "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
     "Upload", "UploadCursor"
 ]
+
+__all__ += [
+    "cfg"
+]
+
+#: Global :class:`.Config` instance holding the application config.
+#:
+#: Will be initialized on application startup by :func:`squeak_api.initialize`
+cfg = Config()
+
+
+def initialize() -> None:
+    cfg.initialize(__name__, "config.cfg")
