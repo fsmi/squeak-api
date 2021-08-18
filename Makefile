@@ -14,6 +14,10 @@ test:
 	python3 -m coverage run -m pytest
 	$(MAKE) -C docs doctest
 
+.PHONY: schema
+schema:
+	python3 generate_schema_definition.py schema
+
 .PHONY: clean
 clean:
 	# python cache files
@@ -31,3 +35,6 @@ clean:
 
 	# Docs
 	$(MAKE) -C docs $@
+
+	# Schema
+	rm -rf schema

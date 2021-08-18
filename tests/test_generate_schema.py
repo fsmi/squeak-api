@@ -6,10 +6,11 @@ from tempfile import TemporaryDirectory
 import pytest
 import strawberry
 
+from squeak_api.schema import schema
 from squeak_api.utils.generate_sdl import _parse_schema, generate_sdl
 from squeak_api.utils.gql_annotations import gql_type
 
-from .generate_schema.query import schema
+from .generate_schema.query import schema as test_schema
 
 query = (
     'type Query {\n'
@@ -48,7 +49,7 @@ enum = (
 
 
 def test_parse_schema():
-    scalars, types = _parse_schema(str(schema))
+    scalars, types = _parse_schema(str(test_schema))
 
     assert scalars == [test_scalar]
     assert types["Query"] == query
@@ -60,7 +61,7 @@ def test_parse_schema():
 
 def test_generate_schema():
     with TemporaryDirectory() as tmpdir:
-        generate_sdl("tests/generate_schema", tmpdir, schema)
+        generate_sdl("tests/generate_schema", tmpdir, test_schema)
         assert len(os.listdir(tmpdir)) == 3
         for filename in ["query.gql", "other.gql", "scalars.gql"]:
             in_path = os.path.join("tests/generate_schema", filename)
@@ -82,3 +83,8 @@ def test_def_not_found():
             match=re.escape("NotFoundType"),
         ):
             generate_sdl("tests/generate_schema", tmpdir, error_schema)
+
+
+def test_generation_runs_without_error():
+    with TemporaryDirectory() as tmpdir:
+        generate_sdl("squeak_api", tmpdir, schema)

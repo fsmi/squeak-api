@@ -26,3 +26,6 @@ coverage.xml
 dist/
 build/
 *.egg-info/
+
+# GQL schema
+schema/
