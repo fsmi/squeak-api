@@ -7,12 +7,11 @@ import pytest
 import strawberry
 
 from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
-                        Faculty, Lecture, LectureId, Money, OralExam,
-                        OralExamCursor, OralExamState, OralExamType, Order,
-                        OrderCursor, OrderState, Rating, Semester,
-                        SemesterKind, SolutionType, Upload, UploadCursor, Url,
-                        WrittenExam, WrittenExamCursor, WrittenExamState,
-                        WrittenExamType)
+                        Lecture, LectureId, Money, OralExam, OralExamCursor,
+                        OralExamState, OralExamType, Order, OrderCursor,
+                        OrderState, Rating, Semester, SemesterKind,
+                        SolutionType, Upload, UploadCursor, Url, WrittenExam,
+                        WrittenExamCursor, WrittenExamState, WrittenExamType)
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -82,7 +81,7 @@ def test_semester_repr():
 
 def test_lecture_repr():
     id = LectureId(uuid.uuid1(0, 0))
-    lecture = Lecture(id, "LA", Faculty(id, "Mathe"), [], None)
+    lecture = Lecture(id, "LA", None)
     assert repr(lecture) == f"<Lecture: id={id}, display_name=LA>"
 
 

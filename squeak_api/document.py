@@ -140,22 +140,24 @@ class Lecture:
 
     id: LectureId
     display_name: str
-    faculty: Faculty
-    aliases: List[str]
     comment: Optional[str]
+
+    @gql_field
+    def aliases(self) -> List[str]:
+        raise NotImplementedError  # TODO
+
+    @gql_field
+    def faculty(self) -> Faculty:
+        raise NotImplementedError  # TODO
 
     def __init__(
         self,
         id: LectureIdType,
         display_name: str,
-        faculty: Faculty,
-        aliases: List[str],
         comment: Optional[str],
     ):
         self.id = id
         self.display_name = display_name
-        self.faculty = faculty
-        self.aliases = aliases
         self.comment = comment
 
     def __repr__(self) -> str:
