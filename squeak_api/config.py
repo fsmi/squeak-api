@@ -21,6 +21,7 @@ class Config:
     This should only be a concern during application startup.
     """
     general: GeneralConfig
+    database: DatabaseConfig
 
     def __init__(self) -> None:
         self._init = False
@@ -48,10 +49,12 @@ class Config:
         cfg.read(filenames)
 
         general = GeneralConfig._parse(cfg)
+        database = DatabaseConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
         # config from being updated
         self.general = general
+        self.database = database
         self._init = True
 
 
@@ -82,3 +85,23 @@ class GeneralConfig:
             site_name=s["site-name"],
             secret_key=s["secret-key"],
         )
+
+
+@dataclass
+class DatabaseConfig:
+    #: psql connection string for the database
+    dsn: str
+
+    def __init__(
+        self, *,
+        dsn: str,
+    ):
+        if not dsn:
+            raise ValueError("[database] dsn: must not be empty.")
+
+        self.dsn = dsn
+
+    @classmethod
+    def _parse(cls, cfg: ConfigParser) -> DatabaseConfig:
+        s = cfg["database"]
+        return cls(dsn=s["dsn"])
