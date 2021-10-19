@@ -2,6 +2,32 @@
 Squeak API
 ==========
 
+Setup for Test Database
+=======================
+
+
+Our tests expect a specific database setup.
+The setup can be done with the following steps:
+
+If not already present, the :code:`postgresql` repository needs
+to be installed for a working PostgreSQL server.
+
+Enter the psql command line as :code:`postgres` user:
+
+.. code::
+
+    sudo -i -u postgres
+    psql
+
+The tests assume the current user for database login.
+We need to create the local user and a test database in psql:
+
+.. code::
+
+    CREATE USER <local user> CREATEDB;
+    CREATE DATABASE squeak_test;
+
+
 License
 =======
 
