@@ -8,8 +8,8 @@ from enum import Enum
 from typing import Any, List, Optional
 
 from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
-                      FacultyId, LectureId, Semester, SemesterType, Url,
-                      UrlType)
+                      ExaminerIdType, FacultyId, FacultyIdType, LectureId,
+                      LectureIdType, Semester, SemesterType, Url, UrlType)
 from .utils.gql_annotations import (gql_doc, gql_enum, gql_field,
                                     gql_interface, gql_type)
 
@@ -79,9 +79,7 @@ class Document:
         """Whether the file is publicly downloadable without permissions."""
     )
 
-    rating: Rating = gql_doc(
-        """Rating for student-created documents."""
-    )
+    rating: Rating = gql_doc("""Rating for student-created documents.""")
 
     last_updated: datetime.datetime
 
@@ -122,6 +120,14 @@ class Faculty:
     id: FacultyId
     display_name: str
 
+    def __init__(
+        self,
+        id: FacultyIdType,
+        display_name: str,
+    ):
+        self.id = id
+        self.display_name = display_name
+
 
 @gql_type
 class Lecture:
@@ -138,16 +144,36 @@ class Lecture:
     aliases: List[str]
     comment: Optional[str]
 
+    def __init__(
+        self,
+        id: LectureIdType,
+        display_name: str,
+        faculty: Faculty,
+        aliases: List[str],
+        comment: Optional[str],
+    ):
+        self.id = id
+        self.display_name = display_name
+        self.faculty = faculty
+        self.aliases = aliases
+        self.comment = comment
+
     def __repr__(self) -> str:
-        return (
-            f"<Lecture: id={self.id}, display_name={self.display_name}>"
-        )
+        return f"<Lecture: id={self.id}, display_name={self.display_name}>"
 
 
 @gql_type
 class Examiner:
     id: ExaminerId
     display_name: str
+
+    def __init__(
+        self,
+        id: ExaminerIdType,
+        display_name: str,
+    ):
+        self.id = id
+        self.display_name = display_name
 
 
 @gql_enum
