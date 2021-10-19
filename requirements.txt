@@ -1,2 +1,4 @@
 strawberry-graphql >= 0.69.4
 starlette >= 0.14.1
+sqlalchemy >= 1.4.0
+psycopg2

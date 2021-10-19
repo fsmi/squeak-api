@@ -7,6 +7,7 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 
 .. _Strawberry: https://strawberry.rocks/
 """
+from . import database
 from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        OralExamCursor, OralExamState, OralExamType, Rating,
@@ -54,3 +55,4 @@ cfg = Config()
 
 def initialize() -> None:
     cfg.initialize(__name__, "config.cfg")
+    database.initialize(cfg.database.dsn)
