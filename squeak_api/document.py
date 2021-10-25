@@ -5,13 +5,19 @@ from __future__ import annotations
 
 import datetime
 from enum import Enum
-from typing import Any, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
+
+from strawberry.types import Info
 
 from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
                       ExaminerIdType, FacultyId, FacultyIdType, LectureId,
                       LectureIdType, Semester, SemesterType, Url, UrlType)
 from .utils.gql_annotations import (gql_doc, gql_enum, gql_field,
                                     gql_interface, gql_type)
+
+# necessary to break cyclic dependency
+if TYPE_CHECKING:
+    from .context import GQLContext
 
 
 @gql_interface
@@ -36,16 +42,16 @@ class Document:
     id: DocumentId
 
     @gql_field
-    def faculty(self) -> Faculty:
-        raise NotImplementedError  # TODO
+    async def faculty(self, info: Info[GQLContext, Any]) -> Faculty:
+        return await info.context.faculty_of_document.load(self.id)
 
     @gql_field
-    def lectures(self) -> List[Lecture]:
-        raise NotImplementedError  # TODO
+    async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
+        return await info.context.lectures_of_document.load(self.id)
 
     @gql_field
-    def examiners(self) -> List[Examiner]:
-        raise NotImplementedError  # TODO
+    async def examiners(self, info: Info[GQLContext, Any]) -> List[Examiner]:
+        return await info.context.examiners_of_document.load(self.id)
 
     date: datetime.date
     semester: Semester
@@ -143,12 +149,12 @@ class Lecture:
     comment: Optional[str]
 
     @gql_field
-    def aliases(self) -> List[str]:
-        raise NotImplementedError  # TODO
+    async def aliases(self, info: Info[GQLContext, Any]) -> List[str]:
+        return await info.context.aliases_of_lecture.load(self.id)
 
     @gql_field
-    def faculty(self) -> Faculty:
-        raise NotImplementedError  # TODO
+    async def faculty(self, info: Info[GQLContext, Any]) -> Faculty:
+        return await info.context.faculty_of_lecture.load(self.id)
 
     def __init__(
         self,

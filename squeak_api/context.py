@@ -1,0 +1,58 @@
+from dataclasses import dataclass
+from typing import List
+
+from strawberry.dataloader import DataLoader
+
+from . import (DepositId, Document, DocumentId, Examiner, Faculty, Lecture,
+               LectureId, OrderId)
+from .loaders import (load_aliases_of_lecture, load_documents_of_order,
+                      load_examiners_of_document, load_faculty_of_lecture,
+                      load_lectures_of_deposit, load_lectures_of_document)
+
+
+@dataclass
+class GQLContext:
+    """
+    The context that is created for each request
+    and enables lazy loading of values.
+    """
+    lectures_of_document: DataLoader[DocumentId, List[Lecture]]
+    examiners_of_document: DataLoader[DocumentId, List[Examiner]]
+    faculty_of_document: DataLoader[DocumentId, Faculty]
+    aliases_of_lecture: DataLoader[LectureId, List[str]]
+    faculty_of_lecture: DataLoader[LectureId, Faculty]
+    documents_of_order: DataLoader[OrderId, List[Document]]
+    lectures_of_deposit: DataLoader[DepositId, List[Lecture]]
+
+
+def create_context() -> GQLContext:
+    lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
+    examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
+    aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
+    faculty_of_lecture = DataLoader(load_fn=load_faculty_of_lecture)
+    documents_of_order = DataLoader(load_fn=load_documents_of_order)
+    lectures_of_deposit = DataLoader(load_fn=load_lectures_of_deposit)
+
+    # the faculty of a document is not stored separately
+    # but read from its lectures
+    async def load_faculty_of_document(
+        keys: List[DocumentId],
+    ) -> List[Faculty]:
+        return [
+            await faculty_of_lecture.load(
+                (await lectures_of_document.load(d_id))[0].id
+            )
+            for d_id in keys
+        ]
+
+    faculty_of_document = DataLoader(load_fn=load_faculty_of_document)
+
+    return GQLContext(
+        lectures_of_document,
+        examiners_of_document,
+        faculty_of_document,
+        aliases_of_lecture,
+        faculty_of_lecture,
+        documents_of_order,
+        lectures_of_deposit,
+    )

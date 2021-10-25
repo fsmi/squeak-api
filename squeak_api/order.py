@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
+
+from strawberry.types import Info
 
 from .document import Document, Lecture
 from .scalars import Cursor, DepositId, Money, OrderId, UploadId
-from .utils.gql_annotations import gql_doc, gql_enum, gql_type
+from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
+
+# necessary to break cyclic dependency
+if TYPE_CHECKING:
+    from .context import GQLContext
 
 
 @gql_type
@@ -29,8 +35,9 @@ class Order:
     created: datetime.datetime
     price: Money
 
-    def documents(self) -> List[Document]:
-        raise NotImplementedError  # TODO
+    @gql_field
+    async def documents(self, info: Info[GQLContext, Any]) -> List[Document]:
+        return await info.context.documents_of_order.load(self.id)
 
 
 @gql_type
@@ -60,8 +67,9 @@ class Deposit:
     timestamp: datetime.datetime
     amount: Money
 
-    def lectures(self) -> List[Lecture]:
-        raise NotImplementedError  # TODO
+    @gql_field
+    async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
+        return await info.context.lectures_of_deposit.load(self.id)
 
 
 @gql_type

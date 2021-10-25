@@ -1,19 +1,26 @@
 import uuid
+from datetime import datetime
+from typing import Any
 
 import pytest
+import strawberry
+from strawberry.types import Info
 
-from squeak_api import Lecture, database
+from squeak_api import database
+from squeak_api.context import GQLContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lecture_alias, lectures,
                                  order_document, orders)
-from squeak_api.document import Examiner, Faculty
+from squeak_api.document import (Document, Examiner, Faculty, Lecture,
+                                 WrittenExam)
 from squeak_api.loaders import (load_aliases_of_lecture,
                                 load_documents_of_order,
                                 load_examiners_of_document,
                                 load_faculty_of_lecture,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document)
+from squeak_api.order import Deposit, Order, OrderState
 
 from .test_db import create_deposit, create_document, create_lecture, setup_db
 
@@ -31,6 +38,7 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
+ORDER_X = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -82,6 +90,7 @@ def setup_data():
             [
                 {"order_id": ORDER_0, "state": "pending"},
                 {"order_id": ORDER_1, "state": "printed"},
+                {"order_id": ORDER_X, "state": "pending"},
             ],
         )
         con.execute(
@@ -124,6 +133,7 @@ def setup_data():
                 {"order_id": ORDER_0, "document_id": DOCUMENT_1},
                 {"order_id": ORDER_0, "document_id": DOCUMENT_2},
                 {"order_id": ORDER_1, "document_id": DOCUMENT_0},
+                {"order_id": ORDER_X, "document_id": DOCUMENT_0},
             ],
         )
         con.execute(
@@ -235,3 +245,71 @@ async def test_load_documents_of_order():
     entry_1 = document_list[1]
     assert len(entry_1) == 1
     assert entry_1[0].id == DOCUMENT_0
+
+
+@pytest.mark.asyncio
+async def test_gql_query():
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        async def document(self, info: Info[GQLContext, Any]) -> Document:
+            # a small hack to get document_0
+            return (await info.context.documents_of_order.load(ORDER_X))[0]
+
+        @strawberry.field
+        def order(self) -> Order:
+            return Order(ORDER_X, "x", OrderState.PENDING, datetime.now(), 0)
+
+        @strawberry.field
+        def deposit(self) -> Deposit:
+            return Deposit(DEPOSIT_1, "0", datetime.now(), 0)
+
+    schema = strawberry.Schema(query=Query, types=[WrittenExam])
+    query = """
+        {
+            document {
+                faculty {
+                    id
+                }
+                lectures {
+                    id
+                    aliases
+                    faculty {
+                        id
+                    }
+                }
+                examiners {
+                    id
+                }
+            }
+            order {
+                documents {
+                    id
+                }
+            }
+            deposit {
+                lectures {
+                    id
+                }
+            }
+        }
+        """
+
+    result = (await schema.execute(query, context_value=create_context())).data
+    assert result["document"] == {
+        "faculty": {"id": str(FACULTY_0)},
+        "lectures": [
+            {
+                "id": str(LECTURE_0),
+                "aliases": ["Grundbegriffe"],
+                "faculty": {"id": str(FACULTY_0)},
+            }
+        ],
+        "examiners": [{"id": str(EXAMINER_0)}],
+    }
+    assert result["order"] == {
+        "documents": [{"id": str(DOCUMENT_0)}],
+    }
+    assert result["deposit"] == {
+        "lectures": [{"id": str(LECTURE_0)}],
+    }
