@@ -21,6 +21,9 @@ Timestamp = sqlalchemy.types.TIMESTAMP
 now = sqlalchemy.func.now
 ForeignKey = sqlalchemy.ForeignKey
 
+order_state = Enum(
+    "pending", "paid", "printed", metadata=_metadata, name="order_state"
+)
 document_type = Enum(
     "written",
     "written_test",
@@ -36,6 +39,43 @@ rating = Enum(
     metadata=_metadata,
     name="rating",
 )
+
+orders = Table(
+    "orders",
+    _metadata,
+    Column(
+        "order_id",
+        Uuid(as_uuid=True),
+        primary_key=True,
+    ),
+    Column("state", order_state, server_default="pending", nullable=False),
+    Column("user_identifier", String, default=None),
+    Column("created", Timestamp, default=now(), nullable=False),
+)
+
+deposits = sqlalchemy.Table(
+    "deposits",
+    _metadata,
+    Column("deposit_id", Integer, autoincrement=True, primary_key=True),
+    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
+    Column("value", Integer, nullable=False),
+)
+
+deposit_lecture = sqlalchemy.Table(
+    "deposit_lecture",
+    _metadata,
+    Column("deposit_id", ForeignKey("deposits.deposit_id"), primary_key=True),
+    Column("lecture_id", ForeignKey("lectures.lecture_id"), primary_key=True),
+)
+
+uploads = sqlalchemy.Table(
+    "uploads",
+    _metadata,
+    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
+    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
+    Column("user_identifier", String, default="", nullable=False),
+)
+
 documents = sqlalchemy.Table(
     "documents",
     _metadata,
@@ -112,6 +152,13 @@ examiners = sqlalchemy.Table(
         primary_key=True,
     ),
     Column("name", String),
+)
+
+order_document = sqlalchemy.Table(
+    "order_document",
+    _metadata,
+    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
+    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
 )
 
 _engine: Engine

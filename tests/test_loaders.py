@@ -3,16 +3,19 @@ import uuid
 import pytest
 
 from squeak_api import Lecture, database
-from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, examiners, faculties,
-                                 lecture_alias, lectures)
+from squeak_api.database import (deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lecture_alias, lectures,
+                                 order_document, orders)
 from squeak_api.document import Examiner, Faculty
 from squeak_api.loaders import (load_aliases_of_lecture,
+                                load_documents_of_order,
                                 load_examiners_of_document,
                                 load_faculty_of_lecture,
+                                load_lectures_of_deposit,
                                 load_lectures_of_document)
 
-from .test_db import create_document, create_lecture, setup_db
+from .test_db import create_deposit, create_document, create_lecture, setup_db
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -24,6 +27,10 @@ EXAMINER_1 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
+ORDER_0 = uuid.uuid4()
+ORDER_1 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
+DEPOSIT_1 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -56,8 +63,32 @@ def setup_data():
             documents.insert(),
             [
                 create_document(DOCUMENT_0),
-                create_document(DOCUMENT_1),
-                create_document(DOCUMENT_2),
+                create_document(
+                    DOCUMENT_1,
+                    internal_comment="not published",
+                    published_on=None,
+                ),
+                create_document(
+                    DOCUMENT_2,
+                    document_type="oral",
+                    filename="url",
+                    num_pages=10,
+                    data={"oral_state": "approved"},
+                ),
+            ]
+        )
+        con.execute(
+            orders.insert(),
+            [
+                {"order_id": ORDER_0, "state": "pending"},
+                {"order_id": ORDER_1, "state": "printed"},
+            ],
+        )
+        con.execute(
+            deposits.insert(),
+            [
+                create_deposit(DEPOSIT_0, ORDER_0),
+                create_deposit(DEPOSIT_1, None),
             ],
         )
         con.execute(
@@ -84,6 +115,24 @@ def setup_data():
                 {"lecture_id": LECTURE_0, "alias": "Grundbegriffe"},
                 {"lecture_id": LECTURE_2, "alias": "LA I"},
                 {"lecture_id": LECTURE_2, "alias": "Lineare Algebra"},
+            ],
+        )
+        con.execute(
+            order_document.insert(),
+            [
+                {"order_id": ORDER_0, "document_id": DOCUMENT_0},
+                {"order_id": ORDER_0, "document_id": DOCUMENT_1},
+                {"order_id": ORDER_0, "document_id": DOCUMENT_2},
+                {"order_id": ORDER_1, "document_id": DOCUMENT_0},
+            ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_1},
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_2},
+                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
             ],
         )
         con.commit()
@@ -154,3 +203,35 @@ async def test_load_faculty_of_lecture():
     faculty_list = await load_faculty_of_lecture([LECTURE_1])
     assert len(faculty_list) == 1
     assert faculty_list[0] == Faculty(FACULTY_0, "Info")
+
+
+@pytest.mark.asyncio
+async def test_load_lectures_of_deposit():
+    gbi = Lecture(LECTURE_0, "GBI", "")
+    algo = Lecture(LECTURE_1, "Algo", "")
+    la = Lecture(LECTURE_2, "LA", "")
+
+    lecture_list = await load_lectures_of_deposit([DEPOSIT_0, DEPOSIT_1])
+    assert len(lecture_list) == 2
+    assert lecture_list[0] == [gbi, algo, la]
+    assert lecture_list[1] == [gbi]
+
+    lecture_list = await load_lectures_of_deposit([DEPOSIT_1])
+    assert len(lecture_list) == 1
+    assert lecture_list[0] == [gbi]
+
+
+@pytest.mark.asyncio
+async def test_load_documents_of_order():
+    document_list = await load_documents_of_order([ORDER_0, ORDER_1])
+    assert len(document_list) == 2
+
+    entry_0 = document_list[0]
+    assert len(entry_0) == 3
+    assert entry_0[0].id == DOCUMENT_0
+    assert entry_0[1].id == DOCUMENT_1
+    assert entry_0[2].id == DOCUMENT_2
+
+    entry_1 = document_list[1]
+    assert len(entry_1) == 1
+    assert entry_1[0].id == DOCUMENT_0

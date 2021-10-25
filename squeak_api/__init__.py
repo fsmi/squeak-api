@@ -19,6 +19,7 @@ from .order import (Deposit, DepositCursor, Order, OrderCursor, OrderState,
 # so we remove it here
 from .scalars import CursorKind
 from .scalars import CursorType as Cursor
+from .scalars import DepositIdType as DepositId
 from .scalars import DocumentIdType as DocumentId
 from .scalars import ExaminerIdType as ExaminerId
 from .scalars import FacultyIdType as FacultyId
@@ -35,6 +36,7 @@ __version__ = "0.0"
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
+    "DepositId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
     "OralExamCursor", "OralExamState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",

@@ -1,9 +1,12 @@
 from datetime import datetime
+from typing import Optional
 from uuid import UUID
 
+import pytest
 from sqlalchemy import text
 
-from squeak_api import database
+from squeak_api import (OralExamState, OralExamType, Rating, SolutionType,
+                        WrittenExamState, WrittenExamType, database)
 
 TEST_DB = "dbname=squeak_test"
 TYPES_DEFINITION = "database/types.sql"
@@ -90,20 +93,118 @@ def create_document(
     document_type: str = "written",
     exam_date: datetime = datetime.now(),
     semester: str = "SS2021",
-    data={},
+    public_comment: str = "",
+    internal_comment: str = "",
+    filename: str = "",
+    num_pages: int = 0,
+    published_on: Optional[datetime] = datetime.now(),
+    data={"written_state": "done", "solution": "none"},
 ):
     return {
         "document_id": id,
         "exam_date": exam_date,
         "semester": semester,
+        "public_comment": public_comment,
+        "internal_comment": internal_comment,
         "document_type": document_type,
-        "filename": "",
-        "num_pages": 0,
-        "published_on": None,
+        "filename": filename,
+        "num_pages": num_pages,
+        "published_on": published_on,
         "data": data,
     }
 
 
+def create_deposit(deposit_id: UUID, order_id: UUID, value: int = 500000):
+    return {"deposit_id": deposit_id, "order_id": order_id, "value": value}
+
+
+def _possible_enum_vals(enum_name: str):
+    with database.connect() as con:
+        return con.execute(
+            text(f"SELECT unnest(enum_range(null, null::{enum_name}));")
+        )
+
+
+@pytest.fixture(scope="module", autouse=True)
 @setup_db(dbname="db_test")
-def test_setup_db():
+def setup():
     pass
+
+
+def test_rating_values():
+    db_string_to_enum = {
+        "neutral": Rating.NEUTRAL,
+        "excellent": Rating.EXCELLENT,
+        "needs_improvement": Rating.NEEDS_IMPROVEMENT,
+    }
+
+    for (val,) in _possible_enum_vals("rating"):
+        assert Rating.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        Rating.from_db_str("")
+
+
+def test_document_type_values():
+    db_string_to_enum = {
+        "written": WrittenExamType.EXAM,
+        "written_test": WrittenExamType.MOCK,
+        "oral": OralExamType.EXAM,
+        "oral_reexam": OralExamType.REEXAM,
+    }
+    written = ["written", "written_test"]
+
+    for (val,) in _possible_enum_vals("document_type"):
+        if val in written:
+            assert WrittenExamType.from_db_str(val) == db_string_to_enum[val]
+        else:
+            assert OralExamType.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        WrittenExamType.from_db_str("")
+    with pytest.raises(ValueError):
+        OralExamType.from_db_str("")
+
+
+def test_written_state_values():
+    db_string_to_enum = {
+        "new": WrittenExamState.NEW,
+        "requested": WrittenExamState.REQUESTED,
+        "todo": WrittenExamState.TODO,
+        "done": WrittenExamState.DONE,
+        "rejected": WrittenExamState.REJECTED,
+    }
+
+    for val in db_string_to_enum.keys():
+        assert WrittenExamState.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        WrittenExamState.from_db_str("")
+
+
+def test_oral_state_values():
+    db_string_to_enum = {
+        "pending": OralExamState.PENDING,
+        "approved": OralExamState.APPROVED,
+        "rejected": OralExamState.REJECTED,
+    }
+
+    for val in db_string_to_enum.keys():
+        assert OralExamState.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        OralExamState.from_db_str("")
+
+
+def test_solution_type_values():
+    db_string_to_enum = {
+        "official": SolutionType.OFFICIAL,
+        "unofficial": SolutionType.UNOFFICIAL,
+        "none": SolutionType.NONE,
+    }
+
+    for val in db_string_to_enum.keys():
+        assert SolutionType.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        SolutionType.from_db_str("")

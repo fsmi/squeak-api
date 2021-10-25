@@ -3,15 +3,23 @@ Defines functions for lazily loading data of requested fields.
 Each of these functions is used to create a DataLoader that can be
 used by the corresponding resolver functions.
 """
-from typing import Any, Iterable, List, Tuple
+import datetime
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.sql.schema import Table
 
-from . import (DocumentId, Examiner, ExaminerId, Faculty, FacultyId, Lecture,
-               LectureId, database)
-from .database import (document_examiner, document_lecture, examiners,
-                       faculties, lecture_alias, lectures)
+from squeak_api.document import (Document, OralExam, OralExamState,
+                                 OralExamType, Rating, SolutionType,
+                                 WrittenExam, WrittenExamState,
+                                 WrittenExamType)
+
+from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
+               Lecture, LectureId, OrderId, Semester, Url, database)
+from .database import (deposit_lecture, document_examiner, document_lecture,
+                       documents, examiners, faculties, lecture_alias,
+                       lectures, order_document)
 
 
 def _into_tuples(
@@ -50,13 +58,86 @@ def _examiner_list(ids: List[UUID], names: List[str]) -> List[Examiner]:
     ]
 
 
-async def load_lectures_of_document(
-    keys: List[DocumentId],
+def _none_if_empty(val: str) -> Optional[str]:
+    if val == "":
+        return None
+    return val
+
+
+def _document_from_db_values(
+    id: UUID,
+    date: datetime.datetime,
+    semester: str,
+    public_comment: str,
+    internal_comment: str,
+    document_type: str,
+    file: str,
+    num_pages: int,
+    published_on: Optional[datetime.datetime],
+    downloadable: bool,
+    rating: str,
+    last_updated: datetime.datetime,
+    data: Dict[str, str],
+) -> Document:
+    date_val = date.date()
+    semester_val = Semester.parse(semester)
+    public_comment_val = _none_if_empty(public_comment)
+    internal_comment_val = _none_if_empty(internal_comment)
+    file_name = _none_if_empty(file)
+    file_val = None
+    if file_name:
+        file_val = Url(file_name)
+    num_pages_val = None
+    if num_pages > 0:
+        num_pages_val = num_pages
+    published_on_val = None
+    if published_on:
+        published_on_val = published_on.date()
+    rating_val = Rating.from_db_str(rating)
+
+    if document_type in ["written", "written_test"]:
+        return WrittenExam(
+            DocumentId(id),
+            date_val,
+            semester_val,
+            public_comment_val,
+            internal_comment_val,
+            file_val,
+            num_pages_val,
+            published_on_val,
+            downloadable,
+            rating_val,
+            last_updated,
+            WrittenExamType.from_db_str(document_type),
+            SolutionType.from_db_str(data["solution"]),
+            WrittenExamState.from_db_str(data["written_state"]),
+        )
+    else:
+        assert document_type in ["oral", "oral_reexam"]
+        return OralExam(
+            DocumentId(id),
+            date_val,
+            semester_val,
+            public_comment_val,
+            internal_comment_val,
+            file_val,
+            num_pages_val,
+            published_on_val,
+            downloadable,
+            rating_val,
+            last_updated,
+            OralExamType.from_db_str(document_type),
+            OralExamState.from_db_str(data["oral_state"]),
+        )
+
+
+async def _load_lectures(
+    keys: Sequence[UUID], id_to_lectures: Table, column: str
 ) -> List[List[Lecture]]:
     with database.connect() as connection:
         stmt = (
             select(
-                document_lecture.c.document_id,
+                id_to_lectures.c[column],
                 func.array_agg(
                     lectures.c.lecture_id,
                 ),
@@ -68,13 +149,13 @@ async def load_lectures_of_document(
                 ),
             )
             .select_from(
-                document_lecture.join(
+                id_to_lectures.join(
                     lectures,
-                    document_lecture.c.lecture_id == lectures.c.lecture_id,
+                    id_to_lectures.c.lecture_id == lectures.c.lecture_id,
                 )
             )
-            .where(document_lecture.c.document_id.in_(keys))
-            .group_by(document_lecture.c.document_id)
+            .where(id_to_lectures.c[column].in_(keys))
+            .group_by(id_to_lectures.c[column])
         )
         result = connection.execute(stmt)
 
@@ -83,8 +164,13 @@ async def load_lectures_of_document(
             current_lectures = _lecture_list(l_ids, l_names, l_comments)
             mapping[d_id] = current_lectures
 
-    # TODO: handling of invalid database state (i.e. no result found for id)
     return [mapping[id] for id in keys]
+
+
+async def load_lectures_of_document(
+    keys: List[DocumentId],
+) -> List[List[Lecture]]:
+    return await _load_lectures(keys, document_lecture, "document_id")
 
 
 async def load_examiners_of_document(
@@ -117,7 +203,6 @@ async def load_examiners_of_document(
             current_examiners = _examiner_list(e_ids, e_names)
             mapping[d_id] = current_examiners
 
-    # TODO: handling of invalid database state (i.e. no result found for id)
     return [mapping[id] for id in keys]
 
 
@@ -165,3 +250,66 @@ async def load_faculty_of_lecture(keys: List[LectureId]) -> List[Faculty]:
             mapping[l_id] = Faculty(FacultyId(f_id), f_name)
 
     return [mapping[id] for id in keys]
+
+
+async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                order_document.c.order_id,
+                func.array_agg(documents.c.document_id),
+                func.array_agg(documents.c.exam_date),
+                func.array_agg(documents.c.semester),
+                func.array_agg(documents.c.public_comment),
+                func.array_agg(documents.c.internal_comment),
+                func.array_agg(documents.c.document_type),
+                func.array_agg(documents.c.filename),
+                func.array_agg(documents.c.num_pages),
+                func.array_agg(documents.c.published_on),
+                func.array_agg(documents.c.downloadable),
+                func.array_agg(documents.c.rating),
+                func.array_agg(documents.c.last_updated),
+                # hstore_to_json is needed to work around
+                # an hstore parsing bug in sqlalchemy
+                func.array_agg(func.hstore_to_json(documents.c.data)),
+            )
+            .select_from(
+                order_document.join(
+                    documents,
+                    order_document.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(order_document.c.order_id.in_(keys))
+            .group_by(order_document.c.order_id)
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (
+            o_id, id_list, date_list, semester_list, public_comment_list,
+            internal_comment_list, document_type_list, file_list,
+            num_pages_list, published_on_list, downloadable_list,
+            rating_list, last_updated_list, data_list
+        ) in result:
+            mapping[o_id] = [
+                _document_from_db_values(
+                    id, date, semester, p_comm, i_comm, d_type, file,
+                    n_pages, p_on, downloadable, rating, l_updated, data
+                )
+                for id, (date, semester, p_comm, i_comm, d_type, file,
+                         n_pages, p_on, downloadable, rating, l_updated, data)
+                in _into_tuples(
+                    id_list, date_list, semester_list, public_comment_list,
+                    internal_comment_list, document_type_list, file_list,
+                    num_pages_list, published_on_list, downloadable_list,
+                    rating_list, last_updated_list, data_list
+                )
+            ]
+
+    return [mapping[id] for id in keys]
+
+
+async def load_lectures_of_deposit(
+    keys: List[DepositId],
+) -> List[List[Lecture]]:
+    return await _load_lectures(keys, deposit_lecture, "deposit_id")

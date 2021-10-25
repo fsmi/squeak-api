@@ -193,6 +193,17 @@ class Rating(Enum):
     NEEDS_IMPROVEMENT = "NEEDS_IMPROVEMENT"
     """Unofficial solutions for written exams that could be improved."""
 
+    @staticmethod
+    def from_db_str(val: str) -> Rating:
+        if val == "neutral":
+            return Rating.NEUTRAL
+        elif val == "excellent":
+            return Rating.EXCELLENT
+        elif val == "needs_improvement":
+            return Rating.NEEDS_IMPROVEMENT
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
 
 # WRITTEN EXAMS
 
@@ -274,12 +285,32 @@ class WrittenExamType(Enum):
     EXAM = "EXAM"
     MOCK = "MOCK"
 
+    @staticmethod
+    def from_db_str(val: str) -> WrittenExamType:
+        if val == "written":
+            return WrittenExamType.EXAM
+        elif val == "written_test":
+            return WrittenExamType.MOCK
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
 
 @gql_enum
 class SolutionType(Enum):
     OFFICIAL = "OFFICIAL"
     UNOFFICIAL = "UNOFFICIAL"
     NONE = "NONE"
+
+    @staticmethod
+    def from_db_str(val: str) -> SolutionType:
+        if val == "official":
+            return SolutionType.OFFICIAL
+        elif val == "unofficial":
+            return SolutionType.UNOFFICIAL
+        elif val == "none":
+            return SolutionType.NONE
+        else:
+            raise ValueError(f"Invalid value: {val}")
 
 
 @gql_enum
@@ -303,6 +334,21 @@ class WrittenExamState(Enum):
 
     REJECTED = "REJECTED"
     """The examiner doesn't want to provide the exam."""
+
+    @staticmethod
+    def from_db_str(val: str) -> WrittenExamState:
+        if val == "new":
+            return WrittenExamState.NEW
+        elif val == "requested":
+            return WrittenExamState.REQUESTED
+        elif val == "todo":
+            return WrittenExamState.TODO
+        elif val == "done":
+            return WrittenExamState.DONE
+        elif val == "rejected":
+            return WrittenExamState.REJECTED
+        else:
+            raise ValueError(f"Invalid value: {val}")
 
 
 # ORAL EXAMS
@@ -381,6 +427,15 @@ class OralExamType(Enum):
     EXAM = "EXAM"
     REEXAM = "REEXAM"
 
+    @staticmethod
+    def from_db_str(val: str) -> OralExamType:
+        if val == "oral":
+            return OralExamType.EXAM
+        elif val == "oral_reexam":
+            return OralExamType.REEXAM
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
 
 @gql_enum
 class OralExamState(Enum):
@@ -389,3 +444,14 @@ class OralExamState(Enum):
 
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
+
+    @staticmethod
+    def from_db_str(val: str) -> OralExamState:
+        if val == "pending":
+            return OralExamState.PENDING
+        elif val == "approved":
+            return OralExamState.APPROVED
+        elif val == "rejected":
+            return OralExamState.REJECTED
+        else:
+            raise ValueError(f"Invalid value: {val}")

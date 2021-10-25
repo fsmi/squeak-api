@@ -1,3 +1,9 @@
+CREATE TYPE order_state AS ENUM (
+	'pending',
+	'paid',
+	'printed'
+);
+
 CREATE TYPE document_type AS ENUM (
 	'written',
 	'written_test',

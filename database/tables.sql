@@ -11,7 +11,17 @@ CREATE TABLE IF NOT EXISTS documents (
 	downloadable boolean DEFAULT false NOT NULL,
 	rating rating DEFAULT 'neutral' NOT NULL,
 	last_updated timestamp with time zone DEFAULT now() NOT NULL,
-	data hstore NOT NULL
+	data hstore NOT NULL,
+	CONSTRAINT valid_document CHECK (
+		(document_type IN ('written', 'written_test') AND
+			(data ? 'written_state' AND
+				data->'written_state' IN ('new', 'requested', 'todo', 'done', 'rejected')) AND
+			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
+		) OR
+		(document_type IN ('oral', 'oral_reexam') AND
+			(data ? 'oral_state' AND data->'oral_state' IN ('pending', 'approved', 'rejected'))
+		)
+	)
 );
 
 CREATE OR REPLACE FUNCTION document_has_lecture_and_examiner() RETURNS trigger AS $$
@@ -36,6 +46,62 @@ CREATE CONSTRAINT TRIGGER document_insert
 	EXECUTE FUNCTION document_has_lecture_and_examiner();
 
 
+CREATE TABLE IF NOT EXISTS orders (
+	order_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	state order_state DEFAULT 'pending' NOT NULL,
+	user_identifier varchar(255) DEFAULT NULL,
+	created timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE OR REPLACE FUNCTION order_has_document() RETURNS trigger AS $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT FROM order_document WHERE order_document.order_id = NEW.order_id
+		) THEN
+			RAISE EXCEPTION 'The inserted order with id % has no associated document.', NEW.order_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER order_insert
+	AFTER INSERT OR UPDATE ON orders INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION order_has_document();
+
+
+CREATE TABLE IF NOT EXISTS deposits (
+	deposit_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	order_id uuid REFERENCES orders,
+	value integer NOT NULL
+);
+
+CREATE OR REPLACE FUNCTION deposit_has_lecture() RETURNS trigger AS $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT FROM deposit_lecture WHERE deposit_lecture.deposit_id = NEW.deposit_id
+		) THEN
+			RAISE EXCEPTION 'The inserted deposit with id % has no associated lecture.', NEW.deposit_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER deposit_insert
+	AFTER INSERT OR UPDATE ON deposits INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION deposit_has_lecture();
+
+
+CREATE TABLE IF NOT EXISTS uploads (
+	upload_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	document_id uuid REFERENCES documents NOT NULL,
+	deposit_id uuid REFERENCES deposits,
+	user_identifier varchar(255) DEFAULT '' NOT NULL,
+	CONSTRAINT uploads_identifiable CHECK (deposit_id IS NOT NULL OR user_identifier != '')
+);
+
+
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	name varchar(255) NOT NULL
@@ -54,6 +120,32 @@ CREATE TABLE IF NOT EXISTS examiners (
 	examiner_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	name varchar(255) NOT NULL
 );
+
+
+CREATE TABLE IF NOT EXISTS deposit_lecture (
+	deposit_id uuid REFERENCES deposits,
+	lecture_id uuid REFERENCES lectures,
+	PRIMARY KEY (deposit_id, lecture_id)
+);
+
+CREATE OR REPLACE FUNCTION deposit_deleted_or_has_lecture() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM deposits WHERE deposits.deposit_id = OLD.deposit_id
+		) AND NOT EXISTS (
+			SELECT FROM deposit_lecture WHERE deposit_lecture.deposit_id = OLD.deposit_id
+		)
+		THEN
+			RAISE EXCEPTION 'Tried to remove last lecture for deposit with id %.', OLD.deposit_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER deposit_lecture_delete
+	AFTER DELETE ON deposit_lecture INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION deposit_deleted_or_has_lecture();
 
 
 CREATE TABLE IF NOT EXISTS document_lecture (
@@ -113,3 +205,29 @@ CREATE TABLE IF NOT EXISTS lecture_alias (
 	alias varchar(255),
 	PRIMARY KEY (lecture_id, alias)
 );
+
+
+CREATE TABLE IF NOT EXISTS order_document (
+	order_id uuid REFERENCES orders,
+	document_id uuid REFERENCES documents,
+	PRIMARY KEY (order_id, document_id)
+);
+
+CREATE OR REPLACE FUNCTION order_deleted_or_has_document() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM orders WHERE orders.order_id = OLD.order_id
+		) AND NOT EXISTS (
+			SELECT FROM order_document WHERE order_document.order_id = OLD.order_id
+		)
+		THEN
+			RAISE EXCEPTION 'Tried to remove last document for order with id %.', OLD.order_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER order_document_delete
+	AFTER DELETE ON order_document INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION order_deleted_or_has_document();
