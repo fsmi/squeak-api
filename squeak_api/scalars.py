@@ -56,7 +56,7 @@ Url = strawberry.scalar(
 )
 
 
-_SEMESTER_REGEX = re.compile(r"(WS|SS) (\d{2}|\d{4})$")
+_SEMESTER_REGEX = re.compile(r"(WS|SS) ?(\d{2}|\d{4})$")
 
 
 class SemesterKind(Enum):
@@ -116,7 +116,7 @@ Semester = strawberry.scalar(
     SemesterType,
     serialize=lambda v: str(v),
     parse_value=lambda v: SemesterType.parse(v),
-    description=r"format: (WS|SS) (\d{2}|\d{4})",
+    description=r"format: (WS|SS) ?(\d{2}|\d{4})",
 )
 
 

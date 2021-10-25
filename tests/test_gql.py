@@ -42,6 +42,7 @@ def test_serialize_semester():
 
 def test_parse_semester():
     assert Semester.parse("WS 2020") == Semester(SemesterKind.WS, 2020)
+    assert Semester.parse("WS2020") == Semester(SemesterKind.WS, 2020)
     assert Semester.parse("SS 21") == Semester(SemesterKind.SS, 2021)
     with pytest.raises(ValueError):
         Semester.parse("abc")
@@ -49,8 +50,6 @@ def test_parse_semester():
         Semester.parse("WW 2020")
     with pytest.raises(ValueError):
         Semester.parse("WWS 2020")
-    with pytest.raises(ValueError):
-        Semester.parse("WS00")
     with pytest.raises(ValueError):
         Semester.parse("WS 1")
     with pytest.raises(ValueError):
