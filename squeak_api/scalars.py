@@ -113,7 +113,7 @@ class SemesterType:
 
 
 Semester = strawberry.scalar(
-    SemesterType,
+    NewType("Semester", SemesterType),
     serialize=lambda v: str(v),
     parse_value=lambda v: SemesterType.parse(v),
     description=r"format: (WS|SS) ?(\d{2}|\d{4})",
@@ -150,7 +150,7 @@ class MoneyType:
 
 
 Money = strawberry.scalar(
-    MoneyType,
+    NewType("Money", MoneyType),
     serialize=lambda v: str(v),
     parse_value=lambda v: MoneyType.parse(v),
     description=("format: Int (signed)\n" "unit: milli-cent"),
@@ -211,7 +211,7 @@ class CursorType:
 
 
 Cursor = strawberry.scalar(
-    CursorType,
+    NewType("Cursor", CursorType),
     serialize=lambda v: str(v),
     parse_value=lambda v: CursorType.parse(v),
     description="format: opaque",
