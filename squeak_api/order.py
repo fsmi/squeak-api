@@ -27,7 +27,9 @@ class Order:
     """
 
     id: OrderId
-    tag: str = gql_doc("""The identifier that is entered by the user.""")
+    tag: Optional[str] = gql_doc(
+        """The identifier that is entered by the user."""
+    )
     state: OrderState
     created: datetime.datetime
 
@@ -44,7 +46,7 @@ class Order:
     def __init__(
         self,
         id: OrderIdType,
-        tag: str,
+        tag: Optional[str],
         state: OrderState,
         created: datetime.datetime,
     ):
@@ -65,6 +67,17 @@ class OrderState(Enum):
     PENDING = "PENDING"
     PAID = "PAID"
     PRINTED = "PRINTED"
+
+    @staticmethod
+    def from_db_str(val: str) -> OrderState:
+        if val == "pending":
+            return OrderState.PENDING
+        elif val == "paid":
+            return OrderState.PAID
+        elif val == "printed":
+            return OrderState.PRINTED
+        else:
+            raise ValueError(f"Invalid value: {val}")
 
 
 @gql_type

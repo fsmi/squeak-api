@@ -2,12 +2,15 @@ import uuid
 
 import pytest
 
-from squeak_api import database
+from squeak_api import OrderState, database
 from squeak_api.context import create_context
-from squeak_api.database import examiners, faculties, lectures
+from squeak_api.database import (document_examiner, document_lecture,
+                                 documents, examiners, faculties, lectures,
+                                 order_document, orders)
 from squeak_api.schema import schema
 
-from .test_db import create_lecture, setup_db
+from .test_db import create_document, create_lecture, setup_db
+from .test_gql import to_data
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -15,6 +18,9 @@ LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+DOCUMENT_0 = uuid.uuid4()
+ORDER_0 = uuid.uuid4()
+ORDER_1 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -40,6 +46,37 @@ def setup_data():
             [
                 {"examiner_id": EXAMINER_0, "name": "Prof. X"},
                 {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+            ],
+        )
+        con.execute(documents.insert(), [create_document(DOCUMENT_0)])
+        con.execute(
+            orders.insert(),
+            [
+                {
+                    "order_id": ORDER_0,
+                    "state": "pending",
+                    "user_identifier": "a",
+                },
+                {
+                    "order_id": ORDER_1,
+                    "state": "printed",
+                    "user_identifier": None,
+                },
+            ],
+        )
+        con.execute(
+            document_lecture.insert(),
+            [{"document_id": DOCUMENT_0, "lecture_id": LECTURE_0}],
+        )
+        con.execute(
+            document_examiner.insert(),
+            [{"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0}],
+        )
+        con.execute(
+            order_document.insert(),
+            [
+                {"order_id": ORDER_0, "document_id": DOCUMENT_0},
+                {"order_id": ORDER_1, "document_id": DOCUMENT_0},
             ],
         )
         con.commit()
@@ -79,3 +116,47 @@ def test_examiners():
     assert len(result) == 2
     assert {"id": str(EXAMINER_0)} in result
     assert {"id": str(EXAMINER_1)} in result
+
+
+def test_orders():
+    query = f"""
+        {{
+            ordersById(ids: ["{str(ORDER_0)}",
+                "{str(uuid.uuid4())}",
+                "{str(ORDER_1)}"]) {{
+                id
+                tag
+                state
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(query, context_value=create_context()).data[
+        "ordersById"
+    ]
+
+    assert result == [
+        {
+            "id": to_data(ORDER_0),
+            "tag": to_data("a"),
+            "state": to_data(OrderState.PENDING),
+        },
+        None,
+        {
+            "id": to_data(ORDER_1),
+            "tag": to_data(None),
+            "state": to_data(OrderState.PRINTED),
+        },
+    ]
+
+    query = """
+        {
+            ordersById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0

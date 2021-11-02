@@ -1,11 +1,13 @@
-from typing import List
+from typing import List, Optional
 
 import strawberry
 from sqlalchemy import select  # type: ignore[import]
 
 from . import ExaminerId, LectureId, cfg, database
-from .database import examiners, lectures
+from .database import examiners, lectures, orders
 from .document import Examiner, Lecture
+from .order import Order, OrderState
+from .scalars import OrderId
 from .utils.gql_annotations import gql_field, gql_type
 
 
@@ -46,6 +48,37 @@ class Query:
             ).select_from(examiners)
             result = connection.execute(stmt)
             return [Examiner(ExaminerId(id), name) for id, name in result]
+
+    @gql_field
+    def orders_by_id(self, ids: List[OrderId]) -> List[Optional[Order]]:
+        """
+        Returns the orders with the specified ids. If no order
+        with that id exists, the corresponding entry in the list is null.
+        """
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    orders.c.order_id,
+                    orders.c.user_identifier,
+                    orders.c.state,
+                    orders.c.created,
+                )
+                .select_from(orders)
+                .where(orders.c.order_id.in_(ids))
+            )
+            result = connection.execute(stmt)
+
+            mapping = {}
+            for row in result:
+                mapping[row.order_id] = Order(
+                    OrderId(row.order_id),
+                    row.user_identifier,
+                    OrderState.from_db_str(row.state),
+                    row.created,
+                )
+
+        return [mapping.get(id) for id in ids]
 
 
 schema = strawberry.Schema(query=Query)

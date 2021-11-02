@@ -5,8 +5,9 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 
-from squeak_api import (OralExamState, OralExamType, Rating, SolutionType,
-                        WrittenExamState, WrittenExamType, database)
+from squeak_api import (OralExamState, OralExamType, OrderState, Rating,
+                        SolutionType, WrittenExamState, WrittenExamType,
+                        database)
 
 MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
@@ -209,3 +210,17 @@ def test_solution_type_values():
 
     with pytest.raises(ValueError):
         SolutionType.from_db_str("")
+
+
+def test_order_state_values():
+    db_string_to_enum = {
+        "pending": OrderState.PENDING,
+        "paid": OrderState.PAID,
+        "printed": OrderState.PRINTED,
+    }
+
+    for (val,) in _possible_enum_vals("order_state"):
+        assert OrderState.from_db_str(val) == db_string_to_enum[val]
+
+    with pytest.raises(ValueError):
+        OrderState.from_db_str("")
