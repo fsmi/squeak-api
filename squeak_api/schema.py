@@ -3,9 +3,9 @@ from typing import List
 import strawberry
 from sqlalchemy import select  # type: ignore[import]
 
-from . import LectureId, cfg, database
-from .database import lectures
-from .document import Lecture
+from . import ExaminerId, LectureId, cfg, database
+from .database import examiners, lectures
+from .document import Examiner, Lecture
 from .utils.gql_annotations import gql_field, gql_type
 
 
@@ -35,6 +35,17 @@ class Query:
                 Lecture(LectureId(id), name, comment)
                 for id, name, comment in result
             ]
+
+    @gql_field
+    def examiners(self) -> List[Examiner]:
+        """Returns a list of all available examiners."""
+
+        with database.connect() as connection:
+            stmt = select(
+                examiners.c.examiner_id, examiners.c.name
+            ).select_from(examiners)
+            result = connection.execute(stmt)
+            return [Examiner(ExaminerId(id), name) for id, name in result]
 
 
 schema = strawberry.Schema(query=Query)

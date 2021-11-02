@@ -61,3 +61,21 @@ def test_lectures():
     assert len(result) == 2
     assert {"id": str(LECTURE_0)} in result
     assert {"id": str(LECTURE_1)} in result
+
+
+def test_examiners():
+    query = """
+        {
+            examiners {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(query, context_value=create_context()).data[
+        "examiners"
+    ]
+
+    assert len(result) == 2
+    assert {"id": str(EXAMINER_0)} in result
+    assert {"id": str(EXAMINER_1)} in result
