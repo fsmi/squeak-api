@@ -49,7 +49,7 @@ CREATE CONSTRAINT TRIGGER document_insert
 CREATE TABLE IF NOT EXISTS orders (
 	order_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	state order_state DEFAULT 'pending' NOT NULL,
-	user_identifier varchar(255) DEFAULT NULL,
+	user_identifier varchar(255),
 	created timestamp with time zone DEFAULT now() NOT NULL
 );
 

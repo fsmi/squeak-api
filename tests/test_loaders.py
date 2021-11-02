@@ -89,9 +89,21 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                {"order_id": ORDER_0, "state": "pending"},
-                {"order_id": ORDER_1, "state": "printed"},
-                {"order_id": ORDER_X, "state": "pending"},
+                {
+                    "order_id": ORDER_0,
+                    "state": "pending",
+                    "user_identifier": "a",
+                },
+                {
+                    "order_id": ORDER_1,
+                    "state": "printed",
+                    "user_identifier": "b",
+                },
+                {
+                    "order_id": ORDER_X,
+                    "state": "pending",
+                    "user_identifier": "c",
+                },
             ],
         )
         con.execute(
