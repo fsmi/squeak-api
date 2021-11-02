@@ -83,6 +83,51 @@ To verify that the server is working, we can send a test request with curl:
 The answer should look like this: :code:`{"data":{"config":{"siteName":"Squeak"}}}`
 
 
+Contributing
+============
+
+You can contribute to the project by opening a pull request, which needs to be reviewed by one of the maintainers.
+The maintainers can be contacted via the mailing list `squeak@fsmi.uni-karlsruhe.de`_.
+
+.. _squeak@fsmi.uni-karlsruhe.de: mailto:squeak@fsmi.uni-karlsruhe.de
+
+The source code is written in Python with PostgreSQL as database backend.
+We have currently the following non-Python dependencies, which are available e.g. as debian packages:
+
+.. code::
+
+  postgresql
+
+The Python dependencies (including developer dependencies) can be installed with pip using the following command:
+
+.. code::
+
+  pip3 install -r requirements-dev.txt
+
+We use a few tools for static typechecking, linting and more.
+For all source code changes, please run the following command in the top-level directory and fix any occuring errors:
+
+.. code::
+
+  isort . && mypy . && flake8 . && codespell . -S .\*
+
+Note: :code:`isort` will probably output the warning "W0503: Deprecated config options were used: not_skip".
+This is intentional and doesn't need to be fixed.
+
+Furthermore, any commits submitted in a pull request should be logical units of functionality
+(this can be achieved e.g. by reorganising the commits with :code:`git rebase -i <base branch>`).
+Specifically, each commit that adds functionality should also contain all associated tests.
+
+We use automated tests and aim for a test coverage as high as possible.
+Please try to add tests for any new functionality.
+To execute our test suit and report the coverage, run the following command:
+
+.. code::
+
+  make test
+  coverage report -m
+
+
 License
 =======
 
