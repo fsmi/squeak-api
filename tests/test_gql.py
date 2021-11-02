@@ -469,20 +469,12 @@ def test_written_exam_repr():
     )
 
 
-@pytest.mark.parametrize(
-    "tag,price",
-    [
-        ("abc", 100),
-        ("123", -1),
-    ],
-)
-def test_order(tag, price):
+def test_order():
     order = Order(
         uuid.uuid1(0, 0),
-        tag,
+        "abc",
         OrderState.PENDING,
         datetime.now(),
-        Money(price),
     )
     query = """
         {
@@ -491,7 +483,6 @@ def test_order(tag, price):
                 tag
                 state
                 created
-                price
             }
         }
         """
@@ -500,7 +491,6 @@ def test_order(tag, price):
         "tag":      to_data(order.tag),
         "state":    to_data(order.state),
         "created":  to_data(order.created),
-        "price":    to_data(order.price),
     }
 
     @strawberry.type

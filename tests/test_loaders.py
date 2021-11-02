@@ -14,7 +14,8 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  order_document, orders)
 from squeak_api.document import (Document, Examiner, Faculty, Lecture,
                                  WrittenExam)
-from squeak_api.loaders import (load_aliases_of_lecture,
+from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
+                                load_aliases_of_lecture,
                                 load_documents_of_order,
                                 load_examiners_of_document,
                                 load_faculty_of_lecture,
@@ -70,7 +71,7 @@ def setup_data():
         con.execute(
             documents.insert(),
             [
-                create_document(DOCUMENT_0),
+                create_document(DOCUMENT_0, num_pages=3),
                 create_document(
                     DOCUMENT_1,
                     internal_comment="not published",
@@ -83,7 +84,7 @@ def setup_data():
                     num_pages=10,
                     data={"oral_state": "approved"},
                 ),
-            ]
+            ],
         )
         con.execute(
             orders.insert(),
@@ -248,6 +249,17 @@ async def test_load_documents_of_order():
 
 
 @pytest.mark.asyncio
+async def test_load_num_documents_and_pages_of_order():
+    result_list = await calculate_num_documents_and_pages_of_order(
+        [ORDER_0, ORDER_1]
+    )
+    assert result_list == [(3, 13), (1, 3)]
+
+    result_list = await calculate_num_documents_and_pages_of_order([ORDER_1])
+    assert result_list == [(1, 3)]
+
+
+@pytest.mark.asyncio
 async def test_gql_query():
     @strawberry.type
     class Query:
@@ -258,7 +270,7 @@ async def test_gql_query():
 
         @strawberry.field
         def order(self) -> Order:
-            return Order(ORDER_X, "x", OrderState.PENDING, datetime.now(), 0)
+            return Order(ORDER_X, "x", OrderState.PENDING, datetime.now())
 
         @strawberry.field
         def deposit(self) -> Deposit:
@@ -286,6 +298,7 @@ async def test_gql_query():
                 documents {
                     id
                 }
+                numPages
             }
             deposit {
                 lectures {
@@ -309,6 +322,7 @@ async def test_gql_query():
     }
     assert result["order"] == {
         "documents": [{"id": str(DOCUMENT_0)}],
+        "numPages": 3,
     }
     assert result["deposit"] == {
         "lectures": [{"id": str(LECTURE_0)}],

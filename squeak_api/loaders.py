@@ -313,3 +313,36 @@ async def load_lectures_of_deposit(
     keys: List[DepositId],
 ) -> List[List[Lecture]]:
     return await _load_lectures(keys, deposit_lecture, "deposit_id")
+
+
+async def calculate_num_documents_and_pages_of_order(
+    keys: List[OrderId],
+) -> List[Tuple[int, int]]:
+    """
+    Returns tuples, where each tuple contains the number of documents
+    as first entry and the number of pages as second entry.
+    """
+
+    with database.connect() as connection:
+        stmt = (
+            select(
+                order_document.c.order_id,
+                func.count(),
+                func.sum(documents.c.num_pages),
+            )
+            .select_from(
+                order_document.join(
+                    documents,
+                    order_document.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(order_document.c.order_id.in_(keys))
+            .group_by(order_document.c.order_id)
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (order_id, count, num_pages) in result:
+            mapping[order_id] = (count, num_pages)
+
+    return [mapping[id] for id in keys]

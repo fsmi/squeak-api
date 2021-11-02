@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, List, Optional
 from strawberry.types import Info
 
 from .document import Document, Lecture
-from .scalars import Cursor, DepositId, Money, OrderId, UploadId
+from .scalars import Cursor, DepositId, Money, OrderId, OrderIdType, UploadId
 from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
@@ -27,17 +27,31 @@ class Order:
     """
 
     id: OrderId
-    tag: str = gql_doc(
-        """The identifier that is entered by the user."""
-    )
-
+    tag: str = gql_doc("""The identifier that is entered by the user.""")
     state: OrderState
     created: datetime.datetime
-    price: Money
+
+    @gql_field
+    async def num_pages(self, info: Info[GQLContext, Any]) -> int:
+        return (
+            await info.context.num_documents_and_pages_of_order.load(self.id)
+        )[1]
 
     @gql_field
     async def documents(self, info: Info[GQLContext, Any]) -> List[Document]:
         return await info.context.documents_of_order.load(self.id)
+
+    def __init__(
+        self,
+        id: OrderIdType,
+        tag: str,
+        state: OrderState,
+        created: datetime.datetime,
+    ):
+        self.id = id
+        self.tag = tag
+        self.state = state
+        self.created = created
 
 
 @gql_type
@@ -60,9 +74,7 @@ class Deposit:
     """
 
     id: DepositId
-    tag: str = gql_doc(
-        """The identifier that is entered by the user."""
-    )
+    tag: str = gql_doc("""The identifier that is entered by the user.""")
 
     timestamp: datetime.datetime
     amount: Money
