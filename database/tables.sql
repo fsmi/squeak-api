@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS orders (
 	order_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	state order_state DEFAULT 'pending' NOT NULL,
 	user_identifier varchar(255),
-	created timestamp with time zone DEFAULT now() NOT NULL
+	created timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
 CREATE OR REPLACE FUNCTION order_has_document() RETURNS trigger AS $$
@@ -75,7 +76,8 @@ CREATE TABLE IF NOT EXISTS deposits (
 	order_id uuid REFERENCES orders,
 	user_identifier varchar(255) NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
-	value integer NOT NULL
+	value integer NOT NULL,
+	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
 CREATE OR REPLACE FUNCTION deposit_has_lecture() RETURNS trigger AS $$
