@@ -116,8 +116,18 @@ def create_document(
     }
 
 
-def create_deposit(deposit_id: UUID, order_id: UUID, value: int = 500000):
-    return {"deposit_id": deposit_id, "order_id": order_id, "value": value}
+def create_deposit(
+    deposit_id: UUID,
+    order_id: UUID,
+    user_identifier: str = "id",
+    value: int = 500000,
+):
+    return {
+        "deposit_id": deposit_id,
+        "order_id": order_id,
+        "user_identifier": user_identifier,
+        "value": value,
+    }
 
 
 def _possible_enum_vals(enum_name: str):

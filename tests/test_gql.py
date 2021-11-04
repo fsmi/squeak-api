@@ -507,34 +507,34 @@ def test_order():
 
 
 @pytest.mark.parametrize(
-    "tag,amount",
+    "tag,value",
     [
         ("abc", 100),
         ("123", -1),
     ],
 )
-def test_deposit(tag, amount):
+def test_deposit(tag, value):
     deposit = Deposit(
         uuid.uuid1(0, 0),
         tag,
         datetime.now(),
-        Money(amount),
+        Money(value),
     )
     query = """
         {
             deposit {
                 id
                 tag
-                timestamp
-                amount
+                created
+                value
             }
         }
         """
     expected_data = {
         "id":         to_data(deposit.id),
         "tag":        to_data(deposit.tag),
-        "timestamp":  to_data(deposit.timestamp),
-        "amount":     to_data(deposit.amount),
+        "created":    to_data(deposit.created),
+        "value":      to_data(deposit.value),
     }
 
     @strawberry.type

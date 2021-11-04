@@ -73,6 +73,8 @@ CREATE CONSTRAINT TRIGGER order_insert
 CREATE TABLE IF NOT EXISTS deposits (
 	deposit_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	order_id uuid REFERENCES orders,
+	user_identifier varchar(255) NOT NULL,
+	created timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL
 );
 

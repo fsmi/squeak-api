@@ -89,8 +89,8 @@ class Deposit:
     id: DepositId
     tag: str = gql_doc("""The identifier that is entered by the user.""")
 
-    timestamp: datetime.datetime
-    amount: Money
+    created: datetime.datetime
+    value: Money
 
     @gql_field
     async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
