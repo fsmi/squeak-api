@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any, List, Optional
 from strawberry.types import Info
 
 from .document import Document, Lecture
-from .scalars import Cursor, DepositId, Money, OrderId, OrderIdType, UploadId
+from .scalars import (Cursor, DepositId, DepositIdType, Money, OrderId,
+                      OrderIdType, UploadId)
 from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
@@ -95,6 +96,18 @@ class Deposit:
     @gql_field
     async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
         return await info.context.lectures_of_deposit.load(self.id)
+
+    def __init__(
+        self,
+        id: DepositIdType,
+        tag: str,
+        created: datetime.datetime,
+        value: Money,
+    ):
+        self.id = id
+        self.tag = tag
+        self.created = created
+        self.value = value
 
 
 @gql_type

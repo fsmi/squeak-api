@@ -2,14 +2,14 @@ import uuid
 
 import pytest
 
-from squeak_api import OrderState, database
+from squeak_api import Money, OrderState, database
 from squeak_api.context import create_context
-from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, examiners, faculties, lectures,
-                                 order_document, orders)
+from squeak_api.database import (deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lectures, order_document, orders)
 from squeak_api.schema import schema
 
-from .test_db import create_document, create_lecture, setup_db
+from .test_db import create_deposit, create_document, create_lecture, setup_db
 from .test_gql import to_data
 
 FACULTY_0 = uuid.uuid4()
@@ -21,6 +21,8 @@ EXAMINER_1 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
+DEPOSIT_1 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -65,6 +67,13 @@ def setup_data():
             ],
         )
         con.execute(
+            deposits.insert(),
+            [
+                create_deposit(DEPOSIT_0, None, "c", 10),
+                create_deposit(DEPOSIT_1, None, "d", 20),
+            ],
+        )
+        con.execute(
             document_lecture.insert(),
             [{"document_id": DOCUMENT_0, "lecture_id": LECTURE_0}],
         )
@@ -77,6 +86,13 @@ def setup_data():
             [
                 {"order_id": ORDER_0, "document_id": DOCUMENT_0},
                 {"order_id": ORDER_1, "document_id": DOCUMENT_0},
+            ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
             ],
         )
         con.commit()
@@ -152,6 +168,50 @@ def test_orders():
     query = """
         {
             ordersById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def test_deposits():
+    query = f"""
+        {{
+            depositsById(ids: ["{str(DEPOSIT_0)}",
+                "{str(uuid.uuid4())}",
+                "{str(DEPOSIT_1)}"]) {{
+                id
+                tag
+                value
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(query, context_value=create_context()).data[
+        "depositsById"
+    ]
+
+    assert result == [
+        {
+            "id": to_data(DEPOSIT_0),
+            "tag": to_data("c"),
+            "value": to_data(Money(10)),
+        },
+        None,
+        {
+            "id": to_data(DEPOSIT_1),
+            "tag": to_data("d"),
+            "value": to_data(Money(20)),
+        },
+    ]
+
+    query = """
+        {
+            depositsById(ids: ["invalid"]) {
                 id
             }
         }

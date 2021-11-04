@@ -4,10 +4,10 @@ import strawberry
 from sqlalchemy import select  # type: ignore[import]
 
 from . import ExaminerId, LectureId, cfg, database
-from .database import examiners, lectures, orders
+from .database import deposits, examiners, lectures, orders
 from .document import Examiner, Lecture
-from .order import Order, OrderState
-from .scalars import OrderId
+from .order import Deposit, Order, OrderState
+from .scalars import DepositId, OrderId
 from .utils.gql_annotations import gql_field, gql_type
 
 
@@ -76,6 +76,37 @@ class Query:
                     row.user_identifier,
                     OrderState.from_db_str(row.state),
                     row.created,
+                )
+
+        return [mapping.get(id) for id in ids]
+
+    @gql_field
+    def deposits_by_id(self, ids: List[DepositId]) -> List[Optional[Deposit]]:
+        """
+        Returns the deposits with the specified ids. If no deposit
+        with that id exists, the corresponding entry in the list is null.
+        """
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    deposits.c.deposit_id,
+                    deposits.c.user_identifier,
+                    deposits.c.created,
+                    deposits.c.value,
+                )
+                .select_from(deposits)
+                .where(deposits.c.deposit_id.in_(ids))
+            )
+            result = connection.execute(stmt)
+
+            mapping = {}
+            for row in result:
+                mapping[row.deposit_id] = Deposit(
+                    DepositId(row.deposit_id),
+                    row.user_identifier,
+                    row.created,
+                    row.value,
                 )
 
         return [mapping.get(id) for id in ids]
