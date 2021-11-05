@@ -11,19 +11,21 @@ from squeak_api.context import GQLContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lecture_alias, lectures,
-                                 order_document, orders)
+                                 order_document, orders, uploads)
 from squeak_api.document import (Document, Examiner, Faculty, Lecture,
                                  WrittenExam)
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_aliases_of_lecture,
+                                load_document_of_upload,
                                 load_documents_of_order,
                                 load_examiners_of_document,
                                 load_faculty_of_lecture,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document)
-from squeak_api.order import Deposit, Order, OrderState
+from squeak_api.order import Deposit, Order, OrderState, Upload
 
-from .test_db import create_deposit, create_document, create_lecture, setup_db
+from .test_db import (create_deposit, create_document, create_lecture,
+                      create_upload, setup_db)
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -39,6 +41,8 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
+UPLOAD_0 = uuid.uuid4()
+UPLOAD_1 = uuid.uuid4()
 ORDER_X = uuid.uuid4()
 
 
@@ -111,6 +115,13 @@ def setup_data():
             [
                 create_deposit(DEPOSIT_0, ORDER_0),
                 create_deposit(DEPOSIT_1, None),
+            ],
+        )
+        con.execute(
+            uploads.insert(),
+            [
+                create_upload(UPLOAD_0, DOCUMENT_0),
+                create_upload(UPLOAD_1, DOCUMENT_2),
             ],
         )
         con.execute(
@@ -272,6 +283,18 @@ async def test_load_num_documents_and_pages_of_order():
 
 
 @pytest.mark.asyncio
+async def test_load_document_of_upload():
+    document_list = await load_document_of_upload([UPLOAD_0, UPLOAD_1])
+    assert len(document_list) == 2
+    assert document_list[0].id == DOCUMENT_0
+    assert document_list[1].id == DOCUMENT_2
+
+    document_list = await load_document_of_upload([UPLOAD_1])
+    assert len(document_list) == 1
+    assert document_list[0].id == DOCUMENT_2
+
+
+@pytest.mark.asyncio
 async def test_gql_query():
     @strawberry.type
     class Query:
@@ -287,6 +310,10 @@ async def test_gql_query():
         @strawberry.field
         def deposit(self) -> Deposit:
             return Deposit(DEPOSIT_1, "0", datetime.now(), 0)
+
+        @strawberry.field
+        def upload(self) -> Upload:
+            return Upload(UPLOAD_0, None, datetime.now())
 
     schema = strawberry.Schema(query=Query, types=[WrittenExam])
     query = """
@@ -317,6 +344,11 @@ async def test_gql_query():
                     id
                 }
             }
+            upload {
+                document {
+                    id
+                }
+            }
         }
         """
 
@@ -338,4 +370,7 @@ async def test_gql_query():
     }
     assert result["deposit"] == {
         "lectures": [{"id": str(LECTURE_0)}],
+    }
+    assert result["upload"] == {
+        "document": {"id": str(DOCUMENT_0)},
     }

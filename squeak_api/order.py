@@ -9,7 +9,7 @@ from strawberry.types import Info
 
 from .document import Document, Lecture
 from .scalars import (Cursor, DepositId, DepositIdType, Money, OrderId,
-                      OrderIdType, UploadId)
+                      OrderIdType, UploadId, UploadIdType)
 from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
@@ -127,11 +127,23 @@ class Upload:
         """The identifier that is entered by the user."""
     )
 
-    timestamp: datetime.datetime
-    document: Document
-    # Note: We could also load the associated document lazily.
-    # However, clients probably almost always need the information
-    # in the document, so this would not really be beneficial.
+    created: datetime.datetime
+
+    # Note: Lazy loading might not be optimal for performance in this case,
+    # but simplifies the code by simplifying the construction of uploads.
+    @gql_field
+    async def document(self, info: Info[GQLContext, Any]) -> Document:
+        return await info.context.document_of_upload.load(self.id)
+
+    def __init__(
+        self,
+        id: UploadIdType,
+        tag: Optional[str],
+        created: datetime.datetime,
+    ):
+        self.id = id
+        self.tag = tag
+        self.created = created
 
 
 @gql_type

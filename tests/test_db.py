@@ -130,6 +130,20 @@ def create_deposit(
     }
 
 
+def create_upload(
+    upload_id: UUID,
+    document_id: UUID,
+    deposit_id: Optional[UUID] = None,
+    user_identifier: Optional[str] = None,
+):
+    return {
+        "upload_id": upload_id,
+        "document_id": document_id,
+        "deposit_id": deposit_id,
+        "user_identifier": user_identifier,
+    }
+
+
 def _possible_enum_vals(enum_name: str):
     with database.connect() as con:
         return con.execute(

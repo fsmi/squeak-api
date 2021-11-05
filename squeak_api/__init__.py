@@ -28,6 +28,7 @@ from .scalars import MoneyType as Money
 from .scalars import OrderIdType as OrderId
 from .scalars import SemesterKind
 from .scalars import SemesterType as Semester
+from .scalars import UploadIdType as UploadId
 from .scalars import UrlType as Url
 
 __version__ = "0.0"
@@ -36,7 +37,7 @@ __version__ = "0.0"
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
-    "DepositId",
+    "DepositId", "UploadId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
     "OralExamCursor", "OralExamState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",

@@ -16,10 +16,10 @@ from squeak_api.document import (Document, OralExam, OralExamState,
                                  WrittenExamType)
 
 from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
-               Lecture, LectureId, OrderId, Semester, Url, database)
+               Lecture, LectureId, OrderId, Semester, UploadId, Url, database)
 from .database import (deposit_lecture, document_examiner, document_lecture,
                        documents, examiners, faculties, lecture_alias,
-                       lectures, order_document)
+                       lectures, order_document, uploads)
 
 
 def _into_tuples(
@@ -313,6 +313,48 @@ async def load_lectures_of_deposit(
     keys: List[DepositId],
 ) -> List[List[Lecture]]:
     return await _load_lectures(keys, deposit_lecture, "deposit_id")
+
+
+async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                uploads.c.upload_id,
+                documents.c.document_id,
+                documents.c.exam_date,
+                documents.c.semester,
+                documents.c.public_comment,
+                documents.c.internal_comment,
+                documents.c.document_type,
+                documents.c.filename,
+                documents.c.num_pages,
+                documents.c.published_on,
+                documents.c.downloadable,
+                documents.c.rating,
+                documents.c.last_updated,
+                documents.c.data,
+            )
+            .select_from(
+                uploads.join(
+                    documents,
+                    uploads.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(uploads.c.upload_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (
+            u_id, d_id, date, semester, p_comm, i_comm, d_type, file,
+            n_pages, p_on, downloadable, rating, l_updated, data
+        ) in result:
+            mapping[u_id] = _document_from_db_values(
+                d_id, date, semester, p_comm, i_comm, d_type, file,
+                n_pages, p_on, downloadable, rating, l_updated, data
+            )
+
+    return [mapping[id] for id in keys]
 
 
 async def calculate_num_documents_and_pages_of_order(

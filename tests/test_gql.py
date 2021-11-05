@@ -555,41 +555,20 @@ def test_deposit(tag, value):
     [("abc"), ("123"), (None)],
 )
 def test_upload(tag):
-    id = DocumentId(uuid.uuid1(0, 0))
-    document = WrittenExam(
-        id=id,
-        date=date.fromisoformat("2000-01-01"),
-        semester=Semester(SemesterKind.SS, 2021),
-        public_comment=None,
-        internal_comment=None,
-        file=None,
-        num_pages=None,
-        published_on=None,
-        downloadable=False,
-        rating=Rating.NEUTRAL,
-        last_updated=datetime.now(),
-        type=WrittenExamType.EXAM,
-        solution=SolutionType.OFFICIAL,
-        state=WrittenExamState.DONE,
-    )
-    upload = Upload(uuid.uuid1(1, 1), tag, datetime.now(), document)
+    upload = Upload(uuid.uuid1(1, 1), tag, datetime.now())
     query = """
         {
             upload {
                 id
                 tag
-                timestamp
-                document {
-                    id
-                }
+                created
             }
         }
         """
     expected_data = {
         "id":         to_data(upload.id),
         "tag":        to_data(upload.tag),
-        "timestamp":  to_data(upload.timestamp),
-        "document": {"id": to_data(upload.document.id)},
+        "created":    to_data(upload.created),
     }
 
     @strawberry.type
