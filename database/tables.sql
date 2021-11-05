@@ -100,9 +100,16 @@ CREATE CONSTRAINT TRIGGER deposit_insert
 CREATE TABLE IF NOT EXISTS uploads (
 	upload_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	document_id uuid REFERENCES documents NOT NULL,
-	deposit_id uuid REFERENCES deposits,
-	user_identifier varchar(255) DEFAULT '' NOT NULL,
-	CONSTRAINT uploads_identifiable CHECK (deposit_id IS NOT NULL OR user_identifier != '')
+
+	-- An upload either:
+	--     a) directly references the associated deposit
+	--     b) is identified by a non-empty string (user_identifier)
+	--     c) is anonymous (deposit_id and user_identifer are null)
+	deposit_id uuid REFERENCES deposits DEFAULT NULL,
+	user_identifier varchar(255),
+	created timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT valid_state CHECK (deposit_id IS NULL OR user_identifier IS NULL),
+	CONSTRAINT identifier_non_empty CHECK (user_identifier != '')
 );
 
 
