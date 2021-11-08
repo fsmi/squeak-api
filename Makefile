@@ -18,6 +18,10 @@ test:
 schema:
 	python3 generate_schema_definition.py schema
 
+.PHONY: spell
+spell:
+	codespell . -S "./.*" -S "./squeak_api/.*"
+
 .PHONY: clean
 clean:
 	# python cache files

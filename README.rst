@@ -42,7 +42,7 @@ The dependencies can be installed with pip:
 
 We need to configure the test setup for the database as described in the according section.
 If the server should be able to respond to database-related queries, we need to additionally initialize the database schema,
-which can be done with the following SQL commands (note that this requires eihter login as the :code:`postgres` user or according permissions for the local user):
+which can be done with the following SQL commands (note that this requires either login as the :code:`postgres` user or according permissions for the local user):
 
 .. code::
 
@@ -73,7 +73,7 @@ Now, a local test server can be started with the following command:
 
   uvicorn squeak_api.asgi:application
 
-After succesful startup, the server should output its URL (probably something like `http://127.0.0.1:8000`).
+After successful startup, the server should output its URL (probably something like `http://127.0.0.1:8000`).
 To verify that the server is working, we can send a test request with curl:
 
 .. code::
@@ -105,11 +105,11 @@ The Python dependencies (including developer dependencies) can be installed with
   pip3 install -r requirements-dev.txt
 
 We use a few tools for static typechecking, linting and more.
-For all source code changes, please run the following command in the top-level directory and fix any occuring errors:
+For all source code changes, please run the following command in the top-level directory and fix any occurring errors:
 
 .. code::
 
-  isort . && mypy . && flake8 . && codespell . -S .\*
+  isort . && mypy . && flake8 . && make spell
 
 Note: :code:`isort` will probably output the warning "W0503: Deprecated config options were used: not_skip".
 This is intentional and doesn't need to be fixed.
