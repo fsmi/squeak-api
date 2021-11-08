@@ -132,6 +132,12 @@ class Upload:
 
     created: datetime.datetime
 
+    @gql_field
+    async def deposit(self, info: Info[GQLContext, Any]) -> Optional[Deposit]:
+        """The associated deposit, or null if none is specified."""
+
+        return await info.context.deposit_of_upload.load(self.id)
+
     # Note: Lazy loading might not be optimal for performance in this case,
     # but simplifies the code by simplifying the construction of uploads.
     @gql_field

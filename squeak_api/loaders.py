@@ -10,16 +10,15 @@ from uuid import UUID
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
-from squeak_api.document import (Document, OralExam, OralExamState,
-                                 OralExamType, Rating, SolutionType,
-                                 WrittenExam, WrittenExamState,
-                                 WrittenExamType)
-
 from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
                Lecture, LectureId, OrderId, Semester, UploadId, Url, database)
-from .database import (deposit_lecture, document_examiner, document_lecture,
-                       documents, examiners, faculties, lecture_alias,
-                       lectures, order_document, uploads)
+from .database import (deposit_lecture, deposits, document_examiner,
+                       document_lecture, documents, examiners, faculties,
+                       lecture_alias, lectures, order_document, uploads)
+from .document import (Document, OralExam, OralExamState, OralExamType, Rating,
+                       SolutionType, WrittenExam, WrittenExamState,
+                       WrittenExamType)
+from .order import Deposit
 
 
 def _into_tuples(
@@ -355,6 +354,34 @@ async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
             )
 
     return [mapping[id] for id in keys]
+
+
+async def load_deposit_of_upload(
+    keys: List[UploadId],
+) -> List[Optional[Deposit]]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                uploads.c.upload_id,
+                deposits.c.deposit_id,
+                deposits.c.user_identifier,
+                deposits.c.created,
+                deposits.c.value,
+            )
+            .select_from(
+                uploads.join(
+                    deposits, uploads.c.deposit_id == deposits.c.deposit_id
+                )
+            )
+            .where(uploads.c.upload_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for u_id, d_id, tag, created, value in result:
+            mapping[u_id] = Deposit(DepositId(d_id), tag, created, value)
+
+    return [mapping.get(id) for id in keys]
 
 
 async def calculate_num_documents_and_pages_of_order(

@@ -1,15 +1,15 @@
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from strawberry.dataloader import DataLoader
 
-from . import (DepositId, Document, DocumentId, Examiner, Faculty, Lecture,
-               LectureId, OrderId, UploadId)
+from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
+               Lecture, LectureId, OrderId, UploadId)
 from .loaders import (calculate_num_documents_and_pages_of_order,
-                      load_aliases_of_lecture, load_document_of_upload,
-                      load_documents_of_order, load_examiners_of_document,
-                      load_faculty_of_lecture, load_lectures_of_deposit,
-                      load_lectures_of_document)
+                      load_aliases_of_lecture, load_deposit_of_upload,
+                      load_document_of_upload, load_documents_of_order,
+                      load_examiners_of_document, load_faculty_of_lecture,
+                      load_lectures_of_deposit, load_lectures_of_document)
 
 
 @dataclass
@@ -28,6 +28,7 @@ class GQLContext:
     num_documents_and_pages_of_order: DataLoader[OrderId, Tuple[int, int]]
     lectures_of_deposit: DataLoader[DepositId, List[Lecture]]
     document_of_upload: DataLoader[UploadId, Document]
+    deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
 
 
 def create_context() -> GQLContext:
@@ -41,6 +42,7 @@ def create_context() -> GQLContext:
     )
     lectures_of_deposit = DataLoader(load_fn=load_lectures_of_deposit)
     document_of_upload = DataLoader(load_fn=load_document_of_upload)
+    deposit_of_upload = DataLoader(load_fn=load_deposit_of_upload)
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -66,4 +68,5 @@ def create_context() -> GQLContext:
         num_documents_and_pages_of_order,
         lectures_of_deposit,
         document_of_upload,
+        deposit_of_upload,
     )

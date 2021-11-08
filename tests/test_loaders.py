@@ -13,9 +13,10 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  faculties, lecture_alias, lectures,
                                  order_document, orders, uploads)
 from squeak_api.document import (Document, Examiner, Faculty, Lecture,
-                                 WrittenExam)
+                                 OralExam, WrittenExam)
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_aliases_of_lecture,
+                                load_deposit_of_upload,
                                 load_document_of_upload,
                                 load_documents_of_order,
                                 load_examiners_of_document,
@@ -121,7 +122,7 @@ def setup_data():
             uploads.insert(),
             [
                 create_upload(UPLOAD_0, DOCUMENT_0),
-                create_upload(UPLOAD_1, DOCUMENT_2),
+                create_upload(UPLOAD_1, DOCUMENT_2, DEPOSIT_0),
             ],
         )
         con.execute(
@@ -295,6 +296,18 @@ async def test_load_document_of_upload():
 
 
 @pytest.mark.asyncio
+async def test_load_deposit_of_upload():
+    deposit_list = await load_deposit_of_upload([UPLOAD_0, UPLOAD_1])
+    assert len(deposit_list) == 2
+    assert deposit_list[0] is None
+    assert deposit_list[1].id == DEPOSIT_0
+
+    deposit_list = await load_deposit_of_upload([UPLOAD_1])
+    assert len(deposit_list) == 1
+    assert deposit_list[0].id == DEPOSIT_0
+
+
+@pytest.mark.asyncio
 async def test_gql_query():
     @strawberry.type
     class Query:
@@ -313,9 +326,9 @@ async def test_gql_query():
 
         @strawberry.field
         def upload(self) -> Upload:
-            return Upload(UPLOAD_0, None, datetime.now())
+            return Upload(UPLOAD_1, None, datetime.now())
 
-    schema = strawberry.Schema(query=Query, types=[WrittenExam])
+    schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
     query = """
         {
             document {
@@ -348,6 +361,9 @@ async def test_gql_query():
                 document {
                     id
                 }
+                deposit {
+                    id
+                }
             }
         }
         """
@@ -372,5 +388,5 @@ async def test_gql_query():
         "lectures": [{"id": str(LECTURE_0)}],
     }
     assert result["upload"] == {
-        "document": {"id": str(DOCUMENT_0)},
+        "document": {"id": str(DOCUMENT_2)}, "deposit": {"id": str(DEPOSIT_0)},
     }
