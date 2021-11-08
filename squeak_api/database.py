@@ -50,6 +50,9 @@ lecture_alias = Table("lecture_alias", _metadata)
 document_examiner = Table("document_examiner", _metadata)
 order_document = Table("order_document", _metadata)
 
+# views
+uploads_unified = Table("uploads_unified", _metadata)
+
 _engine: Engine
 
 
@@ -92,6 +95,8 @@ def initialize_schema() -> None:
         # relation tables
         "deposit_lecture", "document_lecture", "lecture_alias",
         "document_examiner", "order_document",
+        # views
+        "uploads_unified"
     ]
 
     for table_name in all:

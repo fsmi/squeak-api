@@ -124,7 +124,10 @@ class Upload:
 
     id: UploadId
     tag: Optional[str] = gql_doc(
-        """The identifier that is entered by the user."""
+        """
+        The identifier that is entered by the user,
+        or null if the upload is anonymous.
+        """
     )
 
     created: datetime.datetime

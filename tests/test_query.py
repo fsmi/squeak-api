@@ -6,10 +6,12 @@ from squeak_api import Money, OrderState, database
 from squeak_api.context import create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
-                                 faculties, lectures, order_document, orders)
+                                 faculties, lectures, order_document, orders,
+                                 uploads)
 from squeak_api.schema import schema
 
-from .test_db import create_deposit, create_document, create_lecture, setup_db
+from .test_db import (create_deposit, create_document, create_lecture,
+                      create_upload, setup_db)
 from .test_gql import to_data
 
 FACULTY_0 = uuid.uuid4()
@@ -23,6 +25,9 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
+UPLOAD_0 = uuid.uuid4()
+UPLOAD_1 = uuid.uuid4()
+UPLOAD_2 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -71,6 +76,17 @@ def setup_data():
             [
                 create_deposit(DEPOSIT_0, None, "c", 10),
                 create_deposit(DEPOSIT_1, None, "d", 20),
+            ],
+        )
+        con.execute(
+            uploads.insert(),
+            [
+                # anonymous
+                create_upload(UPLOAD_0, DOCUMENT_0),
+                # references deposit
+                create_upload(UPLOAD_1, DOCUMENT_0, deposit_id=DEPOSIT_0),
+                # explicit tag/user_identifier
+                create_upload(UPLOAD_2, DOCUMENT_0, user_identifier="abc"),
             ],
         )
         con.execute(
@@ -212,6 +228,43 @@ def test_deposits():
     query = """
         {
             depositsById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def test_uploads():
+    query = f"""
+        {{
+            uploadsById(ids: ["{str(UPLOAD_0)}",
+                "{str(uuid.uuid4())}",
+                "{str(UPLOAD_2)}",
+                "{str(UPLOAD_1)}"]) {{
+                id
+                tag
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(query, context_value=create_context()).data[
+        "uploadsById"
+    ]
+
+    assert result == [
+        {"id": to_data(UPLOAD_0), "tag": to_data(None)},
+        None,
+        {"id": to_data(UPLOAD_2), "tag": to_data("abc")},
+        {"id": to_data(UPLOAD_1), "tag": to_data("c")},
+    ]
+
+    query = """
+        {
+            uploadsById(ids: ["invalid"]) {
                 id
             }
         }

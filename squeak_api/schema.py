@@ -4,10 +4,10 @@ import strawberry
 from sqlalchemy import select  # type: ignore[import]
 
 from . import ExaminerId, LectureId, cfg, database
-from .database import deposits, examiners, lectures, orders
+from .database import deposits, examiners, lectures, orders, uploads_unified
 from .document import Examiner, Lecture
-from .order import Deposit, Order, OrderState
-from .scalars import DepositId, OrderId
+from .order import Deposit, Order, OrderState, Upload
+from .scalars import DepositId, OrderId, UploadId
 from .utils.gql_annotations import gql_field, gql_type
 
 
@@ -107,6 +107,33 @@ class Query:
                     row.user_identifier,
                     row.created,
                     row.value,
+                )
+
+        return [mapping.get(id) for id in ids]
+
+    @gql_field
+    def uploads_by_id(self, ids: List[UploadId]) -> List[Optional[Upload]]:
+        """
+        Returns the uploads with the specified ids. If no upload
+        with that id exists, the corresponding entry in the list is null.
+        """
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    uploads_unified.c.upload_id,
+                    uploads_unified.c.user_identifier,
+                    uploads_unified.c.created,
+                )
+                .select_from(uploads_unified)
+                .where(uploads_unified.c.upload_id.in_(ids))
+            )
+            result = connection.execute(stmt)
+
+            mapping = {}
+            for row in result:
+                mapping[row.upload_id] = Upload(
+                    UploadId(row.upload_id), row.user_identifier, row.created
                 )
 
         return [mapping.get(id) for id in ids]

@@ -11,7 +11,8 @@ from squeak_api import (OralExamState, OralExamType, OrderState, Rating,
 
 MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
-SCHEMA_DEFINITION = "database/tables.sql"
+TABLES_DEFINITION = "database/tables.sql"
+VIEWS_DEFINITION = "database/views.sql"
 
 
 def initialize_test_db(dbname: str):
@@ -37,13 +38,17 @@ def initialize_test_db(dbname: str):
 
     db_types = open(TYPES_DEFINITION)
     create_types = db_types.read()
-    db_schema = open(SCHEMA_DEFINITION)
-    create_schema = db_schema.read()
+    db_tables = open(TABLES_DEFINITION)
+    create_tables = db_tables.read()
+    db_views = open(VIEWS_DEFINITION)
+    create_views = db_views.read()
     with database.connect() as conn:
         if create_types != "":
             conn.execute(text(create_types))
-        if create_schema != "":
-            conn.execute(text(create_schema))
+        if create_tables != "":
+            conn.execute(text(create_tables))
+        if create_views != "":
+            conn.execute(text(create_views))
         conn.commit()
     database.initialize_schema()
 
