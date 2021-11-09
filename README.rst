@@ -20,12 +20,11 @@ Enter the psql command line as :code:`postgres` user:
     psql
 
 The tests assume the current user for database login.
-We need to create the local user and a test database in psql:
+Thus, we need to create the local user in psql:
 
 .. code::
 
     CREATE USER <local user> CREATEDB;
-    CREATE DATABASE squeak_test;
 
 
 Setup for Test Server
@@ -40,16 +39,7 @@ The dependencies can be installed with pip:
   pip3 install -r requirements.txt
   pip3 install uvicorn
 
-We need to configure the test setup for the database as described in the according section.
-If the server should be able to respond to database-related queries, we need to additionally initialize the database schema,
-which can be done with the following SQL commands (note that this requires either login as the :code:`postgres` user or according permissions for the local user):
-
-.. code::
-
-    CREATE EXTENSION pgcrypto;
-    CREATE EXTENSION hstore;
-    \i database/types.sql
-    \i database/tables.sql
+Next, we need to configure the test setup for the database as described in the according section.
 
 To start the server, a value for the secret key and dsn must be available in the configuration file.
 In :code:`squeak_api/defaults.cfg`, apply the changes

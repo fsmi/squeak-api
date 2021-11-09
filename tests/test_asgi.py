@@ -10,6 +10,8 @@ from urllib.parse import quote_plus
 
 import pytest
 
+from .test_db import setup_db
+
 
 @contextmanager
 def tempdir():
@@ -22,6 +24,7 @@ def tempdir():
             os.chdir(old_cwd)
 
 
+@setup_db(dbname="test_asgi")
 def test_asgi():
     """
     Start a uvicorn webserver with our asgi application,

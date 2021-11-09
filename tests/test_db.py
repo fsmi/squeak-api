@@ -8,7 +8,7 @@ from sqlalchemy import text
 from squeak_api import (OralExamState, OralExamType, Rating, SolutionType,
                         WrittenExamState, WrittenExamType, database)
 
-TEST_DB = "dbname=squeak_test"
+MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
 SCHEMA_DEFINITION = "database/tables.sql"
 
@@ -16,7 +16,7 @@ SCHEMA_DEFINITION = "database/tables.sql"
 def _initialize_test_db(dbname: str):
     """Creates a database with the specified name and initializes it."""
 
-    database.initialize(TEST_DB)
+    database.initialize(MAINTENANCE_DB)
     with database.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
         # thus we need to end the transaction
@@ -27,7 +27,7 @@ def _initialize_test_db(dbname: str):
         conn.execute(text(f"CREATE DATABASE {dbname};"))
 
     database.close()
-    database.initialize(TEST_DB + f" dbname={dbname}")
+    database.initialize(f"dbname={dbname}")
     with database.connect() as conn:
         conn.execute(
             text("CREATE EXTENSION pgcrypto; CREATE EXTENSION hstore;")
@@ -48,7 +48,7 @@ def _initialize_test_db(dbname: str):
 
 def _drop_test_db(dbname: str):
     database.close()
-    database.initialize(TEST_DB)
+    database.initialize(MAINTENANCE_DB)
     with database.connect() as conn:
         conn.execute(text("COMMIT"))
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
