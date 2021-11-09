@@ -40,131 +40,37 @@ rating = Enum(
     name="rating",
 )
 
-orders = Table(
-    "orders",
-    _metadata,
-    Column(
-        "order_id",
-        Uuid(as_uuid=True),
-        primary_key=True,
-    ),
-    Column("state", order_state, server_default="pending", nullable=False),
-    Column("user_identifier", String, default=None),
-    Column("created", Timestamp, default=now(), nullable=False),
-)
+# basic tables
+documents = Table("documents", _metadata)
+faculties = Table("faculties", _metadata)
+lectures = Table("lectures", _metadata)
+examiners = Table("examiners", _metadata)
+orders = Table("orders", _metadata)
+deposits = Table("deposits", _metadata)
+uploads = Table("uploads", _metadata)
 
-deposits = sqlalchemy.Table(
-    "deposits",
-    _metadata,
-    Column("deposit_id", Integer, autoincrement=True, primary_key=True),
-    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
-    Column("value", Integer, nullable=False),
-)
-
-deposit_lecture = sqlalchemy.Table(
-    "deposit_lecture",
-    _metadata,
-    Column("deposit_id", ForeignKey("deposits.deposit_id"), primary_key=True),
-    Column("lecture_id", ForeignKey("lectures.lecture_id"), primary_key=True),
-)
-
-uploads = sqlalchemy.Table(
-    "uploads",
-    _metadata,
-    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
-    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
-    Column("user_identifier", String, default="", nullable=False),
-)
-
-documents = sqlalchemy.Table(
-    "documents",
-    _metadata,
-    Column(
-        "document_id",
-        Uuid(as_uuid=True),
-        primary_key=True,
-    ),
-    Column("exam_date", Timestamp, nullable=False),
-    Column("semester", String(6), nullable=False),
-    Column("public_comment", String, default="", nullable=False),
-    Column("internal_comment", String, default="", nullable=False),
-    Column("document_type", document_type, nullable=False),
-    Column("filename", String, nullable=False),
-    Column("num_pages", Integer, nullable=False),
-    Column("published_on", Timestamp),
-    Column("downloadable", sqlalchemy.Boolean, default=False, nullable=False),
-    Column("rating", rating, default="neutral", nullable=False),
-    Column("last_updated", Timestamp, default=now(), nullable=False),
-    Column("data", sqlalchemy.dialects.postgresql.HSTORE),
-)
-
-faculties = sqlalchemy.Table(
-    "faculties",
-    _metadata,
-    Column(
-        "faculty_id",
-        Uuid(as_uuid=True),
-        primary_key=True,
-    ),
-    Column("name", String, nullable=False),
-)
-
-document_lecture = sqlalchemy.Table(
-    "document_lecture",
-    _metadata,
-    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
-    Column("lecture_id", ForeignKey("lectures.lecture_id"), nullable=False),
-)
-
-lectures = sqlalchemy.Table(
-    "lectures",
-    _metadata,
-    Column(
-        "lecture_id",
-        Uuid(as_uuid=True),
-        primary_key=True,
-    ),
-    Column("name", String, nullable=False),
-    Column("comment", String, default="", nullable=False),
-    Column("faculty_id", ForeignKey("faculties.faculty_id"), nullable=False),
-)
-
-lecture_alias = sqlalchemy.Table(
-    "lecture_alias",
-    _metadata,
-    Column("lecture_id", ForeignKey("lectures.lecture_id"), nullable=False),
-    Column("alias", String, nullable=False),
-)
-
-document_examiner = sqlalchemy.Table(
-    "document_examiner",
-    _metadata,
-    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
-    Column("examiner_id", ForeignKey("examiners.examiner_id"), nullable=False),
-)
-
-examiners = sqlalchemy.Table(
-    "examiners",
-    _metadata,
-    Column(
-        "examiner_id",
-        Uuid(as_uuid=True),
-        primary_key=True,
-    ),
-    Column("name", String),
-)
-
-order_document = sqlalchemy.Table(
-    "order_document",
-    _metadata,
-    Column("order_id", ForeignKey("orders.order_id"), nullable=False),
-    Column("document_id", ForeignKey("documents.document_id"), nullable=False),
-)
+# relation tables
+deposit_lecture = Table("deposit_lecture", _metadata)
+document_lecture = Table("document_lecture", _metadata)
+lecture_alias = Table("lecture_alias", _metadata)
+document_examiner = Table("document_examiner", _metadata)
+order_document = Table("order_document", _metadata)
 
 _engine: Engine
 
 
 def initialize(dsn: str) -> None:
+    """
+    Initializes the database connection and loads the schema from the database.
+
+    :param dsn: postgresql connection string for the database
+    """
+
+    initialize_connection(dsn)
+    initialize_schema()
+
+
+def initialize_connection(dsn: str) -> None:
     """
     Initializes the database connection.
 
@@ -177,6 +83,41 @@ def initialize(dsn: str) -> None:
     )
     connection_string = f"postgresql:///?{arguments}"
     _engine = sqlalchemy.create_engine(connection_string, future=True)
+
+
+def initialize_schema() -> None:
+    """
+    Initializes the database schema.
+    Note: The connection needs to be already established.
+    """
+
+    all = [
+        # basic tables
+        "documents", "faculties", "lectures", "examiners", "orders",
+        "deposits", "uploads",
+        # relation tables
+        "deposit_lecture", "document_lecture", "lecture_alias",
+        "document_examiner", "order_document",
+    ]
+
+    for table_name in all:
+        # this statement initializes the schema of the table/view
+        # with the specified name by using database reflection
+        table = Table(
+            table_name, _metadata, autoload_with=_engine, extend_existing=True
+        )
+
+        # this is a workaround to set as_uuid=True for all UUID columns
+        for column in table.c:
+            if isinstance(column.type, Uuid):
+                table.append_column(
+                    Column(
+                        column.name,
+                        Uuid(as_uuid=True),
+                        primary_key=column.primary_key,
+                    ),
+                    replace_existing=True,
+                )
 
 
 def connect() -> Connection:

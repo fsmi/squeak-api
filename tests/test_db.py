@@ -13,10 +13,10 @@ TYPES_DEFINITION = "database/types.sql"
 SCHEMA_DEFINITION = "database/tables.sql"
 
 
-def _initialize_test_db(dbname: str):
+def initialize_test_db(dbname: str):
     """Creates a database with the specified name and initializes it."""
 
-    database.initialize(MAINTENANCE_DB)
+    database.initialize_connection(MAINTENANCE_DB)
     with database.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
         # thus we need to end the transaction
@@ -27,7 +27,7 @@ def _initialize_test_db(dbname: str):
         conn.execute(text(f"CREATE DATABASE {dbname};"))
 
     database.close()
-    database.initialize(f"dbname={dbname}")
+    database.initialize_connection(f"dbname={dbname}")
     with database.connect() as conn:
         conn.execute(
             text("CREATE EXTENSION pgcrypto; CREATE EXTENSION hstore;")
@@ -44,11 +44,12 @@ def _initialize_test_db(dbname: str):
         if create_schema != "":
             conn.execute(text(create_schema))
         conn.commit()
+    database.initialize_schema()
 
 
-def _drop_test_db(dbname: str):
+def drop_test_db(dbname: str):
     database.close()
-    database.initialize(MAINTENANCE_DB)
+    database.initialize_connection(MAINTENANCE_DB)
     with database.connect() as conn:
         conn.execute(text("COMMIT"))
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
@@ -63,11 +64,11 @@ def setup_db(cls=None, *, dbname):
     dbname = str(dbname)
 
     def finalize():
-        _drop_test_db(dbname)
+        drop_test_db(dbname)
 
     def wrap(cls):
         def with_database_setup(request):
-            _initialize_test_db(dbname)
+            initialize_test_db(dbname)
             cls()
             request.addfinalizer(finalize)
 
