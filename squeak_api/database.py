@@ -13,13 +13,7 @@ _metadata = sqlalchemy.MetaData()
 
 Enum = sqlalchemy.dialects.postgresql.ENUM
 Table = sqlalchemy.Table
-Column = sqlalchemy.Column
-Integer = sqlalchemy.Integer
-String = sqlalchemy.String
 Uuid = sqlalchemy.dialects.postgresql.UUID
-Timestamp = sqlalchemy.types.TIMESTAMP
-now = sqlalchemy.func.now
-ForeignKey = sqlalchemy.ForeignKey
 
 order_state = Enum(
     "pending", "paid", "printed", metadata=_metadata, name="order_state"
@@ -111,7 +105,7 @@ def initialize_schema() -> None:
         for column in table.c:
             if isinstance(column.type, Uuid):
                 table.append_column(
-                    Column(
+                    sqlalchemy.Column(
                         column.name,
                         Uuid(as_uuid=True),
                         primary_key=column.primary_key,
