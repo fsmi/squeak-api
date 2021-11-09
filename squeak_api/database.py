@@ -5,9 +5,9 @@ and provides utility functions related to the database.
 import urllib.parse
 
 import psycopg2  # type: ignore[import]
-import sqlalchemy
-import sqlalchemy.dialects.postgresql
-from sqlalchemy.engine.base import Connection, Engine
+import sqlalchemy  # type: ignore[import]
+import sqlalchemy.dialects.postgresql  # type: ignore[import]
+from sqlalchemy.engine.base import Connection, Engine  # type: ignore[import]
 
 _metadata = sqlalchemy.MetaData()
 

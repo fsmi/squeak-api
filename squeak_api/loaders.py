@@ -7,8 +7,8 @@ import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
-from sqlalchemy import func, select
-from sqlalchemy.sql.schema import Table
+from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from squeak_api.document import (Document, OralExam, OralExamState,
                                  OralExamType, Rating, SolutionType,

@@ -5,9 +5,6 @@ pytest >= 6.0
 pytest-asyncio >= 0.15
 coverage
 
-# required so that sqlalchemy works with mypy
-sqlalchemy[mypy]
-
 # further tools
 isort
 flake8
