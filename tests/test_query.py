@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import pytest
 
@@ -9,6 +10,8 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  faculties, lectures, order_document, orders,
                                  uploads)
 from squeak_api.schema import schema
+from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
+                                         createFilter, matchingClause)
 
 from .test_db import (create_deposit, create_document, create_lecture,
                       create_upload, setup_db)
@@ -25,6 +28,7 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
+DEPOSIT_2 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
@@ -76,6 +80,7 @@ def setup_data():
             [
                 create_deposit(DEPOSIT_0, None, "c", 10),
                 create_deposit(DEPOSIT_1, None, "d", 20),
+                create_deposit(DEPOSIT_2, None, "test%_special_chars"),
             ],
         )
         con.execute(
@@ -109,6 +114,7 @@ def setup_data():
             [
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
+                {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
             ],
         )
         con.commit()
@@ -273,3 +279,45 @@ def test_uploads():
     result = schema.execute_sync(query, context_value=create_context())
     assert result.data is None
     assert len(result.errors) > 0
+
+
+def _deposit_query_for_filter(filter: Any):
+    list = []
+    stmt = deposits.select().where(filter)
+    with database.connect() as con:
+        result = con.execute(stmt)
+        for row in result:
+            list.append(row.deposit_id)
+    return list
+
+
+def test_comparison_clause():
+    filter = createFilter(
+        comparisonClause(
+            deposits.c.deposit_id, DEPOSIT_0, FilterOperator.EQUAL
+        )
+    )
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
+    filter = createFilter(
+        comparisonClause(deposits.c.value, 5000, FilterOperator.GREATER_EQUAL)
+    )
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
+    filter = createFilter(
+        comparisonClause(deposits.c.value, 15, FilterOperator.LESS_EQUAL)
+    )
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
+    with pytest.raises(ValueError):
+        comparisonClause(deposits.c.value, 15, 0)
+
+
+def test_matching_clause():
+    filter = createFilter(matchingClause(deposits.c.user_identifier, "abc"))
+    assert len(_deposit_query_for_filter(filter)) == 0
+    filter = createFilter(matchingClause(deposits.c.user_identifier, ""))
+    assert len(_deposit_query_for_filter(filter)) == 3
+    filter = createFilter(matchingClause(deposits.c.user_identifier, "c"))
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_0, DEPOSIT_2]
+    filter = createFilter(matchingClause(deposits.c.user_identifier, "%"))
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
+    filter = createFilter(matchingClause(deposits.c.user_identifier, "_"))
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_2]

@@ -1,0 +1,73 @@
+from enum import Enum
+from typing import Any, List, Optional, TypeVar
+
+T = TypeVar("T")
+
+
+class FilterOperator(Enum):
+    EQUAL = "EQUAL"
+    LESS_EQUAL = "LESS_EQUAL"
+    GREATER_EQUAL = "GREATER_EQUAL"
+
+
+class FilterClause:
+    def __init__(self, val: Any):
+        self.val = val
+
+
+def comparisonClause(
+    column: Any, value: Optional[T], operator: FilterOperator
+) -> Optional[FilterClause]:
+    if value is not None:
+        if operator == FilterOperator.EQUAL:
+            return FilterClause(column == value)
+        elif operator == FilterOperator.LESS_EQUAL:
+            return FilterClause(column <= value)
+        elif operator == FilterOperator.GREATER_EQUAL:
+            return FilterClause(column >= value)
+        else:
+            raise ValueError("Comparison operator not supported.")
+    return None
+
+
+def inListClause(
+    column: Any, list: Optional[List[T]]
+) -> Optional[FilterClause]:
+    if list is not None:
+        return FilterClause(column.in_(list))
+    return None
+
+
+def matchingClause(
+    column: Any, pattern: Optional[str]
+) -> Optional[FilterClause]:
+    """Takes care of correctly escaping the provided pattern."""
+
+    if pattern is not None:
+        # use ~ as escape character
+        escaped = (
+            pattern.replace("~", "~~").replace("_", "~_").replace("%", "~%")
+        )
+        return FilterClause(column.ilike(f"%{escaped}%", escape="~"))
+    return None
+
+
+def createFilter(*clauses: Optional[FilterClause]) -> Any:
+    """
+    Creates an SQL clause for filtering, checking that exactly
+    one filter clause is present.
+    Raises a ValueError if this condition is not fulfilled.
+    """
+
+    result = None
+    for cl in clauses:
+        if cl is not None and result is None:
+            result = cl
+        elif cl is not None and result is not None:
+            raise ValueError(
+                "Invalid filter:"
+                "only one non-null condition per filter allowed."
+            )
+    if result is None:
+        raise ValueError("Invalid filter: one non-null condition is required.")
+    return result.val
