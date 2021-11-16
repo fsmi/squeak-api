@@ -1,9 +1,10 @@
+import datetime
 import uuid
 from typing import Any
 
 import pytest
 
-from squeak_api import Money, OrderState, database
+from squeak_api import Cursor, CursorKind, Money, OrderState, database
 from squeak_api.context import create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -32,6 +33,10 @@ DEPOSIT_2 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
+
+
+def _future(**kwargs: int) -> datetime.datetime:
+    return datetime.datetime.now() + datetime.timedelta(**kwargs)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -78,8 +83,12 @@ def setup_data():
         con.execute(
             deposits.insert(),
             [
-                create_deposit(DEPOSIT_0, None, "c", 10),
-                create_deposit(DEPOSIT_1, None, "d", 20),
+                create_deposit(
+                    DEPOSIT_0, None, "c", 10, created=_future(days=2)
+                ),
+                create_deposit(
+                    DEPOSIT_1, None, "d", 20, created=_future(days=1)
+                ),
                 create_deposit(DEPOSIT_2, None, "test%_special_chars"),
             ],
         )
@@ -113,6 +122,7 @@ def setup_data():
             deposit_lecture.insert(),
             [
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_1},
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
                 {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
             ],
@@ -200,7 +210,7 @@ def test_orders():
     assert len(result.errors) > 0
 
 
-def test_deposits():
+def test_deposits_by_id():
     query = f"""
         {{
             depositsById(ids: ["{str(DEPOSIT_0)}",
@@ -240,6 +250,101 @@ def test_deposits():
         """
 
     result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def _deposit_filter_query(filter: str, count: int = 10, cursor="null"):
+    query = f"""
+        {{
+            deposits(cursor: {cursor}, filters: [{filter}], count: {count}) {{
+                results {{
+                    id
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=create_context())
+
+
+def test_deposits():
+    future = _future(days=5)
+
+    result = _deposit_filter_query(
+        f'{{createdBefore: "{future.isoformat()}"}}'
+    )
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DEPOSIT_0)},
+        {"id": to_data(DEPOSIT_1)},
+        {"id": to_data(DEPOSIT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _deposit_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == []
+    assert d_cursor["cursor"] is None
+
+    result = _deposit_filter_query('{tag: "c"}')
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DEPOSIT_0)},
+        {"id": to_data(DEPOSIT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _deposit_filter_query('{tag: "c"}, {tag: "t"}')
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [{"id": to_data(DEPOSIT_2)}]
+    assert d_cursor["cursor"] is None
+
+    result = _deposit_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DEPOSIT_0)},
+        {"id": to_data(DEPOSIT_1)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _deposit_filter_query(
+        f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
+    )
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DEPOSIT_0)},
+        {"id": to_data(DEPOSIT_1)},
+        {"id": to_data(DEPOSIT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    # error cases
+    result = _deposit_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _deposit_filter_query(f'{{lectures: ["{LECTURE_1}"], tag: ""}}')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _deposit_filter_query("", count=1)
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [{"id": to_data(DEPOSIT_0)}]
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+    result = _deposit_filter_query("", cursor=f'"{cursor}"')
+    d_cursor = result.data["deposits"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DEPOSIT_1)},
+        {"id": to_data(DEPOSIT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    # invalid cursor
+    cursor.kind = CursorKind.ORDER
+    result = _deposit_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
 

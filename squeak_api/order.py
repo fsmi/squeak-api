@@ -7,10 +7,15 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from strawberry.types import Info
 
+from .database import deposit_lecture, deposits
 from .document import Document, Examiner, Lecture
-from .scalars import (Cursor, DepositId, DepositIdType, Money, OrderId,
-                      OrderIdType, UploadId, UploadIdType)
-from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
+from .scalars import (Cursor, CursorType, DepositId, DepositIdType, LectureId,
+                      LectureIdType, Money, OrderId, OrderIdType, UploadId,
+                      UploadIdType)
+from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
+                               inListClause, matchingClause)
+from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
+                                    gql_type)
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -122,6 +127,60 @@ class Deposit:
 class DepositCursor:
     results: List[Deposit]
     cursor: Optional[Cursor]
+
+    def __init__(self, results: List[Deposit], cursor: Optional[CursorType]):
+        self.results = results
+        self.cursor = cursor
+
+
+@gql_input
+class DepositFilter:
+    """
+    Defines a filter for deposits.
+    Exactly one of the fields must be present.
+    """
+
+    tag: Optional[str]
+    """Any deposit where the tag matches the given pattern."""
+
+    lectures: Optional[List[LectureId]]
+    """Any deposit where one of its lectures is in this list."""
+
+    createdBefore: Optional[datetime.datetime]
+    createdAfter: Optional[datetime.datetime]
+
+    def __init__(
+        self,
+        tag: Optional[str] = None,
+        lectures: Optional[List[LectureIdType]] = None,
+        createdBefore: Optional[datetime.datetime] = None,
+        createdAfter: Optional[datetime.datetime] = None,
+    ):
+        self.tag = tag
+        self.lectures = lectures
+        self.createdBefore = createdBefore
+        self.createdAfter = createdAfter
+
+    def transform(self) -> Any:
+        """
+        Checks whether the filter is valid and transforms it
+        into an SQL clause.
+        """
+
+        return createFilter(
+            matchingClause(deposits.c.user_identifier, self.tag),
+            inListClause(deposit_lecture.c.lecture_id, self.lectures),
+            comparisonClause(
+                deposits.c.created,
+                self.createdBefore,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                deposits.c.created,
+                self.createdAfter,
+                FilterOperator.GREATER_EQUAL,
+            ),
+        )
 
 
 @gql_type

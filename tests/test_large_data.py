@@ -1,0 +1,175 @@
+import uuid
+
+import pytest
+from sqlalchemy.sql.elements import literal
+from sqlalchemy.sql.expression import select
+
+from squeak_api import Cursor, database
+from squeak_api.context import create_context
+from squeak_api.database import (deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lectures, order_document, orders,
+                                 uploads)
+from squeak_api.schema import schema
+
+from .test_db import (create_deposit, create_document, create_lecture,
+                      create_upload, setup_db)
+
+FACULTY = uuid.uuid4()
+LECTURE = uuid.uuid4()
+EXAMINER = uuid.uuid4()
+DOCUMENT = uuid.uuid4()
+ORDER = uuid.uuid4()
+DEPOSIT = uuid.uuid4()
+UPLOAD = uuid.uuid4()
+
+NUM_ENTRIES = 300
+
+
+@pytest.fixture(scope="module", autouse=True)
+@setup_db(dbname="test_query")
+def setup_data():
+    with database.connect() as con:
+        con.execute(
+            faculties.insert(),
+            [{"faculty_id": FACULTY, "name": "faculty"}],
+        )
+        con.execute(
+            faculties.insert(),
+            [
+                {"faculty_id": uuid.uuid4(), "name": "faculty"}
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            lectures.insert(),
+            [create_lecture(LECTURE, "lecture", FACULTY)],
+        )
+        con.execute(
+            lectures.insert(),
+            [
+                create_lecture(uuid.uuid4(), "lecture", FACULTY)
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            examiners.insert(),
+            [{"examiner_id": EXAMINER, "name": "examiner"}],
+        )
+        con.execute(
+            examiners.insert(),
+            [
+                {"examiner_id": uuid.uuid4(), "name": "examiner"}
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            documents.insert(),
+            [create_document(DOCUMENT)],
+        )
+        con.execute(
+            documents.insert(),
+            [create_document(uuid.uuid4()) for _ in range(0, NUM_ENTRIES)],
+        )
+        con.execute(
+            orders.insert(),
+            [{"order_id": ORDER, "state": "pending", "user_identifier": None}],
+        )
+        con.execute(
+            orders.insert(),
+            [
+                {
+                    "order_id": uuid.uuid4(),
+                    "state": "pending",
+                    "user_identifier": None,
+                }
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            deposits.insert(),
+            [create_deposit(DEPOSIT, None)],
+        )
+        con.execute(
+            deposits.insert(),
+            [
+                create_deposit(uuid.uuid4(), None)
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            uploads.insert(),
+            [create_upload(UPLOAD, DOCUMENT)],
+        )
+        con.execute(
+            uploads.insert(),
+            [
+                create_upload(uuid.uuid4(), DOCUMENT)
+                for _ in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            document_lecture.insert().from_select(
+                ["document_id", "lecture_id"],
+                select(documents.c.document_id, literal(LECTURE)).select_from(
+                    documents
+                ),
+            ),
+        )
+        con.execute(
+            document_examiner.insert().from_select(
+                ["document_id", "examiner_id"],
+                select(documents.c.document_id, literal(EXAMINER)).select_from(
+                    documents
+                ),
+            ),
+        )
+        con.execute(
+            order_document.insert().from_select(
+                ["order_id", "document_id"],
+                select(orders.c.order_id, literal(DOCUMENT)).select_from(
+                    orders
+                ),
+            ),
+        )
+        con.execute(
+            deposit_lecture.insert().from_select(
+                ["deposit_id", "lecture_id"],
+                select(deposits.c.deposit_id, literal(LECTURE)).select_from(
+                    deposits
+                ),
+            ),
+        )
+        con.commit()
+
+
+def _filter_query(endpoint: str, count: int, cursor="null"):
+    query = f"""
+        {{
+            {endpoint}(cursor: {cursor}, filters: [], count: {count}) {{
+                results {{
+                    id
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=create_context())
+
+
+def test_deposits_pagination():
+    result = _filter_query("deposits", count=300)
+    d_cursor = result.data["deposits"]
+    result_list_1 = d_cursor["results"]
+    assert len(result_list_1) == 100
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+
+    result = _filter_query("deposits", cursor=f'"{cursor}"', count=50)
+    d_cursor = result.data["deposits"]
+    result_list_2 = d_cursor["results"]
+    assert len(result_list_2) == 50
+    assert d_cursor["cursor"] is not None
+
+    for el in result_list_2:
+        assert el not in result_list_1

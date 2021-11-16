@@ -1,5 +1,7 @@
 from enum import Enum
-from typing import Any, List, Optional, TypeVar
+from typing import Any, Iterable, List, Optional, TypeVar
+
+import sqlalchemy  # type: ignore[import]
 
 T = TypeVar("T")
 
@@ -71,3 +73,7 @@ def createFilter(*clauses: Optional[FilterClause]) -> Any:
     if result is None:
         raise ValueError("Invalid filter: one non-null condition is required.")
     return result.val
+
+
+def conjunction(clauses: Iterable[Any]) -> Any:
+    return sqlalchemy.and_(True, *clauses)
