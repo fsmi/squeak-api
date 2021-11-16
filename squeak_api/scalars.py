@@ -12,6 +12,7 @@ from __future__ import annotations
 import functools
 import re
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Any, NewType
 from uuid import UUID
@@ -29,28 +30,28 @@ def _define_uuid_scalar(name: str) -> Any:
 
 
 DocumentIdType = NewType("DocumentIdType", UUID)
-DocumentId = _define_uuid_scalar("DocumentId")
+DocumentId: Any = _define_uuid_scalar("DocumentId")
 
 FacultyIdType = NewType("FacultyIdType", UUID)
-FacultyId = _define_uuid_scalar("FacultyId")
+FacultyId: Any = _define_uuid_scalar("FacultyId")
 
 LectureIdType = NewType("LectureIdType", UUID)
-LectureId = _define_uuid_scalar("LectureId")
+LectureId: Any = _define_uuid_scalar("LectureId")
 
 ExaminerIdType = NewType("ExaminerIdType", UUID)
-ExaminerId = _define_uuid_scalar("ExaminerId")
+ExaminerId: Any = _define_uuid_scalar("ExaminerId")
 
 OrderIdType = NewType("OrderIdType", UUID)
-OrderId = _define_uuid_scalar("OrderId")
+OrderId: Any = _define_uuid_scalar("OrderId")
 
 DepositIdType = NewType("DepositIdType", UUID)
-DepositId = _define_uuid_scalar("DepositId")
+DepositId: Any = _define_uuid_scalar("DepositId")
 
 UploadIdType = NewType("UploadIdType", UUID)
-UploadId = _define_uuid_scalar("UploadId")
+UploadId: Any = _define_uuid_scalar("UploadId")
 
 UrlType = NewType("UrlType", str)
-Url = strawberry.scalar(
+Url: Any = strawberry.scalar(
     NewType("Url", str),
     description="format: RFC 3986 URL",
 )
@@ -128,7 +129,7 @@ class SemesterType:
         return f"{self.year:04}{self.kind.name}"
 
 
-Semester = strawberry.scalar(
+Semester: Any = strawberry.scalar(
     NewType("Semester", SemesterType),
     serialize=lambda v: str(v),
     parse_value=lambda v: SemesterType.parse(v),
@@ -138,14 +139,20 @@ Semester = strawberry.scalar(
 
 @functools.total_ordering
 class MoneyType:
-    def __init__(self, value: int):
+    FRACTION = 1000
+
+    def __init__(self, value: Decimal):
+        assert isinstance(value, Decimal), (
+            "MoneyType takes a Decimal not an integer or other type"
+        )
         self.value = value
 
     def __str__(self) -> str:
-        return str(self.value)
+        from . import cfg
+        return f"{cfg.pricing.currency.symbol} {str(self.value)}"
 
     def __repr__(self) -> str:
-        return f"MoneyType({self.value})"
+        return f"MoneyType({self.value!r})"
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -160,16 +167,40 @@ class MoneyType:
     def __hash__(self) -> int:
         return hash(self.value)
 
-    @staticmethod
-    def parse(input: str) -> MoneyType:
-        return MoneyType(int(input))
+    def serialize(self) -> int:
+        from . import cfg
+        return int((
+            self.value
+            * cfg.pricing.currency.minor_fraction
+            * self.FRACTION
+        ).to_integral_exact())
+
+    @classmethod
+    def parse(cls, input: int) -> MoneyType:
+        from . import cfg
+        return cls(
+            Decimal(input)
+            / cfg.pricing.currency.minor_fraction
+            / cls.FRACTION
+        )
+
+    @classmethod
+    def from_db(cls, input: int) -> MoneyType:
+        from . import cfg
+        return cls(
+            Decimal(input)
+            / cfg.pricing.currency.minor_fraction
+        )
 
 
-Money = strawberry.scalar(
+Money: Any = strawberry.scalar(
     NewType("Money", MoneyType),
-    serialize=lambda v: str(v),
+    serialize=lambda v: v.serialize(),
     parse_value=lambda v: MoneyType.parse(v),
-    description=("format: Int (signed)\n" "unit: milli-cent"),
+    description=(
+        "format: Int (signed)\n"
+        "unit: Thousandth of a minor currency unit"
+    ),
 )
 
 
@@ -225,7 +256,7 @@ class CursorType:
         raise ValueError(f"Invalid cursor: {value}")
 
 
-Cursor = strawberry.scalar(
+Cursor: Any = strawberry.scalar(
     NewType("Cursor", CursorType),
     serialize=lambda v: str(v),
     parse_value=lambda v: CursorType.parse(v),

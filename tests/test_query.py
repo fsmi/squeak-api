@@ -1,5 +1,6 @@
 import datetime
 import uuid
+from decimal import Decimal
 from typing import Any, Optional
 
 import pytest
@@ -18,6 +19,7 @@ from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
 from .test_db import (create_deposit, create_document, create_lecture,
                       create_upload, setup_db)
 from .test_gql import to_data
+from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -136,10 +138,10 @@ def setup_data():
             deposits.insert(),
             [
                 create_deposit(
-                    DEPOSIT_0, None, "c", 10, created=_future(days=2)
+                    DEPOSIT_0, None, "c", 100, created=_future(days=2)
                 ),
                 create_deposit(
-                    DEPOSIT_1, None, "d", 20, created=_future(days=1)
+                    DEPOSIT_1, None, "d", 200, created=_future(days=1)
                 ),
                 create_deposit(DEPOSIT_2, None, "test%_special_chars"),
             ],
@@ -641,21 +643,22 @@ def test_deposits_by_id():
         }}
         """
 
-    result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
-    ).data["depositsById"]
+    with override_config({'pricing.currency.minor_digits': 2}):
+        result = schema.execute_sync(
+            query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
+        ).data["depositsById"]
 
     assert result == [
         {
             "id": to_data(DEPOSIT_0),
             "tag": to_data("c"),
-            "value": to_data(Money(10)),
+            "value": Money(Decimal(1)).serialize(),
         },
         None,
         {
             "id": to_data(DEPOSIT_1),
             "tag": to_data("d"),
-            "value": to_data(Money(20)),
+            "value": Money(Decimal(2)).serialize(),
         },
     ]
 
@@ -947,15 +950,15 @@ def test_comparison_clause():
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
     filter = createFilter(
-        comparisonClause(deposits.c.value, 5000, FilterOperator.GREATER_EQUAL)
+        comparisonClause(deposits.c.value, 500, FilterOperator.GREATER_EQUAL)
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
     filter = createFilter(
-        comparisonClause(deposits.c.value, 15, FilterOperator.LESS_EQUAL)
+        comparisonClause(deposits.c.value, 150, FilterOperator.LESS_EQUAL)
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
     with pytest.raises(ValueError):
-        comparisonClause(deposits.c.value, 15, 0)
+        comparisonClause(deposits.c.value, 150, 0)
 
 
 def test_matching_clause():

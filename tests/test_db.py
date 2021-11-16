@@ -27,7 +27,9 @@ def initialize_test_db(dbname: str):
         # sqlalchemy parameterized query does not work here,
         # because it adds ' around the database name
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
-        conn.execute(text(f"CREATE DATABASE {dbname} ENCODING='UTF-8';"))
+        conn.execute(text(
+            f"CREATE DATABASE {dbname} ENCODING='UTF-8' TEMPLATE template0;"
+        ))
 
     database.close()
     database.initialize_connection(f"dbname={dbname}")
@@ -122,7 +124,7 @@ def create_deposit(
     deposit_id: UUID,
     order_id: UUID,
     user_identifier: str = "id",
-    value: int = 500000,
+    value: int = 500,
     created: datetime = datetime.now(),
 ):
     return {

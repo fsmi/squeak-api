@@ -7,6 +7,8 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 
 .. _Strawberry: https://strawberry.rocks/
 """
+import decimal
+
 from . import database
 from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
@@ -57,5 +59,13 @@ cfg = Config()
 
 
 def initialize() -> None:
+    # Enable most decimal traps
+    #
+    # Causes exceptions to be raised under certain conditions.
+    # See https://docs.python.org/3/library/decimal.html#signals
+    decimal_context = decimal.getcontext()
+    decimal_context.traps = decimal.BasicContext.traps.copy()
+    decimal_context.traps[decimal.Inexact] = True
+
     cfg.initialize(__name__, "config.cfg")
     database.initialize_connection(cfg.database.dsn)

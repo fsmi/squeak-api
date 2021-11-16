@@ -1,0 +1,115 @@
+import re
+from decimal import Decimal
+
+import pytest
+
+from squeak_api import Money, cfg
+from squeak_api.config import Config, RoundingMode
+from squeak_api.schema import schema
+
+from .utils.config import override_config
+
+
+@pytest.mark.parametrize(
+    "digits,fraction",
+    [
+        (0, 1),
+        (1, 10),
+        (2, 100),
+        (3, 1000),
+        (4, 10000),
+    ],
+)
+def test_config_minor_digits(digits, fraction):
+    with override_config({
+        "pricing.currency.minor_digits": digits,
+    }):
+        assert cfg.pricing.currency.minor_fraction == fraction
+
+        money = Money(Decimal(10))
+        value = 10 * 1000 * fraction
+        assert money.serialize() == value
+        assert Money.parse(value) == money
+
+
+@pytest.mark.parametrize(
+    "digits,dbval",
+    [
+        (0, 1),
+        (1, 10),
+        (2, 100),
+        (3, 1000),
+        (4, 10000),
+    ],
+)
+def test_to_db(digits, dbval):
+    with override_config({
+        "pricing.currency.minor_digits": digits,
+    }):
+        assert Money.from_db(dbval) == Money(Decimal(1))
+
+
+def test_config_symbol():
+    with override_config({
+        "pricing.currency.symbol": "!",
+    }):
+        assert str(Money(Decimal("0.1"))) == "! 0.1"
+
+
+def test_config_negative_minor():
+    cfg = Config()
+    with pytest.raises(ValueError, match=re.escape(
+        "[pricing] currency-minor-digits must not be negative"
+    )):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/negative_minor_digits.cfg",
+        ])
+
+
+def test_query():
+    with override_config({
+        "pricing.currency.code": "USD",
+        "pricing.currency.symbol": "US$",
+        "pricing.currency.minor_digits": 2,
+        "pricing.price.per_order": Money(Decimal("1")),
+        "pricing.price.per_document": Money(Decimal("0.5")),
+        "pricing.price.per_page": Money(Decimal("0.3")),
+        "pricing.price.rounding_mode": RoundingMode.HALF_AWAY_FROM_ZERO,
+        "pricing.price.rounding_target": Money(Decimal(1))
+    }):
+        result = schema.execute_sync(
+            """
+            {
+                config {
+                    currency {
+                        code
+                        symbol
+                        minorDigits
+                    }
+                    price {
+                        perOrder
+                        perDocument
+                        perPage
+                        roundingMode
+                        roundingTarget
+                    }
+                }
+            }
+            """
+        ).data
+        expected = {"config": {
+            "currency": {
+                "code": "USD",
+                "symbol": "US$",
+                "minorDigits": 2,
+            },
+            "price": {
+                "perOrder": 100000,
+                "perDocument": 50000,
+                "perPage": 30000,
+                "roundingMode": "HALF_AWAY_FROM_ZERO",
+                "roundingTarget": 100000,
+            },
+        }}
+        assert result == expected

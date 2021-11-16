@@ -11,8 +11,8 @@ from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
 from .document import Document, DocumentFilter, Examiner, Lecture
 from .scalars import (Cursor, CursorType, DepositId, DepositIdType, ExaminerId,
-                      ExaminerIdType, LectureId, LectureIdType, Money, OrderId,
-                      OrderIdType, UploadId, UploadIdType)
+                      ExaminerIdType, LectureId, LectureIdType, Money,
+                      MoneyType, OrderId, OrderIdType, UploadId, UploadIdType)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
@@ -194,7 +194,7 @@ class Deposit:
         id: DepositIdType,
         tag: str,
         created: datetime.datetime,
-        value: Money,
+        value: MoneyType,
     ):
         self.id = id
         self.tag = tag

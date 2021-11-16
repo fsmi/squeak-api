@@ -5,7 +5,8 @@ import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
 from strawberry.types.info import Info
 
-from . import ExaminerId, LectureId, cfg, database
+from . import ExaminerId, LectureId, Money, cfg, database
+from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, lectures,
@@ -54,6 +55,14 @@ class Config:
     @gql_field
     def site_name(self) -> str:
         return cfg.general.site_name
+
+    @gql_field
+    def currency(self) -> CurrencyConfig:
+        return cfg.pricing.currency
+
+    @gql_field
+    def price(self) -> PriceConfig:
+        return cfg.pricing.price
 
 
 @gql_type
@@ -325,7 +334,7 @@ class Query:
                     DepositId(row.deposit_id),
                     row.user_identifier,
                     row.created,
-                    row.value,
+                    Money.from_db(row.value),
                 )
 
         return [mapping.get(id) for id in ids]
@@ -389,7 +398,7 @@ class Query:
                     DepositId(row.deposit_id),
                     row.user_identifier,
                     row.created,
-                    row.value,
+                    Money.from_db(row.value),
                 )
                 for row in connection.execute(stmt)
             ]

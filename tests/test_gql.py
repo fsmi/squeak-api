@@ -1,6 +1,7 @@
 import copy
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Optional
 
@@ -98,43 +99,37 @@ def test_lecture_repr():
 
 
 def test_serialize_money():
-    assert str(Money(0)) == "0"
-    assert str(Money(10)) == "10"
-    assert str(Money(-1)) == "-1"
+    assert Money(Decimal(0)).serialize() == 0
+    assert Money(Decimal(10)).serialize() == 1000000
+    assert Money(Decimal(-1)).serialize() == -100000
+    assert Money(Decimal(0.015)).serialize() == 1500
 
 
 # Money is an integer type with fixed unit
 def test_parse_money():
-    assert Money.parse("0") == Money(0)
-    assert Money.parse("10") == Money(10)
-    assert Money.parse("-1") == Money(-1)
-    with pytest.raises(ValueError):
-        Money.parse("abc")
-    with pytest.raises(ValueError):
-        Money.parse("")
-    with pytest.raises(ValueError):
-        Money.parse("1.0")
-    with pytest.raises(ValueError):
-        Money.parse("1,0")
+    assert Money.parse(0) == Money(Decimal(0))
+    assert Money.parse(1000000) == Money(Decimal(10))
+    assert Money.parse(-100000) == Money(Decimal(-1))
+    assert Money.parse(1500) == Money(Decimal("0.015"))
 
 
 def test_compare_money():
-    assert Money(10) == Money(10)
-    assert Money(9) < Money(10)
-    assert Money(-1) < Money(10)
-    assert Money(10) <= Money(10)
-    assert not (Money(0) < Money(-1))
-    assert Money(0) != 0
+    assert Money(Decimal(10)) == Money(Decimal("10"))
+    assert Money(Decimal(9)) < Money(Decimal(10))
+    assert Money(Decimal(-1)) < Money(Decimal(10))
+    assert Money(Decimal(10)) <= Money(Decimal(10))
+    assert not (Money(Decimal(0)) < Money(Decimal(-1)))
+    assert Money(Decimal(0)) != 0
     with pytest.raises(TypeError):
-        assert Money(0) < 0
+        assert Money(Decimal(0)) < 0
 
 
 def test_hash_money():
-    assert hash(Money(10))
+    assert hash(Money(Decimal(10)))
 
 
 def test_money_repr():
-    assert repr(Money(10)) == "MoneyType(10)"
+    assert repr(Money(Decimal(10))) == "MoneyType(Decimal('10'))"
 
 
 def test_serialize_cursor():
@@ -597,7 +592,7 @@ def test_deposit(tag, value):
         uuid.uuid1(0, 0),
         tag,
         datetime.now(),
-        Money(value),
+        Money(Decimal(value)),
     )
     query = """
         {
@@ -613,7 +608,7 @@ def test_deposit(tag, value):
         "id":         to_data(deposit.id),
         "tag":        to_data(deposit.tag),
         "created":    to_data(deposit.created),
-        "value":      to_data(deposit.value),
+        "value":      Money(Decimal(value)).serialize(),
     }
 
     @strawberry.type
