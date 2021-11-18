@@ -44,6 +44,10 @@ class Order:
     async def documents(self, info: Info[GQLContext, Any]) -> List[Document]:
         return await info.context.documents_of_order.load(self.id)
 
+    @gql_field
+    async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
+        return await info.context.lectures_of_order.load(self.id)
+
     def __init__(
         self,
         id: OrderIdType,

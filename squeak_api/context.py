@@ -9,7 +9,8 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
                       load_document_of_upload, load_documents_of_order,
                       load_examiners_of_document, load_faculty_of_lecture,
-                      load_lectures_of_deposit, load_lectures_of_document)
+                      load_lectures_of_deposit, load_lectures_of_document,
+                      load_lectures_of_order)
 
 
 @dataclass
@@ -25,6 +26,7 @@ class GQLContext:
     aliases_of_lecture: DataLoader[LectureId, List[str]]
     faculty_of_lecture: DataLoader[LectureId, Faculty]
     documents_of_order: DataLoader[OrderId, List[Document]]
+    lectures_of_order: DataLoader[OrderId, List[Lecture]]
     num_documents_and_pages_of_order: DataLoader[OrderId, Tuple[int, int]]
     lectures_of_deposit: DataLoader[DepositId, List[Lecture]]
     document_of_upload: DataLoader[UploadId, Document]
@@ -37,6 +39,7 @@ def create_context() -> GQLContext:
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
     faculty_of_lecture = DataLoader(load_fn=load_faculty_of_lecture)
     documents_of_order = DataLoader(load_fn=load_documents_of_order)
+    lectures_of_order = DataLoader(load_fn=load_lectures_of_order)
     num_documents_and_pages_of_order = DataLoader(
         load_fn=calculate_num_documents_and_pages_of_order
     )
@@ -65,6 +68,7 @@ def create_context() -> GQLContext:
         aliases_of_lecture,
         faculty_of_lecture,
         documents_of_order,
+        lectures_of_order,
         num_documents_and_pages_of_order,
         lectures_of_deposit,
         document_of_upload,

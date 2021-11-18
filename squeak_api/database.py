@@ -52,6 +52,7 @@ order_document = Table("order_document", _metadata)
 
 # views
 uploads_unified = Table("uploads_unified", _metadata)
+order_lecture = Table("order_lecture", _metadata)
 
 _engine: Engine
 

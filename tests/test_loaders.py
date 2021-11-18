@@ -22,7 +22,8 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_examiners_of_document,
                                 load_faculty_of_lecture,
                                 load_lectures_of_deposit,
-                                load_lectures_of_document)
+                                load_lectures_of_document,
+                                load_lectures_of_order)
 from squeak_api.order import Deposit, Order, OrderState, Upload
 
 from .test_db import (create_deposit, create_document, create_lecture,
@@ -241,6 +242,27 @@ async def test_load_faculty_of_lecture():
 
 
 @pytest.mark.asyncio
+async def test_load_lectures_of_order():
+    gbi = Lecture(LECTURE_0, "GBI", "")
+    algo = Lecture(LECTURE_1, "Algo", "")
+    la = Lecture(LECTURE_2, "LA", "")
+
+    lecture_list = await load_lectures_of_order([ORDER_1, ORDER_0])
+    assert len(lecture_list) == 2
+    assert lecture_list[0] == [gbi]
+    assert len(lecture_list[1]) == 3
+    assert (
+        gbi in lecture_list[1]
+        and algo in lecture_list[1]
+        and la in lecture_list[1]
+    )
+
+    lecture_list = await load_lectures_of_order([ORDER_1])
+    assert len(lecture_list) == 1
+    assert lecture_list[0] == [gbi]
+
+
+@pytest.mark.asyncio
 async def test_load_lectures_of_deposit():
     gbi = Lecture(LECTURE_0, "GBI", "")
     algo = Lecture(LECTURE_1, "Algo", "")
@@ -350,6 +372,9 @@ async def test_gql_query():
                 documents {
                     id
                 }
+                lectures {
+                    id
+                }
                 numPages
             }
             deposit {
@@ -382,11 +407,12 @@ async def test_gql_query():
     }
     assert result["order"] == {
         "documents": [{"id": str(DOCUMENT_0)}],
+        "lectures": [{"id": str(LECTURE_0)}],
         "numPages": 3,
     }
     assert result["deposit"] == {
         "lectures": [{"id": str(LECTURE_0)}],
     }
     assert result["upload"] == {
-        "document": {"id": str(DOCUMENT_2)}, "deposit": {"id": str(DEPOSIT_0)},
+        "document": {"id": str(DOCUMENT_2)}, "deposit": {"id": str(DEPOSIT_0)}
     }

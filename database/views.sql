@@ -3,3 +3,9 @@ CREATE VIEW uploads_unified AS
         COALESCE(uploads.user_identifier, deposits.user_identifier) AS user_identifier
         FROM uploads
         LEFT OUTER JOIN deposits USING (deposit_id);
+
+
+CREATE VIEW order_lecture AS
+    SELECT DISTINCT order_id, lecture_id
+    FROM order_document
+    JOIN document_lecture USING(document_id);

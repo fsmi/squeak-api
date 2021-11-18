@@ -14,7 +14,8 @@ from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
                Lecture, LectureId, OrderId, Semester, UploadId, Url, database)
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, faculties,
-                       lecture_alias, lectures, order_document, uploads)
+                       lecture_alias, lectures, order_document, order_lecture,
+                       uploads)
 from .document import (Document, OralExam, OralExamState, OralExamType, Rating,
                        SolutionType, WrittenExam, WrittenExamState,
                        WrittenExamType)
@@ -306,6 +307,12 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
             ]
 
     return [mapping[id] for id in keys]
+
+
+async def load_lectures_of_order(
+    keys: List[OrderId],
+) -> List[List[Lecture]]:
+    return await _load_lectures(keys, order_lecture, "order_id")
 
 
 async def load_lectures_of_deposit(
