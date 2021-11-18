@@ -88,18 +88,7 @@ def initialize_schema() -> None:
     Note: The connection needs to be already established.
     """
 
-    all = [
-        # basic tables
-        "documents", "faculties", "lectures", "examiners", "orders",
-        "deposits", "uploads",
-        # relation tables
-        "deposit_lecture", "document_lecture", "lecture_alias",
-        "document_examiner", "order_document",
-        # views
-        "uploads_unified"
-    ]
-
-    for table_name in all:
+    for table_name in _metadata.tables.keys():
         # this statement initializes the schema of the table/view
         # with the specified name by using database reflection
         table = Table(
