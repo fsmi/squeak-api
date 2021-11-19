@@ -20,6 +20,7 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_document_of_upload,
                                 load_documents_of_order,
                                 load_examiners_of_document,
+                                load_examiners_of_order,
                                 load_faculty_of_lecture,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document,
@@ -263,6 +264,22 @@ async def test_load_lectures_of_order():
 
 
 @pytest.mark.asyncio
+async def test_load_examiners_of_order():
+    prof_x = Examiner(EXAMINER_0, "Prof. X")
+    dr_y = Examiner(EXAMINER_1, "Dr. Y")
+
+    examiner_list = await load_examiners_of_order([ORDER_1, ORDER_0])
+    assert len(examiner_list) == 2
+    assert examiner_list[0] == [prof_x]
+    assert len(examiner_list[1]) == 2
+    assert prof_x in examiner_list[1] and dr_y in examiner_list[1]
+
+    examiner_list = await load_examiners_of_order([ORDER_1])
+    assert len(examiner_list) == 1
+    assert examiner_list[0] == [prof_x]
+
+
+@pytest.mark.asyncio
 async def test_load_lectures_of_deposit():
     gbi = Lecture(LECTURE_0, "GBI", "")
     algo = Lecture(LECTURE_1, "Algo", "")
@@ -375,6 +392,9 @@ async def test_gql_query():
                 lectures {
                     id
                 }
+                examiners {
+                    id
+                }
                 numPages
             }
             deposit {
@@ -408,6 +428,7 @@ async def test_gql_query():
     assert result["order"] == {
         "documents": [{"id": str(DOCUMENT_0)}],
         "lectures": [{"id": str(LECTURE_0)}],
+        "examiners": [{"id": str(EXAMINER_0)}],
         "numPages": 3,
     }
     assert result["deposit"] == {

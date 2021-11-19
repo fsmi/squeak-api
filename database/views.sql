@@ -9,3 +9,9 @@ CREATE VIEW order_lecture AS
     SELECT DISTINCT order_id, lecture_id
     FROM order_document
     JOIN document_lecture USING(document_id);
+
+
+CREATE VIEW order_examiner AS
+    SELECT DISTINCT order_id, examiner_id
+    FROM order_document
+    JOIN document_examiner USING(document_id);

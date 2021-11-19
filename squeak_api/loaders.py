@@ -14,8 +14,8 @@ from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
                Lecture, LectureId, OrderId, Semester, UploadId, Url, database)
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, faculties,
-                       lecture_alias, lectures, order_document, order_lecture,
-                       uploads)
+                       lecture_alias, lectures, order_document, order_examiner,
+                       order_lecture, uploads)
 from .document import (Document, OralExam, OralExamState, OralExamType, Rating,
                        SolutionType, WrittenExam, WrittenExamState,
                        WrittenExamType)
@@ -167,19 +167,13 @@ async def _load_lectures(
     return [mapping[id] for id in keys]
 
 
-async def load_lectures_of_document(
-    keys: List[DocumentId],
-) -> List[List[Lecture]]:
-    return await _load_lectures(keys, document_lecture, "document_id")
-
-
-async def load_examiners_of_document(
-    keys: List[DocumentId],
+async def _load_examiners(
+    keys: Sequence[UUID], id_to_examiners: Table, column: str
 ) -> List[List[Examiner]]:
     with database.connect() as connection:
         stmt = (
             select(
-                document_examiner.c.document_id,
+                id_to_examiners.c[column],
                 func.array_agg(
                     examiners.c.examiner_id,
                 ),
@@ -188,13 +182,13 @@ async def load_examiners_of_document(
                 ),
             )
             .select_from(
-                document_examiner.join(
+                id_to_examiners.join(
                     examiners,
-                    document_examiner.c.examiner_id == examiners.c.examiner_id,
+                    id_to_examiners.c.examiner_id == examiners.c.examiner_id,
                 )
             )
-            .where(document_examiner.c.document_id.in_(keys))
-            .group_by(document_examiner.c.document_id)
+            .where(id_to_examiners.c[column].in_(keys))
+            .group_by(id_to_examiners.c[column])
         )
         result = connection.execute(stmt)
 
@@ -204,6 +198,18 @@ async def load_examiners_of_document(
             mapping[d_id] = current_examiners
 
     return [mapping[id] for id in keys]
+
+
+async def load_lectures_of_document(
+    keys: List[DocumentId],
+) -> List[List[Lecture]]:
+    return await _load_lectures(keys, document_lecture, "document_id")
+
+
+async def load_examiners_of_document(
+    keys: List[DocumentId],
+) -> List[List[Examiner]]:
+    return await _load_examiners(keys, document_examiner, "document_id")
 
 
 async def load_aliases_of_lecture(keys: List[LectureId]) -> List[List[str]]:
@@ -313,6 +319,12 @@ async def load_lectures_of_order(
     keys: List[OrderId],
 ) -> List[List[Lecture]]:
     return await _load_lectures(keys, order_lecture, "order_id")
+
+
+async def load_examiners_of_order(
+    keys: List[OrderId],
+) -> List[List[Examiner]]:
+    return await _load_examiners(keys, order_examiner, "order_id")
 
 
 async def load_lectures_of_deposit(

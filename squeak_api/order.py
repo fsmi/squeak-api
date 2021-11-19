@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from strawberry.types import Info
 
-from .document import Document, Lecture
+from .document import Document, Examiner, Lecture
 from .scalars import (Cursor, DepositId, DepositIdType, Money, OrderId,
                       OrderIdType, UploadId, UploadIdType)
 from .utils.gql_annotations import gql_doc, gql_enum, gql_field, gql_type
@@ -47,6 +47,10 @@ class Order:
     @gql_field
     async def lectures(self, info: Info[GQLContext, Any]) -> List[Lecture]:
         return await info.context.lectures_of_order.load(self.id)
+
+    @gql_field
+    async def examiners(self, info: Info[GQLContext, Any]) -> List[Examiner]:
+        return await info.context.examiners_of_order.load(self.id)
 
     def __init__(
         self,
