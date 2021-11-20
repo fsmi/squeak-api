@@ -252,6 +252,7 @@ def test_order_state_values():
 
     for (val,) in _possible_enum_vals("order_state"):
         assert OrderState.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         OrderState.from_db_str("")

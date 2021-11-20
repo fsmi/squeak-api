@@ -72,11 +72,13 @@ def setup_data():
                     "order_id": ORDER_0,
                     "state": "pending",
                     "user_identifier": "a",
+                    "created": _future(days=1),
                 },
                 {
                     "order_id": ORDER_1,
                     "state": "printed",
                     "user_identifier": None,
+                    "created": _future(days=0),
                 },
             ],
         )
@@ -166,7 +168,7 @@ def test_examiners():
     assert {"id": str(EXAMINER_1)} in result
 
 
-def test_orders():
+def test_orders_by_id():
     query = f"""
         {{
             ordersById(ids: ["{str(ORDER_0)}",
@@ -206,6 +208,106 @@ def test_orders():
         """
 
     result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def _order_filter_query(filter: str, count: int = 10, cursor="null"):
+    query = f"""
+        {{
+            orders(cursor: {cursor}, filters: [{filter}], count: {count}) {{
+                results {{
+                    id
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=create_context())
+
+
+def test_orders():
+    future = _future(days=5)
+
+    result = _order_filter_query(f'{{createdBefore: "{future.isoformat()}"}}')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [
+        {"id": to_data(ORDER_0)},
+        {"id": to_data(ORDER_1)},
+    ]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == []
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query('{tag: ""}')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query('{tag: ""}, {tag: "a"}')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query("{state: [PENDING]}")
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query("{state: [PENDING, PRINTED]}")
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [
+        {"id": to_data(ORDER_0)},
+        {"id": to_data(ORDER_1)},
+    ]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query(
+        f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
+    )
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [
+        {"id": to_data(ORDER_0)},
+        {"id": to_data(ORDER_1)},
+    ]
+    assert o_cursor["cursor"] is None
+
+    result = _order_filter_query(
+        f'{{examiners: ["{EXAMINER_0}", "{EXAMINER_1}"]}}'
+    )
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [
+        {"id": to_data(ORDER_0)},
+        {"id": to_data(ORDER_1)},
+    ]
+    assert o_cursor["cursor"] is None
+
+    # error cases
+    result = _order_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _order_filter_query(f'{{examiners: ["{EXAMINER_0}"], tag: ""}}')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _order_filter_query("", count=1)
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is not None
+    cursor = Cursor.parse(o_cursor["cursor"])
+    result = _order_filter_query("", cursor=f'"{cursor}"')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_1)}]
+    assert o_cursor["cursor"] is None
+
+    # invalid cursor
+    cursor.kind = CursorKind.DEPOSIT
+    result = _order_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
 

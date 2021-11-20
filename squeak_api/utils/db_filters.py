@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Iterable, List, Optional, TypeVar
+from typing import Any, Callable, Iterable, List, Optional, TypeVar
 
 import sqlalchemy  # type: ignore[import]
 
@@ -33,10 +33,12 @@ def comparisonClause(
 
 
 def inListClause(
-    column: Any, list: Optional[List[T]]
+    column: Any,
+    list: Optional[List[T]],
+    transform: Callable[[T], Any] = lambda x: x,
 ) -> Optional[FilterClause]:
     if list is not None:
-        return FilterClause(column.in_(list))
+        return FilterClause(column.in_([transform(el) for el in list]))
     return None
 
 

@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from strawberry.types import Info
 
-from .database import deposit_lecture, deposits
+from .database import (deposit_lecture, deposits, order_examiner,
+                       order_lecture, orders)
 from .document import Document, Examiner, Lecture
-from .scalars import (Cursor, CursorType, DepositId, DepositIdType, LectureId,
-                      LectureIdType, Money, OrderId, OrderIdType, UploadId,
-                      UploadIdType)
+from .scalars import (Cursor, CursorType, DepositId, DepositIdType, ExaminerId,
+                      ExaminerIdType, LectureId, LectureIdType, Money, OrderId,
+                      OrderIdType, UploadId, UploadIdType)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, matchingClause)
 from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
@@ -75,6 +76,65 @@ class OrderCursor:
     results: List[Order]
     cursor: Optional[Cursor]
 
+    def __init__(self, results: List[Order], cursor: Optional[CursorType]):
+        self.results = results
+        self.cursor = cursor
+
+
+@gql_input
+class OrderFilter:
+    """
+    Defines a filter for orders.
+    Exactly one of the fields must be present.
+    """
+
+    tag: Optional[str]
+    """Any order where the tag matches the given pattern."""
+
+    lectures: Optional[List[LectureId]]
+    """Any order where one of its lectures is in this list."""
+
+    examiners: Optional[List[ExaminerId]]
+    """Any order where one of its examiners is in this list."""
+
+    state: Optional[List[OrderState]]
+    createdBefore: Optional[datetime.datetime]
+    createdAfter: Optional[datetime.datetime]
+
+    def __init__(
+        self,
+        tag: Optional[str] = None,
+        lectures: Optional[List[LectureIdType]] = None,
+        examiners: Optional[List[ExaminerIdType]] = None,
+        state: Optional[List[OrderState]] = None,
+        createdBefore: Optional[datetime.datetime] = None,
+        createdAfter: Optional[datetime.datetime] = None,
+    ):
+        self.tag = tag
+        self.lectures = lectures
+        self.examiners = examiners
+        self.state = state
+        self.createdBefore = createdBefore
+        self.createdAfter = createdAfter
+
+    def transform(self: OrderFilter) -> Any:
+        return createFilter(
+            matchingClause(orders.c.user_identifier, self.tag),
+            inListClause(order_lecture.c.lecture_id, self.lectures),
+            inListClause(order_examiner.c.examiner_id, self.examiners),
+            inListClause(orders.c.state, self.state, OrderState.to_db_str),
+            comparisonClause(
+                orders.c.created,
+                self.createdBefore,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                orders.c.created,
+                self.createdAfter,
+                FilterOperator.GREATER_EQUAL,
+            ),
+        )
+
 
 @gql_enum
 class OrderState(Enum):
@@ -92,6 +152,15 @@ class OrderState(Enum):
             return OrderState.PRINTED
         else:
             raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == OrderState.PENDING:
+            return "pending"
+        elif self == OrderState.PAID:
+            return "paid"
+        else:
+            assert self == OrderState.PRINTED
+            return "printed"
 
 
 @gql_type

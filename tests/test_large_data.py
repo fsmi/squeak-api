@@ -157,6 +157,24 @@ def _filter_query(endpoint: str, count: int, cursor="null"):
     return schema.execute_sync(query, context_value=create_context())
 
 
+def test_orders_pagination():
+    result = _filter_query("orders", count=300)
+    d_cursor = result.data["orders"]
+    result_list_1 = d_cursor["results"]
+    assert len(result_list_1) == 100
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+
+    result = _filter_query("orders", cursor=f'"{cursor}"', count=50)
+    d_cursor = result.data["orders"]
+    result_list_2 = d_cursor["results"]
+    assert len(result_list_2) == 50
+    assert d_cursor["cursor"] is not None
+
+    for el in result_list_2:
+        assert el not in result_list_1
+
+
 def test_deposits_pagination():
     result = _filter_query("deposits", count=300)
     d_cursor = result.data["deposits"]

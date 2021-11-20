@@ -1,18 +1,43 @@
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
 
 from . import ExaminerId, LectureId, cfg, database
-from .database import (deposit_lecture, deposits, examiners, lectures, orders,
-                       uploads_unified)
+from .database import (deposit_lecture, deposits, examiners, lectures,
+                       order_examiner, order_lecture, orders, uploads_unified)
 from .document import Examiner, Lecture
-from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderState,
-                    Upload)
+from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
+                    OrderFilter, OrderState, Upload)
 from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
                       UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
+
+
+def _elementsAfterCursorClause(
+    cursor: CursorType,
+    expected_kind: CursorKind,
+    timestamp_row: Any,
+    id_row: Any,
+) -> Any:
+    """
+    Used to implement pagination by restricting the result to elements
+    after the given cursor.
+
+    Returns:
+        boolean SQL clause
+    """
+
+    if cursor.kind != expected_kind:
+        raise ValueError(
+            f"cursor '{cursor}' invalid: "
+            f"expected cursor of kind {expected_kind.name}"
+        )
+    return or_(
+        timestamp_row < cursor.timestamp,
+        and_(timestamp_row == cursor.timestamp, id_row >= cursor.id),
+    )
 
 
 @gql_type
@@ -85,6 +110,80 @@ class Query:
         return [mapping.get(id) for id in ids]
 
     @gql_field
+    def orders(
+        self,
+        cursor: Optional[Cursor],
+        filters: List[OrderFilter],
+        count: int = 100,
+    ) -> OrderCursor:
+        """
+        Returns all orders that satisfy every specified filter in the given
+        list. The returned orders are sorted by time of creation
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        # never return more than 100, but add lookahead of 1 for pagination
+        limit = min(count, 100) + 1
+        clauses = [f.transform() for f in filters]
+
+        if cursor is not None:
+            clauses.append(
+                _elementsAfterCursorClause(
+                    cursor,
+                    CursorKind.ORDER,
+                    orders.c.created,
+                    orders.c.order_id,
+                )
+            )
+        condition = conjunction(clauses)
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    orders.c.order_id,
+                    orders.c.user_identifier,
+                    orders.c.state,
+                    orders.c.created,
+                )
+                # columns for DISTINCT ON must correspond to ORDER BY
+                .distinct(orders.c.created, orders.c.order_id)
+                .select_from(
+                    orders.join(
+                        order_lecture,
+                        orders.c.order_id == order_lecture.c.order_id,
+                    ).join(
+                        order_examiner,
+                        orders.c.order_id == order_examiner.c.order_id,
+                    )
+                )
+                .where(condition)
+                .order_by(desc(orders.c.created), orders.c.order_id)
+                .limit(limit)
+            )
+            cursor = None
+            result = [
+                Order(
+                    DepositId(row.order_id),
+                    row.user_identifier,
+                    row.state,
+                    row.created,
+                )
+                for row in connection.execute(stmt)
+            ]
+            if len(result) == limit:
+                # we need to paginate the result, using the last row as cursor
+                last = result[-1]
+                result = result[:-1]
+                cursor = CursorType(CursorKind.ORDER, last.created, last.id)
+
+        return OrderCursor(result, cursor)
+
+    @gql_field
     def deposits_by_id(self, ids: List[DepositId]) -> List[Optional[Deposit]]:
         """
         Returns the deposits with the specified ids. If no deposit
@@ -138,18 +237,14 @@ class Query:
         clauses = [f.transform() for f in filters]
 
         if cursor is not None:
-            if cursor.kind != CursorKind.DEPOSIT:
-                raise ValueError(
-                    f"cursor '{cursor}' invalid: expected deposit cursor"
+            clauses.append(
+                _elementsAfterCursorClause(
+                    cursor,
+                    CursorKind.DEPOSIT,
+                    deposits.c.created,
+                    deposits.c.deposit_id,
                 )
-            comesAfterCursor = or_(
-                deposits.c.created < cursor.timestamp,
-                and_(
-                    deposits.c.created == cursor.timestamp,
-                    deposits.c.deposit_id >= cursor.id,
-                ),
             )
-            clauses.append(comesAfterCursor)
         condition = conjunction(clauses)
 
         with database.connect() as connection:
