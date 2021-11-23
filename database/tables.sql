@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	last_updated timestamp with time zone DEFAULT now() NOT NULL,
 	data hstore NOT NULL,
 	CONSTRAINT valid_document CHECK (
-		(document_type IN ('written', 'written_test') AND
+		(document_type IN ('written', 'written_mock') AND
 			(data ? 'written_state' AND
 				data->'written_state' IN ('new', 'requested', 'todo', 'done', 'rejected')) AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))

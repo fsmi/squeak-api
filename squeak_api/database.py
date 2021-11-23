@@ -20,7 +20,7 @@ order_state = Enum(
 )
 document_type = Enum(
     "written",
-    "written_test",
+    "written_mock",
     "oral",
     "oral_reexam",
     metadata=_metadata,

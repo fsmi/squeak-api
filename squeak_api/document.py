@@ -295,7 +295,7 @@ class WrittenExamType(Enum):
     def from_db_str(val: str) -> WrittenExamType:
         if val == "written":
             return WrittenExamType.EXAM
-        elif val == "written_test":
+        elif val == "written_mock":
             return WrittenExamType.MOCK
         else:
             raise ValueError(f"Invalid value: {val}")

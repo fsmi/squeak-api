@@ -6,7 +6,7 @@ CREATE TYPE order_state AS ENUM (
 
 CREATE TYPE document_type AS ENUM (
 	'written',
-	'written_test',
+	'written_mock',
 	'oral',
 	'oral_reexam'
 );

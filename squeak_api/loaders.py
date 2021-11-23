@@ -95,7 +95,7 @@ def _document_from_db_values(
         published_on_val = published_on.date()
     rating_val = Rating.from_db_str(rating)
 
-    if document_type in ["written", "written_test"]:
+    if document_type in ["written", "written_mock"]:
         return WrittenExam(
             DocumentId(id),
             date_val,

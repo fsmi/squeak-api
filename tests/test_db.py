@@ -181,11 +181,11 @@ def test_rating_values():
 def test_document_type_values():
     db_string_to_enum = {
         "written": WrittenExamType.EXAM,
-        "written_test": WrittenExamType.MOCK,
+        "written_mock": WrittenExamType.MOCK,
         "oral": OralExamType.EXAM,
         "oral_reexam": OralExamType.REEXAM,
     }
-    written = ["written", "written_test"]
+    written = ["written", "written_mock"]
 
     for (val,) in _possible_enum_vals("document_type"):
         if val in written:
