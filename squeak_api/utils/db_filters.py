@@ -2,6 +2,7 @@ from enum import Enum
 from typing import Any, Callable, Iterable, List, Optional, TypeVar
 
 import sqlalchemy  # type: ignore[import]
+from sqlalchemy.sql.expression import not_, or_  # type: ignore[import]
 
 T = TypeVar("T")
 
@@ -18,15 +19,16 @@ class FilterClause:
 
 
 def comparisonClause(
-    column: Any, value: Optional[T], operator: FilterOperator
+    column: Any, value: Optional[T], operator: FilterOperator,
+    transform: Callable[[T], Any] = lambda x: x
 ) -> Optional[FilterClause]:
     if value is not None:
         if operator == FilterOperator.EQUAL:
-            return FilterClause(column == value)
+            return FilterClause(column == transform(value))
         elif operator == FilterOperator.LESS_EQUAL:
-            return FilterClause(column <= value)
+            return FilterClause(column <= transform(value))
         elif operator == FilterOperator.GREATER_EQUAL:
-            return FilterClause(column >= value)
+            return FilterClause(column >= transform(value))
         else:
             raise ValueError("Comparison operator not supported.")
     return None
@@ -53,6 +55,18 @@ def matchingClause(
             pattern.replace("~", "~~").replace("_", "~_").replace("%", "~%")
         )
         return FilterClause(column.ilike(f"%{escaped}%", escape="~"))
+    return None
+
+
+def withPrecondition(
+    condition: Any, clause: Optional[FilterClause]
+) -> Optional[FilterClause]:
+    """
+    Applies the clause only to elements that meet the specified condition.
+    """
+
+    if clause is not None:
+        return FilterClause(or_(not_(condition), clause.val))
     return None
 
 

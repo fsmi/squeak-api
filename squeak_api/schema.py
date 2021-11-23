@@ -1,12 +1,16 @@
+import datetime
 from typing import Any, List, Optional
 
 import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
 
 from . import ExaminerId, LectureId, cfg, database
-from .database import (deposit_lecture, deposits, examiners, lectures,
+from .database import (deposit_lecture, deposits, document_examiner,
+                       document_lecture, documents, examiners, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
-from .document import Examiner, Lecture
+from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
+                       OralExam, WrittenExam)
+from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
                     OrderFilter, OrderState, Upload)
 from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
@@ -77,6 +81,104 @@ class Query:
             ).select_from(examiners)
             result = connection.execute(stmt)
             return [Examiner(ExaminerId(id), name) for id, name in result]
+
+    @gql_field
+    def documents(
+        self,
+        cursor: Optional[Cursor],
+        filters: List[DocumentFilter],
+        count: int = 100,
+    ) -> DocumentCursor:
+        """
+        Returns all documents that satisfy every specified filter in the given
+        list. The returned documents are sorted by exam date (recent first).
+
+        Filters that are specific to the type of the document (e.g.
+        writtenExamState) don't affect documents of another type.
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        # never return more than 100, but add lookahead of 1 for pagination
+        limit = min(count, 100) + 1
+        clauses = [f.transform() for f in filters]
+
+        if cursor is not None:
+            clauses.append(
+                _elementsAfterCursorClause(
+                    cursor,
+                    CursorKind.DOCUMENT,
+                    documents.c.exam_date,
+                    documents.c.document_id,
+                )
+            )
+        condition = conjunction(clauses)
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    documents.c.document_id,
+                    documents.c.exam_date,
+                    documents.c.semester,
+                    documents.c.public_comment,
+                    documents.c.internal_comment,
+                    documents.c.document_type,
+                    documents.c.filename,
+                    documents.c.num_pages,
+                    documents.c.published_on,
+                    documents.c.downloadable,
+                    documents.c.rating,
+                    documents.c.last_updated,
+                    documents.c.data,
+                )
+                # columns for DISTINCT ON must correspond to ORDER BY
+                .distinct(documents.c.exam_date, documents.c.document_id)
+                .select_from(
+                    documents.join(
+                        document_lecture,
+                        documents.c.document_id
+                        == document_lecture.c.document_id,
+                    )
+                    .join(
+                        document_examiner,
+                        documents.c.document_id
+                        == document_examiner.c.document_id,
+                    )
+                    .join(
+                        lectures,
+                        document_lecture.c.lecture_id == lectures.c.lecture_id,
+                    )
+                )
+                .where(condition)
+                .order_by(desc(documents.c.exam_date), documents.c.document_id)
+                .limit(limit)
+            )
+            cursor = None
+            result = [
+                document_from_db_values(
+                    row.document_id, row.exam_date, row.semester,
+                    row.public_comment, row.internal_comment,
+                    row.document_type, row.filename, row.num_pages,
+                    row.published_on, row.downloadable,
+                    row.rating, row.last_updated, row.data,
+                )
+                for row in connection.execute(stmt)
+            ]
+            if len(result) == limit:
+                # we need to paginate the result, using the last row as cursor
+                last = result[-1]
+                result = result[:-1]
+                date: datetime.date = last.date
+                cursor = CursorType(
+                    CursorKind.DOCUMENT,
+                    datetime.datetime(date.year, date.month, date.day),
+                    last.id,
+                )
+
+        return DocumentCursor(result, cursor)
 
     @gql_field
     def orders_by_id(self, ids: List[OrderId]) -> List[Optional[Order]]:
@@ -313,4 +415,4 @@ class Query:
         return [mapping.get(id) for id in ids]
 
 
-schema = strawberry.Schema(query=Query)
+schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])

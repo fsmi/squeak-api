@@ -25,6 +25,9 @@ LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
+DOCUMENT_1 = uuid.uuid4()
+DOCUMENT_2 = uuid.uuid4()
+DOCUMENT_3 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
@@ -64,7 +67,40 @@ def setup_data():
                 {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
             ],
         )
-        con.execute(documents.insert(), [create_document(DOCUMENT_0)])
+        con.execute(
+            documents.insert(),
+            [
+                create_document(
+                    DOCUMENT_0, exam_date=_future(days=3), semester="2021WS"
+                ),
+                create_document(
+                    DOCUMENT_1,
+                    exam_date=_future(days=2),
+                    semester="2021WS",
+                    document_type="oral",
+                    published_on=None,
+                    data={"oral_state": "pending"},
+                ),
+                create_document(
+                    DOCUMENT_2,
+                    exam_date=_future(days=1),
+                    semester="2021SS",
+                    document_type="written_mock",
+                    published_on=_future(days=2),
+                    downloadable=True,
+                    data={"written_state": "todo", "solution": "official"},
+                ),
+                create_document(
+                    DOCUMENT_3,
+                    exam_date=_future(days=0),
+                    semester="2019WS",
+                    document_type="oral_reexam",
+                    published_on=None,
+                    downloadable=True,
+                    data={"oral_state": "approved"},
+                ),
+            ],
+        )
         con.execute(
             orders.insert(),
             [
@@ -107,11 +143,21 @@ def setup_data():
         )
         con.execute(
             document_lecture.insert(),
-            [{"document_id": DOCUMENT_0, "lecture_id": LECTURE_0}],
+            [
+                {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
+                {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_3, "lecture_id": LECTURE_1},
+            ],
         )
         con.execute(
             document_examiner.insert(),
-            [{"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0}],
+            [
+                {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_1},
+                {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_1},
+                {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
+            ],
         )
         con.execute(
             order_document.insert(),
@@ -208,6 +254,212 @@ def test_orders_by_id():
         """
 
     result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def _document_filter_query(filter: str, count: int = 10, cursor="null"):
+    query = f"""
+        {{
+            documents(cursor: {cursor}, filters: [{filter}], count: {count}) {{
+                results {{
+                    id
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=create_context())
+
+
+def test_documents():
+    future = _future(days=5).date()
+
+    result = _document_filter_query(f'{{examBefore: "{future.isoformat()}"}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(f'{{examAfter: "{future.isoformat()}"}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == []
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query('{semesterBefore: "SS21"}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query('{semesterAfter: "SS21"}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(f'{{id: "{DOCUMENT_0}"}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [{"id": to_data(DOCUMENT_0)}]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(f'{{faculty: "{FACULTY_0}"}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(
+        f'{{lectures: ["{LECTURE_0}", "{LECTURE_1}"]}}'
+    )
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(f'{{examiners: ["{EXAMINER_1}"]}}')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(
+        f'{{publishedBefore: "{future.isoformat()}"}}'
+    )
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{public: true}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{public: false}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{downloadable: false}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(
+        "{documentType: [WRITTEN_EXAM, ORAL_REEXAM]}"
+    )
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{writtenExamState: [REQUESTED, TODO]}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{writtenSolutionType: [NONE]}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{oralExamState: [APPROVED]}")
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query(
+        "{documentType: [ORAL_EXAM, ORAL_REEXAM]},"
+        "{oralExamState: [APPROVED]}"
+    )
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    # error cases
+    result = _document_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _document_filter_query(
+        f'{{examiners: ["{EXAMINER_0}"], public: true}}'
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _document_filter_query("", count=2)
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+    ]
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+    result = _document_filter_query("", cursor=f'"{cursor}"')
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    # invalid cursor
+    cursor.kind = CursorKind.DEPOSIT
+    result = _document_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
 

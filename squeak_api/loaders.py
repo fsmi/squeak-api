@@ -64,7 +64,7 @@ def _none_if_empty(val: str) -> Optional[str]:
     return val
 
 
-def _document_from_db_values(
+def document_from_db_values(
     id: UUID,
     date: datetime.date,
     semester: str,
@@ -297,7 +297,7 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
             rating_list, last_updated_list, data_list
         ) in result:
             mapping[o_id] = [
-                _document_from_db_values(
+                document_from_db_values(
                     id, date, semester, p_comm, i_comm, d_type, file,
                     n_pages, p_on, downloadable, rating, l_updated, data
                 )
@@ -366,7 +366,7 @@ async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
             u_id, d_id, date, semester, p_comm, i_comm, d_type, file,
             n_pages, p_on, downloadable, rating, l_updated, data
         ) in result:
-            mapping[u_id] = _document_from_db_values(
+            mapping[u_id] = document_from_db_values(
                 d_id, date, semester, p_comm, i_comm, d_type, file,
                 n_pages, p_on, downloadable, rating, l_updated, data
             )

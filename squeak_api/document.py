@@ -9,10 +9,14 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from strawberry.types import Info
 
-from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
-                      ExaminerIdType, FacultyId, FacultyIdType, LectureId,
-                      LectureIdType, Semester, SemesterType, Url, UrlType)
-from .utils.gql_annotations import (gql_doc, gql_enum, gql_field,
+from .database import document_examiner, document_lecture, documents, lectures
+from .scalars import (Cursor, CursorType, DocumentId, DocumentIdType,
+                      ExaminerId, ExaminerIdType, FacultyId, FacultyIdType,
+                      LectureId, LectureIdType, Semester, SemesterType, Url,
+                      UrlType)
+from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
+                               inListClause, withPrecondition)
+from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
                                     gql_interface, gql_type)
 
 # necessary to break cyclic dependency
@@ -119,6 +123,205 @@ class Document:
         if type(other) is type(self):
             return bool(self.id == other.id)
         return False
+
+
+@gql_type
+class DocumentCursor:
+    results: List[Document]
+    cursor: Optional[Cursor]
+
+    def __init__(self, results: List[Document], cursor: Optional[CursorType]):
+        self.results = results
+        self.cursor = cursor
+
+
+@gql_input
+class DocumentFilter:
+    """
+    Defines a filter for documents.
+    Exactly one of the fields must be present.
+
+    Note that time/date ranges are inclusive.
+    """
+
+    id: Optional[DocumentId]
+    faculty: Optional[FacultyId]
+    exam_before: Optional[datetime.date]
+    exam_after: Optional[datetime.date]
+    semester_before: Optional[Semester]
+    semester_after: Optional[Semester]
+    published_before: Optional[datetime.date]
+    published_after: Optional[datetime.date]
+    document_type: Optional[List[DocumentType]]
+
+    lectures: Optional[List[LectureId]]
+    """Any document where one of its lectures is in this list."""
+
+    examiners: Optional[List[ExaminerId]]
+    """Any document where one of its examiners is in this list."""
+
+    public: Optional[bool]
+    """Whether the document is publicly visible."""
+
+    downloadable:  Optional[bool]
+    """Whether the file is publicly downloadable without permissions."""
+
+    # type-specific options
+    written_exam_state: Optional[List[WrittenExamState]]
+    """Applied to WrittenExams only."""
+
+    written_solution_type: Optional[List[SolutionType]]
+    """Applied to WrittenExams only."""
+
+    oral_exam_state: Optional[List[OralExamState]]
+    """Applied to OralExams only."""
+
+    def __init__(
+        self,
+        id: Optional[DocumentIdType] = None,
+        faculty: Optional[FacultyIdType] = None,
+        exam_before: Optional[datetime.date] = None,
+        exam_after: Optional[datetime.date] = None,
+        semester_before: Optional[SemesterType] = None,
+        semester_after: Optional[SemesterType] = None,
+        published_before: Optional[datetime.date] = None,
+        published_after: Optional[datetime.date] = None,
+        document_type: Optional[List[DocumentType]] = None,
+        lectures: Optional[List[LectureId]] = None,
+        examiners: Optional[List[ExaminerId]] = None,
+        public: Optional[bool] = None,
+        downloadable:  Optional[bool] = None,
+        written_exam_state: Optional[List[WrittenExamState]] = None,
+        written_solution_type: Optional[List[SolutionType]] = None,
+        oral_exam_state: Optional[List[OralExamState]] = None,
+    ):
+        self.id = id
+        self.faculty = faculty
+        self.exam_before = exam_before
+        self.exam_after = exam_after
+        self.semester_before = semester_before
+        self.semester_after = semester_after
+        self.published_before = published_before
+        self.published_after = published_after
+        self.document_type = document_type
+        self.lectures = lectures
+        self.examiners = examiners
+        self.public = public
+        self.downloadable = downloadable
+        self.written_exam_state = written_exam_state
+        self.written_solution_type = written_solution_type
+        self.oral_exam_state = oral_exam_state
+
+    def transform(self) -> Any:
+        is_written = documents.c.document_type.in_(["written", "written_mock"])
+        is_oral = documents.c.document_type.in_(["oral", "oral_reexam"])
+        return createFilter(
+            comparisonClause(
+                documents.c.document_id,
+                self.id,
+                FilterOperator.EQUAL,
+            ),
+            comparisonClause(
+                lectures.c.faculty_id,
+                self.faculty,
+                FilterOperator.EQUAL,
+            ),
+            comparisonClause(
+                documents.c.exam_date,
+                self.exam_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                documents.c.exam_date,
+                self.exam_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            comparisonClause(
+                documents.c.semester,
+                self.semester_before,
+                FilterOperator.LESS_EQUAL,
+                SemesterType.to_db_str,
+            ),
+            comparisonClause(
+                documents.c.semester,
+                self.semester_after,
+                FilterOperator.GREATER_EQUAL,
+                SemesterType.to_db_str,
+            ),
+            comparisonClause(
+                documents.c.published_on,
+                self.published_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                documents.c.published_on,
+                self.published_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            inListClause(
+                documents.c.document_type,
+                self.document_type,
+                DocumentType.to_db_str,
+            ),
+            inListClause(document_lecture.c.lecture_id, self.lectures),
+            inListClause(document_examiner.c.examiner_id, self.examiners),
+            comparisonClause(
+                # map to boolean value (sqlalchemy overloads the != operator)
+                documents.c.published_on != None,  # noqa: E711
+                self.public,
+                FilterOperator.EQUAL,
+            ),
+            comparisonClause(
+                documents.c.downloadable,
+                self.downloadable,
+                FilterOperator.EQUAL,
+            ),
+            withPrecondition(
+                is_written,
+                inListClause(
+                    documents.c.data["written_state"],
+                    self.written_exam_state,
+                    WrittenExamState.to_db_str,
+                ),
+            ),
+            withPrecondition(
+                is_written,
+                inListClause(
+                    documents.c.data["solution"],
+                    self.written_solution_type,
+                    SolutionType.to_db_str,
+                ),
+            ),
+            withPrecondition(
+                is_oral,
+                inListClause(
+                    documents.c.data["oral_state"],
+                    self.oral_exam_state,
+                    OralExamState.to_db_str,
+                ),
+            ),
+        )
+
+
+@gql_enum
+class DocumentType(Enum):
+    """Union of possible values of WrittenExamType and OralExamType."""
+
+    WRITTEN_EXAM = "WRITTEN_EXAM"
+    WRITTEN_MOCK = "WRITTEN_MOCK"
+    ORAL_EXAM = "ORAL_EXAM"
+    ORAL_REEXAM = "ORAL_REEXAM"
+
+    def to_db_str(self) -> str:
+        if self == DocumentType.WRITTEN_EXAM:
+            return "written"
+        elif self == DocumentType.WRITTEN_MOCK:
+            return "written_mock"
+        elif self == DocumentType.ORAL_EXAM:
+            return "oral"
+        else:
+            assert self == DocumentType.ORAL_REEXAM
+            return "oral_reexam"
 
 
 @gql_type
@@ -318,6 +521,15 @@ class SolutionType(Enum):
         else:
             raise ValueError(f"Invalid value: {val}")
 
+    def to_db_str(self) -> str:
+        if self == SolutionType.OFFICIAL:
+            return "official"
+        elif self == SolutionType.UNOFFICIAL:
+            return "unofficial"
+        else:
+            assert self == SolutionType.NONE
+            return "none"
+
 
 @gql_enum
 class WrittenExamState(Enum):
@@ -355,6 +567,19 @@ class WrittenExamState(Enum):
             return WrittenExamState.REJECTED
         else:
             raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == WrittenExamState.NEW:
+            return "new"
+        elif self == WrittenExamState.REQUESTED:
+            return "requested"
+        elif self == WrittenExamState.TODO:
+            return "todo"
+        elif self == WrittenExamState.DONE:
+            return "done"
+        else:
+            assert self == WrittenExamState.REJECTED
+            return "rejected"
 
 
 # ORAL EXAMS
@@ -461,3 +686,12 @@ class OralExamState(Enum):
             return OralExamState.REJECTED
         else:
             raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == OralExamState.PENDING:
+            return "pending"
+        elif self == OralExamState.APPROVED:
+            return "approved"
+        else:
+            assert self == OralExamState.REJECTED
+            return "rejected"

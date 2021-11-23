@@ -37,6 +37,7 @@ def to_data(value):
 def test_serialize_semester():
     assert str(Semester(SemesterKind.WS, 2020)) == "WS 2020"
     assert str(Semester(SemesterKind.SS, 2011)) == "SS 2011"
+    assert str(Semester(SemesterKind.SS, 111)) == "SS 0111"
 
 
 def test_parse_semester():
@@ -129,23 +130,23 @@ def test_serialize_cursor():
     id = uuid.uuid1(0, 0)
     time = datetime.now()
     assert (
-        str(Cursor(CursorKind.WRITTEN_EXAM, time, id))
-        == f"written_exam;{time.isoformat()};{id}"
+        str(Cursor(CursorKind.DOCUMENT, time, id))
+        == f"document;{time.isoformat()};{id}"
     )
     assert (
-        str(Cursor(CursorKind.ORAL_EXAM, time, id))
-        == f"oral_exam;{time.isoformat()};{id}"
+        str(Cursor(CursorKind.ORDER, time, id))
+        == f"order;{time.isoformat()};{id}"
     )
 
 
 def test_parse_cursor():
     id = uuid.uuid1(0, 0)
     time = datetime.now()
-    assert Cursor.parse(f"written_exam;{time.isoformat()};{id}") == Cursor(
-        CursorKind.WRITTEN_EXAM, time, id
+    assert Cursor.parse(f"document;{time.isoformat()};{id}") == Cursor(
+        CursorKind.DOCUMENT, time, id
     )
-    assert Cursor.parse(f"oral_exam;{time.isoformat()};{id}") == Cursor(
-        CursorKind.ORAL_EXAM, time, id
+    assert Cursor.parse(f"order;{time.isoformat()};{id}") == Cursor(
+        CursorKind.ORDER, time, id
     )
     with pytest.raises(ValueError):
         Cursor.parse("abc")
@@ -165,30 +166,30 @@ def test_compare_cursor():
     id = uuid.uuid1(0, 0)
     id2 = uuid.uuid1(1, 1)
     time = datetime.now()
-    assert Cursor(CursorKind.ORAL_EXAM, time, id) == Cursor(
-        CursorKind.ORAL_EXAM, time, id
+    assert Cursor(CursorKind.DOCUMENT, time, id) == Cursor(
+        CursorKind.DOCUMENT, time, id
     )
-    assert Cursor(CursorKind.ORAL_EXAM, time, id) != Cursor(
-        CursorKind.WRITTEN_EXAM, time, id
+    assert Cursor(CursorKind.DOCUMENT, time, id) != Cursor(
+        CursorKind.ORDER, time, id
     )
-    assert Cursor(CursorKind.ORAL_EXAM, time, id) != Cursor(
-        CursorKind.ORAL_EXAM, time, id2
+    assert Cursor(CursorKind.DOCUMENT, time, id) != Cursor(
+        CursorKind.DOCUMENT, time, id2
     )
-    assert Cursor(CursorKind.ORAL_EXAM, time, id) != 0
+    assert Cursor(CursorKind.DOCUMENT, time, id) != 0
 
 
 def test_hash_cursor():
     id = uuid.uuid1(0, 0)
     time = datetime.now()
-    assert hash(Cursor(CursorKind.ORAL_EXAM, time, id))
+    assert hash(Cursor(CursorKind.DOCUMENT, time, id))
 
 
 def test_cursor_repr():
     id = uuid.uuid1(0, 0)
     time = datetime.now()
     assert (
-        repr(Cursor(CursorKind.ORAL_EXAM, time, id))
-        == f"CursorType(CursorKind.ORAL_EXAM, {time}, {id})"
+        repr(Cursor(CursorKind.DOCUMENT, time, id))
+        == f"CursorType(CursorKind.DOCUMENT, {time}, {id})"
     )
 
 
@@ -587,10 +588,8 @@ def test_upload(tag):
 @pytest.mark.parametrize(
     "field_name,cursor_kind,use_none",
     [
-        ("writtenExamCursor", CursorKind.WRITTEN_EXAM, False),
-        ("writtenExamCursor", CursorKind.WRITTEN_EXAM, True),
-        ("oralExamCursor", CursorKind.ORAL_EXAM, False),
-        ("oralExamCursor", CursorKind.ORAL_EXAM, True),
+        ("oralExamCursor", CursorKind.DOCUMENT, False),
+        ("oralExamCursor", CursorKind.DOCUMENT, True),
         ("orderCursor", CursorKind.ORDER, False),
         ("orderCursor", CursorKind.ORDER, True),
         ("depositCursor", CursorKind.DEPOSIT, False),

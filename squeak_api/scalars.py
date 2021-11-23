@@ -124,6 +124,9 @@ class SemesterType:
             kind = SemesterKind.SS
         return SemesterType(kind, year)
 
+    def to_db_str(self) -> str:
+        return f"{self.year:04}{self.kind.name}"
+
 
 Semester = strawberry.scalar(
     NewType("Semester", SemesterType),
@@ -173,8 +176,7 @@ Money = strawberry.scalar(
 class CursorKind(Enum):
     # the names of the enum variants are used for
     # serialization/deserialization and therefore lowercase
-    WRITTEN_EXAM = "written_exam"
-    ORAL_EXAM = "oral_exam"
+    DOCUMENT = "document"
     ORDER = "order"
     UPLOAD = "upload"
     DEPOSIT = "deposit"

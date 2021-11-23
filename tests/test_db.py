@@ -8,6 +8,7 @@ from sqlalchemy import text
 from squeak_api import (OralExamState, OralExamType, OrderState, Rating,
                         Semester, SemesterKind, SolutionType, WrittenExamState,
                         WrittenExamType, database)
+from squeak_api.document import DocumentType
 
 MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
@@ -105,6 +106,7 @@ def create_document(
     filename: str = "",
     num_pages: int = 0,
     published_on: Optional[datetime] = datetime.now(),
+    downloadable: bool = False,
     data={"written_state": "done", "solution": "none"},
 ):
     return {
@@ -117,6 +119,7 @@ def create_document(
         "filename": filename,
         "num_pages": num_pages,
         "published_on": published_on,
+        "downloadable": downloadable,
         "data": data,
     }
 
@@ -210,6 +213,7 @@ def test_written_state_values():
 
     for val in db_string_to_enum.keys():
         assert WrittenExamState.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         WrittenExamState.from_db_str("")
@@ -224,6 +228,7 @@ def test_oral_state_values():
 
     for val in db_string_to_enum.keys():
         assert OralExamState.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         OralExamState.from_db_str("")
@@ -238,6 +243,7 @@ def test_solution_type_values():
 
     for val in db_string_to_enum.keys():
         assert SolutionType.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         SolutionType.from_db_str("")
@@ -258,6 +264,20 @@ def test_order_state_values():
         OrderState.from_db_str("")
 
 
+def test_document_type_combined_values():
+    db_string_to_enum = {
+        "written": DocumentType.WRITTEN_EXAM,
+        "written_mock": DocumentType.WRITTEN_MOCK,
+        "oral": DocumentType.ORAL_EXAM,
+        "oral_reexam": DocumentType.ORAL_REEXAM,
+    }
+
+    for val in db_string_to_enum.keys():
+        assert db_string_to_enum[val].to_db_str() == val
+
+
 def test_semester_format():
     assert Semester.from_db_str("2021SS") == Semester(SemesterKind.SS, 2021)
+    assert "2021SS" == Semester(SemesterKind.SS, 2021).to_db_str()
     assert Semester.from_db_str("0011WS") == Semester(SemesterKind.WS, 11)
+    assert "0011WS" == Semester(SemesterKind.WS, 11).to_db_str()
