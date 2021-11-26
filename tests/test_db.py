@@ -145,12 +145,14 @@ def create_upload(
     document_id: UUID,
     deposit_id: Optional[UUID] = None,
     user_identifier: Optional[str] = None,
+    created: datetime = datetime.now(),
 ):
     return {
         "upload_id": upload_id,
         "document_id": document_id,
         "deposit_id": deposit_id,
         "user_identifier": user_identifier,
+        "created": created,
     }
 
 

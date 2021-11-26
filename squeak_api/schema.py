@@ -12,7 +12,8 @@ from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
-                    OrderFilter, OrderState, Upload)
+                    OrderFilter, OrderState, Upload, UploadCursor,
+                    UploadFilter)
 from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
                       UploadId)
 from .utils.db_filters import conjunction
@@ -413,6 +414,93 @@ class Query:
                 )
 
         return [mapping.get(id) for id in ids]
+
+    @gql_field
+    def uploads(
+        self,
+        cursor: Optional[Cursor],
+        filters: List[UploadFilter],
+        count: int = 100,
+    ) -> UploadCursor:
+        """
+        Returns all uploads that satisfy every specified filter in the given
+        list. The returned uploads are sorted by time of creation
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        # never return more than 100, but add lookahead of 1 for pagination
+        limit = min(count, 100) + 1
+        clauses = [f.transform() for f in filters]
+
+        if cursor is not None:
+            clauses.append(
+                _elementsAfterCursorClause(
+                    cursor,
+                    CursorKind.UPLOAD,
+                    uploads_unified.c.created,
+                    uploads_unified.c.upload_id,
+                )
+            )
+        condition = conjunction(clauses)
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    uploads_unified.c.upload_id,
+                    uploads_unified.c.user_identifier,
+                    uploads_unified.c.created,
+                )
+                # columns for DISTINCT ON must correspond to ORDER BY
+                .distinct(
+                    uploads_unified.c.created, uploads_unified.c.upload_id
+                )
+                .select_from(
+                    uploads_unified.join(
+                        documents,
+                        uploads_unified.c.document_id
+                        == documents.c.document_id,
+                    )
+                    .join(
+                        document_lecture,
+                        documents.c.document_id
+                        == document_lecture.c.document_id,
+                    )
+                    .join(
+                        document_examiner,
+                        documents.c.document_id
+                        == document_examiner.c.document_id,
+                    )
+                    .join(
+                        lectures,
+                        document_lecture.c.lecture_id == lectures.c.lecture_id,
+                    )
+                )
+                .where(condition)
+                .order_by(
+                    desc(uploads_unified.c.created),
+                    uploads_unified.c.upload_id,
+                )
+                .limit(limit)
+            )
+            cursor = None
+            result = [
+                Upload(
+                    UploadId(row.upload_id), row.user_identifier, row.created
+                )
+                for row in connection.execute(stmt)
+            ]
+            if len(result) == limit:
+                # we need to paginate the result, using the last row as cursor
+                last = result[-1]
+                result = result[:-1]
+                cursor = CursorType(CursorKind.UPLOAD, last.created, last.id)
+
+        return UploadCursor(result, cursor)
 
 
 schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])

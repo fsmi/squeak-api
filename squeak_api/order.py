@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING, Any, List, Optional
 from strawberry.types import Info
 
 from .database import (deposit_lecture, deposits, order_examiner,
-                       order_lecture, orders)
-from .document import Document, Examiner, Lecture
+                       order_lecture, orders, uploads_unified)
+from .document import Document, DocumentFilter, Examiner, Lecture
 from .scalars import (Cursor, CursorType, DepositId, DepositIdType, ExaminerId,
                       ExaminerIdType, LectureId, LectureIdType, Money, OrderId,
                       OrderIdType, UploadId, UploadIdType)
-from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
-                               inListClause, matchingClause)
+from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
+                               createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
                                     gql_type)
 
@@ -295,3 +295,54 @@ class Upload:
 class UploadCursor:
     results: List[Upload]
     cursor: Optional[Cursor]
+
+    def __init__(self, results: List[Upload], cursor: Optional[CursorType]):
+        self.results = results
+        self.cursor = cursor
+
+
+@gql_input
+class UploadFilter:
+    """
+    Defines a filter for uploads. Exactly one of the fields must be present.
+    It is possible to filter by document data via the according field.
+    """
+
+    tag: Optional[str]
+    """Any upload where the tag matches the given pattern."""
+
+    createdBefore: Optional[datetime.datetime]
+    createdAfter: Optional[datetime.datetime]
+    document: Optional[DocumentFilter]
+    """Applies the filter to the associated document of the upload."""
+
+    def __init__(
+        self,
+        tag: Optional[str] = None,
+        createdBefore: Optional[datetime.datetime] = None,
+        createdAfter: Optional[datetime.datetime] = None,
+        document: Optional[DocumentFilter] = None,
+    ):
+        self.tag = tag
+        self.createdBefore = createdBefore
+        self.createdAfter = createdAfter
+        self.document = document
+
+    def transform(self) -> Any:
+        document_filter = None
+        if self.document is not None:
+            document_filter = FilterClause(self.document.transform())
+        return createFilter(
+            matchingClause(uploads_unified.c.user_identifier, self.tag),
+            comparisonClause(
+                uploads_unified.c.created,
+                self.createdBefore,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                uploads_unified.c.created,
+                self.createdAfter,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            document_filter,
+        )

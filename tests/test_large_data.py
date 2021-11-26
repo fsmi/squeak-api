@@ -209,3 +209,21 @@ def test_deposits_pagination():
 
     for el in result_list_2:
         assert el not in result_list_1
+
+
+def test_uploads_pagination():
+    result = _filter_query("uploads", count=300)
+    d_cursor = result.data["uploads"]
+    result_list_1 = d_cursor["results"]
+    assert len(result_list_1) == 100
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+
+    result = _filter_query("uploads", cursor=f'"{cursor}"', count=50)
+    d_cursor = result.data["uploads"]
+    result_list_2 = d_cursor["results"]
+    assert len(result_list_2) == 50
+    assert d_cursor["cursor"] is not None
+
+    for el in result_list_2:
+        assert el not in result_list_1

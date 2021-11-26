@@ -134,9 +134,14 @@ def setup_data():
             uploads.insert(),
             [
                 # anonymous
-                create_upload(UPLOAD_0, DOCUMENT_0),
+                create_upload(UPLOAD_0, DOCUMENT_0, created=_future(days=2)),
                 # references deposit
-                create_upload(UPLOAD_1, DOCUMENT_0, deposit_id=DEPOSIT_0),
+                create_upload(
+                    UPLOAD_1,
+                    DOCUMENT_0,
+                    created=_future(days=1),
+                    deposit_id=DEPOSIT_0,
+                ),
                 # explicit tag/user_identifier
                 create_upload(UPLOAD_2, DOCUMENT_0, user_identifier="abc"),
             ],
@@ -703,7 +708,7 @@ def test_deposits():
     assert len(result.errors) > 0
 
 
-def test_uploads():
+def test_uploads_by_id():
     query = f"""
         {{
             uploadsById(ids: ["{str(UPLOAD_0)}",
@@ -736,6 +741,102 @@ def test_uploads():
         """
 
     result = schema.execute_sync(query, context_value=create_context())
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def _upload_filter_query(filter: str, count: int = 10, cursor="null"):
+    query = f"""
+        {{
+            uploads(cursor: {cursor}, filters: [{filter}], count: {count}) {{
+                results {{
+                    id
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=create_context())
+
+
+def test_uploads():
+    future = _future(days=5)
+
+    result = _upload_filter_query(f'{{createdBefore: "{future.isoformat()}"}}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == []
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query('{tag: ""}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [
+        # even empty pattern does exclude null-tag
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query('{tag: "c"}, {tag: "a"}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [{"id": to_data(UPLOAD_2)}]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_0}"}}}}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
+    # error cases
+    result = _upload_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _upload_filter_query(
+        f'{{createdAfter: "{future.isoformat()}", tag: ""}}'
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _upload_filter_query(
+        f'{{tag: "", document: {{id: "{DOCUMENT_0}"}}}}'
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _upload_filter_query('{tag: "", document: { }}')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _upload_filter_query("", count=1)
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [{"id": to_data(UPLOAD_0)}]
+    assert u_cursor["cursor"] is not None
+    cursor = Cursor.parse(u_cursor["cursor"])
+    result = _upload_filter_query("", cursor=f'"{cursor}"')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
+    # invalid cursor
+    cursor.kind = CursorKind.ORDER
+    result = _upload_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
 
