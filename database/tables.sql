@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS documents (
 	rating rating DEFAULT 'neutral' NOT NULL,
 	last_updated timestamp with time zone DEFAULT now() NOT NULL,
 	data hstore NOT NULL,
+	-- The semester format is the year followed by either 'WS' or 'SS'.
+	-- Note that this format allows lexicographical sorting.
+	CONSTRAINT semester_format CHECK (semester SIMILAR TO '[0-9]{4}(W|S)S'),
 	CONSTRAINT valid_document CHECK (
 		(document_type IN ('written', 'written_mock') AND
 			(data ? 'written_state' AND

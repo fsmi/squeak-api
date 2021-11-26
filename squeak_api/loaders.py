@@ -80,7 +80,7 @@ def _document_from_db_values(
     data: Dict[str, str],
 ) -> Document:
     date_val = date.date()
-    semester_val = Semester.parse(semester)
+    semester_val = Semester.from_db_str(semester)
     public_comment_val = _none_if_empty(public_comment)
     internal_comment_val = _none_if_empty(internal_comment)
     file_name = _none_if_empty(file)

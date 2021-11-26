@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import text
 
 from squeak_api import (OralExamState, OralExamType, OrderState, Rating,
-                        SolutionType, WrittenExamState, WrittenExamType,
-                        database)
+                        Semester, SemesterKind, SolutionType, WrittenExamState,
+                        WrittenExamType, database)
 
 MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
@@ -99,7 +99,7 @@ def create_document(
     id: UUID,
     document_type: str = "written",
     exam_date: datetime = datetime.now(),
-    semester: str = "SS2021",
+    semester: str = "2021SS",
     public_comment: str = "",
     internal_comment: str = "",
     filename: str = "",
@@ -256,3 +256,8 @@ def test_order_state_values():
 
     with pytest.raises(ValueError):
         OrderState.from_db_str("")
+
+
+def test_semester_format():
+    assert Semester.from_db_str("2021SS") == Semester(SemesterKind.SS, 2021)
+    assert Semester.from_db_str("0011WS") == Semester(SemesterKind.WS, 11)

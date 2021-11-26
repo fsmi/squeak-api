@@ -71,7 +71,7 @@ class SemesterType:
         self.year = year
 
     def __str__(self) -> str:
-        return f"{self.kind.name} {self.year}"
+        return f"{self.kind.name} {self.year:04}"
 
     def __repr__(self) -> str:
         return f"SemesterType({self.kind}, {self.year})"
@@ -95,6 +95,8 @@ class SemesterType:
 
     @staticmethod
     def parse(input: str) -> SemesterType:
+        """Parses the GQL representation of a semester."""
+
         match = _SEMESTER_REGEX.match(input)
         if match:
             kind_group = match.groups()[0]
@@ -110,6 +112,17 @@ class SemesterType:
                 year += 2000
             return SemesterType(kind, year)
         raise ValueError(f"Invalid semester: {input}")
+
+    @staticmethod
+    def from_db_str(input: str) -> SemesterType:
+        year = int(input[0:4])
+        kind_str = input[4:6]
+        if kind_str == "WS":
+            kind = SemesterKind.WS
+        else:
+            assert kind_str == "SS"
+            kind = SemesterKind.SS
+        return SemesterType(kind, year)
 
 
 Semester = strawberry.scalar(
