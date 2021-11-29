@@ -91,6 +91,9 @@ class OrderFilter:
     tag: Optional[str]
     """Any order where the tag matches the given pattern."""
 
+    tag_is_present: Optional[bool]
+    """Whether the tag is null."""
+
     lectures: Optional[List[LectureId]]
     """Any order where one of its lectures is in this list."""
 
@@ -104,6 +107,7 @@ class OrderFilter:
     def __init__(
         self,
         tag: Optional[str] = None,
+        tag_is_present: Optional[bool] = None,
         lectures: Optional[List[LectureIdType]] = None,
         examiners: Optional[List[ExaminerIdType]] = None,
         state: Optional[List[OrderState]] = None,
@@ -111,6 +115,7 @@ class OrderFilter:
         createdAfter: Optional[datetime.datetime] = None,
     ):
         self.tag = tag
+        self.tag_is_present = tag_is_present
         self.lectures = lectures
         self.examiners = examiners
         self.state = state
@@ -120,6 +125,12 @@ class OrderFilter:
     def transform(self: OrderFilter) -> Any:
         return createFilter(
             matchingClause(orders.c.user_identifier, self.tag),
+            comparisonClause(
+                # map to boolean value (sqlalchemy overloads the != operator)
+                orders.c.user_identifier != None,  # noqa: E711
+                self.tag_is_present,
+                FilterOperator.EQUAL,
+            ),
             inListClause(order_lecture.c.lecture_id, self.lectures),
             inListClause(order_examiner.c.examiner_id, self.examiners),
             inListClause(orders.c.state, self.state, OrderState.to_db_str),
@@ -311,6 +322,9 @@ class UploadFilter:
     tag: Optional[str]
     """Any upload where the tag matches the given pattern."""
 
+    tag_is_present: Optional[bool]
+    """Whether the tag is null."""
+
     createdBefore: Optional[datetime.datetime]
     createdAfter: Optional[datetime.datetime]
     document: Optional[DocumentFilter]
@@ -319,11 +333,13 @@ class UploadFilter:
     def __init__(
         self,
         tag: Optional[str] = None,
+        tag_is_present: Optional[bool] = None,
         createdBefore: Optional[datetime.datetime] = None,
         createdAfter: Optional[datetime.datetime] = None,
         document: Optional[DocumentFilter] = None,
     ):
         self.tag = tag
+        self.tag_is_present = tag_is_present
         self.createdBefore = createdBefore
         self.createdAfter = createdAfter
         self.document = document
@@ -334,6 +350,12 @@ class UploadFilter:
             document_filter = FilterClause(self.document.transform())
         return createFilter(
             matchingClause(uploads_unified.c.user_identifier, self.tag),
+            comparisonClause(
+                # map to boolean value (sqlalchemy overloads the != operator)
+                uploads_unified.c.user_identifier != None,  # noqa: E711
+                self.tag_is_present,
+                FilterOperator.EQUAL,
+            ),
             comparisonClause(
                 uploads_unified.c.created,
                 self.createdBefore,

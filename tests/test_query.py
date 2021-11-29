@@ -509,6 +509,11 @@ def test_orders():
     assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
+    result = _order_filter_query('{tagIsPresent: true}')
+    o_cursor = result.data["orders"]
+    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is None
+
     result = _order_filter_query("{state: [PENDING]}")
     o_cursor = result.data["orders"]
     assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
@@ -788,6 +793,11 @@ def test_uploads():
     result = _upload_filter_query('{tag: "c"}, {tag: "a"}')
     u_cursor = result.data["uploads"]
     assert u_cursor["results"] == [{"id": to_data(UPLOAD_2)}]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query('{tagIsPresent: false}')
+    u_cursor = result.data["uploads"]
+    assert u_cursor["results"] == [{"id": to_data(UPLOAD_0)}]
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_0}"}}}}')
