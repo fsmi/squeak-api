@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS documents (
 	document_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	exam_date timestamp with time zone NOT NULL,
+	exam_date date NOT NULL,
 	semester varchar(6) NOT NULL,
 	public_comment text DEFAULT '' NOT NULL,
 	internal_comment text DEFAULT '' NOT NULL,

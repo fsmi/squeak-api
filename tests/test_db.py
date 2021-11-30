@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
@@ -98,7 +98,7 @@ def create_lecture(id: UUID, name: str, faculty_id: UUID, comment: str = ""):
 def create_document(
     id: UUID,
     document_type: str = "written",
-    exam_date: datetime = datetime.now(),
+    exam_date: date = date.today(),
     semester: str = "2021SS",
     public_comment: str = "",
     internal_comment: str = "",

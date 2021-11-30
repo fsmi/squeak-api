@@ -66,7 +66,7 @@ def _none_if_empty(val: str) -> Optional[str]:
 
 def _document_from_db_values(
     id: UUID,
-    date: datetime.datetime,
+    date: datetime.date,
     semester: str,
     public_comment: str,
     internal_comment: str,
@@ -79,7 +79,6 @@ def _document_from_db_values(
     last_updated: datetime.datetime,
     data: Dict[str, str],
 ) -> Document:
-    date_val = date.date()
     semester_val = Semester.from_db_str(semester)
     public_comment_val = _none_if_empty(public_comment)
     internal_comment_val = _none_if_empty(internal_comment)
@@ -98,7 +97,7 @@ def _document_from_db_values(
     if document_type in ["written", "written_mock"]:
         return WrittenExam(
             DocumentId(id),
-            date_val,
+            date,
             semester_val,
             public_comment_val,
             internal_comment_val,
@@ -116,7 +115,7 @@ def _document_from_db_values(
         assert document_type in ["oral", "oral_reexam"]
         return OralExam(
             DocumentId(id),
-            date_val,
+            date,
             semester_val,
             public_comment_val,
             internal_comment_val,
