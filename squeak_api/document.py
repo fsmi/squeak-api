@@ -16,7 +16,7 @@ from .scalars import (Cursor, CursorType, DocumentId, DocumentIdType,
                       UrlType)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, withPrecondition)
-from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
+from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
                                     gql_interface, gql_type)
 
 # necessary to break cyclic dependency
@@ -62,7 +62,7 @@ class Document:
     public_comment: Optional[str]
     # TODO: internal_comment (only with permission)
 
-    file: Optional[Url] = gql_doc(
+    file: Optional[Url] = gql_field(
         """
         Associated PDF file (might not exist yet).
 
@@ -71,7 +71,7 @@ class Document:
         """
     )
 
-    num_pages: Optional[int] = gql_doc(
+    num_pages: Optional[int] = gql_field(
         """Number of pages of associated file."""
     )
 
@@ -85,11 +85,11 @@ class Document:
         """
         return not (self.published_on is None)
 
-    downloadable: bool = gql_doc(
+    downloadable: bool = gql_field(
         """Whether the file is publicly downloadable without permissions."""
     )
 
-    rating: Rating = gql_doc("""Rating for student-created documents.""")
+    rating: Rating = gql_field("""Rating for student-created documents.""")
 
     last_updated: datetime.datetime
 

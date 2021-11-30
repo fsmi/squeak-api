@@ -1,13 +1,11 @@
 """
 The gql_* functions replace the corresponding strawberry annotations
 and allow to include docstrings in the generated graphql schema.
-Note that for a plain field (i.e. not a function), gql_doc and not gql_field
-must be used.
 """
 
 import inspect
 from enum import EnumMeta
-from typing import Any, List, Optional, Type
+from typing import Any, Callable, List, Optional, Type, Union
 
 import strawberry
 from strawberry.permission import BasePermission
@@ -81,8 +79,11 @@ def gql_enum(
     return wrap(cls)
 
 
+VariadicCallable = Callable  # type: ignore[type-arg]
+
+
 def gql_field(
-    resolver: Optional[Any] = None,
+    resolver_or_doc: Optional[Union[str, VariadicCallable]] = None,
     *,
     name: Optional[str] = None,
     permission_classes: Optional[List[Type[BasePermission]]] = None,
@@ -92,7 +93,7 @@ def gql_field(
     (but only on functions).
     """
 
-    def wrap(resolver: type) -> Any:
+    def wrap(resolver: VariadicCallable) -> Any:
         doc = None
         if resolver.__doc__:
             doc = inspect.cleandoc(resolver.__doc__)
@@ -104,16 +105,14 @@ def gql_field(
             permission_classes=permission_classes,
         )
 
-    if resolver is None:
+    if resolver_or_doc is None:
         return wrap
+    # this is a bit of a hack, but works
+    elif isinstance(resolver_or_doc, str):
+        return strawberry.field(
+            name=name,
+            description=inspect.cleandoc(resolver_or_doc),
+            permission_classes=permission_classes,
+        )
 
-    return wrap(resolver)
-
-
-def gql_doc(description: str) -> Any:
-    """
-    Defines the description for a graphql field.
-    """
-    doc = inspect.cleandoc(description)
-
-    return strawberry.field(description=doc)
+    return wrap(resolver_or_doc)

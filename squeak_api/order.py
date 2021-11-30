@@ -15,8 +15,7 @@ from .scalars import (Cursor, CursorType, DepositId, DepositIdType, ExaminerId,
                       OrderIdType, UploadId, UploadIdType)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
-from .utils.gql_annotations import (gql_doc, gql_enum, gql_field, gql_input,
-                                    gql_type)
+from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -34,7 +33,7 @@ class Order:
     """
 
     id: OrderId
-    tag: Optional[str] = gql_doc(
+    tag: Optional[str] = gql_field(
         """The identifier that is entered by the user."""
     )
     state: OrderState
@@ -181,7 +180,7 @@ class Deposit:
     """
 
     id: DepositId
-    tag: str = gql_doc("""The identifier that is entered by the user.""")
+    tag: str = gql_field("""The identifier that is entered by the user.""")
 
     created: datetime.datetime
     value: Money
@@ -270,7 +269,7 @@ class Upload:
     """
 
     id: UploadId
-    tag: Optional[str] = gql_doc(
+    tag: Optional[str] = gql_field(
         """
         The identifier that is entered by the user,
         or null if the upload is anonymous.

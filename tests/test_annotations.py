@@ -4,9 +4,8 @@ from enum import Enum
 
 import strawberry
 
-from squeak_api.utils.gql_annotations import (gql_doc, gql_enum, gql_field,
-                                              gql_input, gql_interface,
-                                              gql_type)
+from squeak_api.utils.gql_annotations import (gql_enum, gql_field, gql_input,
+                                              gql_interface, gql_type)
 
 
 @gql_type
@@ -15,7 +14,7 @@ class Query:
     Type docstring.
     """
 
-    test_field: int = gql_doc(
+    test_field: int = gql_field(
         """
         Field docstring.
         """
