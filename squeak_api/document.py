@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, List, Optional
 from strawberry.types import Info
 
 from .database import document_examiner, document_lecture, documents, lectures
+from .permission import Permission
 from .scalars import (Cursor, CursorType, DocumentId, DocumentIdType,
                       ExaminerId, ExaminerIdType, FacultyId, FacultyIdType,
                       LectureId, LectureIdType, Semester, SemesterType, Url,
@@ -60,16 +61,24 @@ class Document:
     date: datetime.date
     semester: Semester
     public_comment: Optional[str]
-    # TODO: internal_comment (only with permission)
 
-    file: Optional[Url] = gql_field(
+    @gql_field(perm=Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+    def internal_comment(self) -> Optional[str]:
+        return self._internal_comment
+
+    @gql_field
+    def file(self, info: Info[GQLContext, Any]) -> Optional[Url]:
         """
         Associated PDF file (might not exist yet).
 
         The file is also None if the document is not downloadable and
         the user doesn't have special permission to download it.
         """
-    )
+        perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
+        if self.downloadable or info.context.user.has_permission(perm):
+            return self._file
+        else:
+            return None
 
     num_pages: Optional[int] = gql_field(
         """Number of pages of associated file."""
@@ -111,8 +120,8 @@ class Document:
         self.date = date
         self.semester = semester
         self.public_comment = public_comment
-        self.internal_comment = internal_comment
-        self.file = file
+        self._internal_comment = internal_comment
+        self._file = file
         self.num_pages = num_pages
         self.published_on = published_on
         self.downloadable = downloadable
@@ -471,7 +480,7 @@ class WrittenExam(Document):
             f"id={self.id}, "
             f"date={self.date}, "
             f"semester={self.semester}, "
-            f"file={self.file}, "
+            f"file={self._file}, "
             f"type={self.type.name}, "
             f"state={self.state.name}, "
             ">"
@@ -635,7 +644,7 @@ class OralExam(Document):
             f"id={self.id}, "
             f"date={self.date}, "
             f"semester={self.semester}, "
-            f"file={self.file}, "
+            f"file={self._file}, "
             f"type={self.type.name}, "
             f"state={self.state.name}, "
             ">"

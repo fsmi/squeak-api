@@ -8,6 +8,7 @@ from strawberry.schema_directive import Location, StrawberrySchemaDirective
 class Permission(Enum):
     """Defines all permissions that are used in the GQL schema."""
 
+    ACCESS_INTERNAL_DOCUMENT_DATA = "access-internal-document-data"
     QUERY_DOCUMENTS = "query-documents"
     QUERY_ORDERS = "query-orders"
     QUERY_ORDERS_BY_ID = "query-orders-by-id"

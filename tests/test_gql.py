@@ -2,6 +2,7 @@ import copy
 import uuid
 from datetime import date, datetime
 from enum import Enum
+from typing import Optional
 
 import pytest
 import strawberry
@@ -12,6 +13,15 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         OrderState, Rating, Semester, SemesterKind,
                         SolutionType, Upload, UploadCursor, Url, WrittenExam,
                         WrittenExamCursor, WrittenExamState, WrittenExamType)
+from squeak_api.context import GQLContext, UserContext, create_context
+from squeak_api.permission import Permission
+
+
+def _context(perm: Optional[Permission] = None) -> GQLContext:
+    permissions = []
+    if perm is not None:
+        permissions = [perm]
+    return create_context(UserContext(permissions))
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -194,21 +204,22 @@ def test_cursor_repr():
 
 
 @pytest.mark.parametrize(
-    "public_comment,internal_comment,file,num_pages,published_on",
+    "p_comment,i_comment,file,num_pages,published_on,downloadable",
     [
-        (None, None, None, None, None),
+        (None, None, None, None, None, False),
         (
             "p_comment",
             "i_comment",
-            Url("https://uni-kasulle.de/"),
+            "https://uni-kasulle.de/",
             42,
             date.fromisoformat("2010-10-10"),
+            False,
         ),
-        ("", "", None, -1, None),
+        ("", "", Url("xyz.de"), -1, None, True),
     ],
 )
 def test_written_exam_response(
-    public_comment, internal_comment, file, num_pages, published_on
+    p_comment, i_comment, file, num_pages, published_on, downloadable
 ):
     id = DocumentId(uuid.uuid1(0, 0))
     doc_date = date.fromisoformat("2000-01-01")
@@ -218,12 +229,12 @@ def test_written_exam_response(
         id=id,
         date=doc_date,
         semester=Semester(SemesterKind.SS, 2021),
-        public_comment=public_comment,
-        internal_comment=internal_comment,
+        public_comment=p_comment,
+        internal_comment=i_comment,
         file=file,
         num_pages=num_pages,
         published_on=published_on,
-        downloadable=False,
+        downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
         type=WrittenExamType.EXAM,
@@ -250,12 +261,16 @@ def test_written_exam_response(
             }
         }
         """
+
+    file_result = None
+    if downloadable:
+        file_result = file
     expected_data = {
         "id":               to_data(written_exam.id),
         "date":             to_data(written_exam.date),
         "semester":         to_data(written_exam.semester),
         "publicComment":    to_data(written_exam.public_comment),
-        "file":             to_data(written_exam.file),
+        "file":             to_data(file_result),
         "numPages":         to_data(written_exam.num_pages),
         "publishedOn":      to_data(written_exam.published_on),
         "public":           to_data(public),
@@ -276,26 +291,42 @@ def test_written_exam_response(
     schema = strawberry.Schema(query=Query)
 
     # compare only the inner dict, so pytest can show a useful diff
-    result = schema.execute_sync(query).data["writtenExam"]
+    result = schema.execute_sync(
+        query, context_value=_context()
+    ).data["writtenExam"]
     assert result == expected_data
+
+    query = "{ writtenExam { internalComment } }"
+    expected_data = {
+        "internalComment":  to_data(written_exam._internal_comment),
+    }
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+    ).data["writtenExam"]
+    assert result == expected_data
+
+    response = schema.execute_sync(query, context_value=_context())
+    assert response.data["writtenExam"]["internalComment"] is None
+    assert str(response.errors[0]).startswith("Access denied")
 
 
 @pytest.mark.parametrize(
-    "public_comment,internal_comment,file,num_pages,published_on",
+    "p_comment,i_comment,file,num_pages,published_on,downloadable",
     [
-        (None, None, None, None, None),
+        (None, None, None, None, None, False),
         (
             "p_comment",
             "i_comment",
             Url("https://uni-kasulle.de/"),
             42,
             date.fromisoformat("2010-10-10"),
+            False,
         ),
-        ("", "", None, -1, None),
+        ("", "", Url("xyz.de"), -1, None, True),
     ],
 )
 def test_oral_exam_response(
-    public_comment, internal_comment, file, num_pages, published_on
+    p_comment, i_comment, file, num_pages, published_on, downloadable
 ):
     id = DocumentId(uuid.uuid1(0, 0))
     doc_date = date.fromisoformat("2000-01-01")
@@ -305,12 +336,12 @@ def test_oral_exam_response(
         id=id,
         date=doc_date,
         semester=Semester(SemesterKind.SS, 2021),
-        public_comment=public_comment,
-        internal_comment=internal_comment,
+        public_comment=p_comment,
+        internal_comment=i_comment,
         file=file,
         num_pages=num_pages,
         published_on=published_on,
-        downloadable=False,
+        downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
         type=OralExamType.EXAM,
@@ -335,12 +366,16 @@ def test_oral_exam_response(
             }
         }
         """
+
+    file_result = None
+    if downloadable:
+        file_result = file
     expected_data = {
         "id":               to_data(oral_exam.id),
         "date":             to_data(oral_exam.date),
         "semester":         to_data(oral_exam.semester),
         "publicComment":    to_data(oral_exam.public_comment),
-        "file":             to_data(oral_exam.file),
+        "file":             to_data(file_result),
         "numPages":         to_data(oral_exam.num_pages),
         "publishedOn":      to_data(oral_exam.published_on),
         "public":           to_data(public),
@@ -360,8 +395,23 @@ def test_oral_exam_response(
     schema = strawberry.Schema(query=Query)
 
     # compare only the inner dict, so pytest can show a useful diff
-    result = schema.execute_sync(query).data["oralExam"]
+    result = schema.execute_sync(
+        query, context_value=_context()
+    ).data["oralExam"]
     assert result == expected_data
+
+    query = "{ oralExam { internalComment } }"
+    expected_data = {
+        "internalComment":  to_data(oral_exam._internal_comment),
+    }
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+    ).data["oralExam"]
+    assert result == expected_data
+
+    response = schema.execute_sync(query, context_value=_context())
+    assert response.data["oralExam"]["internalComment"] is None
+    assert str(response.errors[0]).startswith("Access denied")
 
 
 # documents with equal id are considered equal
