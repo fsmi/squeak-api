@@ -5,11 +5,12 @@ from sqlalchemy.sql.elements import literal
 from sqlalchemy.sql.expression import select
 
 from squeak_api import Cursor, database
-from squeak_api.context import create_context
+from squeak_api.context import UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures, order_document, orders,
                                  uploads)
+from squeak_api.permission import Permission
 from squeak_api.schema import schema
 
 from .test_db import (create_deposit, create_document, create_lecture,
@@ -154,7 +155,10 @@ def _filter_query(endpoint: str, count: int, cursor="null"):
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=create_context())
+    permissions = [p for p in Permission]
+    return schema.execute_sync(
+        query, context_value=create_context(UserContext(permissions))
+    )
 
 
 def test_documents_pagination():

@@ -7,7 +7,7 @@ import strawberry
 from strawberry.types import Info
 
 from squeak_api import database
-from squeak_api.context import GQLContext, create_context
+from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lecture_alias, lectures,
@@ -413,7 +413,11 @@ async def test_gql_query():
         }
         """
 
-    result = (await schema.execute(query, context_value=create_context())).data
+    result = (
+        await schema.execute(
+            query, context_value=create_context(UserContext([]))
+        )
+    ).data
     assert result["document"] == {
         "faculty": {"id": str(FACULTY_0)},
         "lectures": [

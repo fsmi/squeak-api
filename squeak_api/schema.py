@@ -14,6 +14,7 @@ from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
                     OrderFilter, OrderState, Upload, UploadCursor,
                     UploadFilter)
+from .permission import Permission
 from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
                       UploadId)
 from .utils.db_filters import conjunction
@@ -83,7 +84,7 @@ class Query:
             result = connection.execute(stmt)
             return [Examiner(ExaminerId(id), name) for id, name in result]
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_DOCUMENTS)
     def documents(
         self,
         cursor: Optional[Cursor],
@@ -181,7 +182,7 @@ class Query:
 
         return DocumentCursor(result, cursor)
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_ORDERS_BY_ID)
     def orders_by_id(self, ids: List[OrderId]) -> List[Optional[Order]]:
         """
         Returns the orders with the specified ids. If no order
@@ -212,7 +213,7 @@ class Query:
 
         return [mapping.get(id) for id in ids]
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_ORDERS)
     def orders(
         self,
         cursor: Optional[Cursor],
@@ -286,7 +287,7 @@ class Query:
 
         return OrderCursor(result, cursor)
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_DEPOSITS_BY_ID)
     def deposits_by_id(self, ids: List[DepositId]) -> List[Optional[Deposit]]:
         """
         Returns the deposits with the specified ids. If no deposit
@@ -317,7 +318,7 @@ class Query:
 
         return [mapping.get(id) for id in ids]
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_DEPOSITS)
     def deposits(
         self,
         cursor: Optional[Cursor],
@@ -388,7 +389,7 @@ class Query:
 
         return DepositCursor(result, cursor)
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_UPLOADS_BY_ID)
     def uploads_by_id(self, ids: List[UploadId]) -> List[Optional[Upload]]:
         """
         Returns the uploads with the specified ids. If no upload
@@ -415,7 +416,7 @@ class Query:
 
         return [mapping.get(id) for id in ids]
 
-    @gql_field
+    @gql_field(perm=Permission.QUERY_UPLOADS)
     def uploads(
         self,
         cursor: Optional[Cursor],

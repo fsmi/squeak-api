@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from strawberry.dataloader import DataLoader
 
@@ -11,6 +11,20 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_examiners_of_document, load_examiners_of_order,
                       load_faculty_of_lecture, load_lectures_of_deposit,
                       load_lectures_of_document, load_lectures_of_order)
+from .permission import Permission
+
+
+class UserContext:
+    """
+    Information related to the user of the current query,
+    specifically permissions.
+    """
+
+    def __init__(self, permissions: Iterable[Permission]) -> None:
+        self._permissions = set(permissions)
+
+    def has_permission(self, perm: Permission) -> bool:
+        return perm in self._permissions
 
 
 @dataclass
@@ -20,6 +34,7 @@ class GQLContext:
     and enables lazy loading of values.
     """
 
+    user: UserContext
     lectures_of_document: DataLoader[DocumentId, List[Lecture]]
     examiners_of_document: DataLoader[DocumentId, List[Examiner]]
     faculty_of_document: DataLoader[DocumentId, Faculty]
@@ -34,7 +49,7 @@ class GQLContext:
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
 
 
-def create_context() -> GQLContext:
+def create_context(user: UserContext) -> GQLContext:
     lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
     examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
@@ -64,6 +79,7 @@ def create_context() -> GQLContext:
     faculty_of_document = DataLoader(load_fn=load_faculty_of_document)
 
     return GQLContext(
+        user,
         lectures_of_document,
         examiners_of_document,
         faculty_of_document,

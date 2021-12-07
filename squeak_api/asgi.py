@@ -6,7 +6,7 @@ from starlette.websockets import WebSocket
 from strawberry.asgi import GraphQL
 
 from . import initialize
-from .context import GQLContext, create_context
+from .context import GQLContext, UserContext, create_context
 from .schema import schema
 
 
@@ -16,7 +16,8 @@ class GraphQLWithContext(GraphQL):
         request: Union[Request, WebSocket],
         response: Optional[Response] = None,
     ) -> GQLContext:
-        return create_context()
+        # TODO: initialize with correct permissions
+        return create_context(UserContext(permissions=[]))
 
 
 initialize()

@@ -1,0 +1,32 @@
+
+from enum import Enum
+
+import strawberry
+from strawberry.schema_directive import Location, StrawberrySchemaDirective
+
+
+class Permission(Enum):
+    """Defines all permissions that are used in the GQL schema."""
+
+    QUERY_DOCUMENTS = "query-documents"
+    QUERY_ORDERS = "query-orders"
+    QUERY_ORDERS_BY_ID = "query-orders-by-id"
+    QUERY_DEPOSITS = "query-deposits"
+    QUERY_DEPOSITS_BY_ID = "query-deposits-by-id"
+    QUERY_UPLOADS = "query-uploads"
+    QUERY_UPLOADS_BY_ID = "query-uploads-by-id"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+# Note: At the moment, the definition of the directive is not printed in
+# the schema. See https://github.com/strawberry-graphql/strawberry/issues/1374
+@strawberry.schema_directive(
+    locations=[Location.FIELD_DEFINITION], name="access"
+)
+class Access(StrawberrySchemaDirective):
+    """Directive that represents the required permission for a field."""
+
+    def __init__(self, permission: Permission) -> None:
+        self.permission = permission

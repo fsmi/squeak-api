@@ -5,10 +5,21 @@ and allow to include docstrings in the generated graphql schema.
 
 import inspect
 from enum import EnumMeta
-from typing import Any, Callable, List, Optional, Type, Union
+from typing import (TYPE_CHECKING, Any, Callable, Optional, TypeVar, Union,
+                    overload)
 
 import strawberry
+from strawberry.field import StrawberryField
 from strawberry.permission import BasePermission
+from strawberry.types import Info
+
+from squeak_api.permission import Access, Permission
+
+# necessary to break cyclic dependency
+if TYPE_CHECKING:
+    from squeak_api.context import GQLContext
+else:
+    from typing import Any as GQLContext
 
 
 def gql_type(
@@ -79,19 +90,74 @@ def gql_enum(
     return wrap(cls)
 
 
+# Because gql_field might have a different return type depending ont he input,
+# we need overloads for typing it correctly.
+
 VariadicCallable = Callable  # type: ignore[type-arg]
+T = TypeVar("T", bound=VariadicCallable)
+
+
+@overload
+def gql_field(
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> Callable[[T], StrawberryField]:
+    ...
+
+
+@overload
+def gql_field(
+    resolver_or_doc: str,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> Any:
+    ...
+
+
+@overload
+def gql_field(
+    resolver_or_doc: VariadicCallable,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> StrawberryField:
+    ...
 
 
 def gql_field(
     resolver_or_doc: Optional[Union[str, VariadicCallable]] = None,
     *,
     name: Optional[str] = None,
-    permission_classes: Optional[List[Type[BasePermission]]] = None,
+    perm: Optional[Permission] = None,
 ) -> Any:
     """
     Can be used instead of strawberry.field to include docstrings
-    (but only on functions).
+    on functions.
+
+    Alternatively, it can be used on the right side of a field declaration
+    with the docstring as the first parameter.
+
+    :param name: explicitly sets the GQL name of the field
+    :param perm: permission that is required to access this field
     """
+
+    permissions = []
+    directives = []
+    if perm is not None:
+        msg = f"Access denied. Required permission: {perm.value}"
+
+        # strawberry.field only accepts classes to define permissions.
+        # Thus, we need a bit of metaprogramming to define the permission
+        # within the decorator.
+        PermissionClass = type(
+            "Permission_" + perm.name,
+            (BasePermission,),
+            dict(message=msg, perm=perm, has_permission=_has_permission),
+        )
+        permissions = [PermissionClass]
+        directives = [Access(perm)]
 
     def wrap(resolver: VariadicCallable) -> Any:
         doc = None
@@ -102,7 +168,8 @@ def gql_field(
             resolver,
             name=name,
             description=doc,
-            permission_classes=permission_classes,
+            permission_classes=permissions,
+            directives=directives,
         )
 
     if resolver_or_doc is None:
@@ -112,7 +179,14 @@ def gql_field(
         return strawberry.field(
             name=name,
             description=inspect.cleandoc(resolver_or_doc),
-            permission_classes=permission_classes,
+            permission_classes=permissions,
+            directives=directives,
         )
 
     return wrap(resolver_or_doc)
+
+
+def _has_permission(
+    self: Any, source: Any, info: Info[GQLContext, Any], **kwargs: Any
+) -> bool:
+    return info.context.user.has_permission(self.perm)
