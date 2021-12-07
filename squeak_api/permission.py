@@ -10,6 +10,7 @@ class Permission(Enum):
 
     ACCESS_INTERNAL_DOCUMENT_DATA = "access-internal-document-data"
     QUERY_DOCUMENTS = "query-documents"
+    QUERY_NON_PUBLIC_DOCUMENTS = "query-non-public-documents"
     QUERY_ORDERS = "query-orders"
     QUERY_ORDERS_BY_ID = "query-orders-by-id"
     QUERY_DEPOSITS = "query-deposits"

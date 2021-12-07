@@ -3,8 +3,10 @@ from typing import Any, List, Optional
 
 import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
+from strawberry.types.info import Info
 
 from . import ExaminerId, LectureId, cfg, database
+from .context import GQLContext
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
@@ -87,6 +89,7 @@ class Query:
     @gql_field(perm=Permission.QUERY_DOCUMENTS)
     def documents(
         self,
+        info: Info[GQLContext, Any],
         cursor: Optional[Cursor],
         filters: List[DocumentFilter],
         count: int = 100,
@@ -103,6 +106,9 @@ class Query:
         that can be used to query subsequent values. The client can
         additionally provide a number to further limit the number of returned
         results.
+
+        Note that without special permissions, only public documents are
+        returned.
         """
         # never return more than 100, but add lookahead of 1 for pagination
         limit = min(count, 100) + 1
@@ -117,6 +123,11 @@ class Query:
                     documents.c.document_id,
                 )
             )
+        if not info.context.user.has_permission(
+            Permission.QUERY_NON_PUBLIC_DOCUMENTS
+        ):
+            # map to boolean value (sqlalchemy overloads the != operator)
+            clauses.append(documents.c.published_on != None)  # noqa: E711
         condition = conjunction(clauses)
 
         with database.connect() as connection:

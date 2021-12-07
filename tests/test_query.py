@@ -286,7 +286,10 @@ def _document_filter_query(
     filter: str,
     count: int = 10,
     cursor="null",
-    permission=Permission.QUERY_DOCUMENTS,
+    permissions=[
+        Permission.QUERY_DOCUMENTS,
+        Permission.QUERY_NON_PUBLIC_DOCUMENTS,
+    ],
 ):
     query = f"""
         {{
@@ -298,7 +301,8 @@ def _document_filter_query(
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=_context(permission))
+    context = create_context(UserContext(permissions))
+    return schema.execute_sync(query, context_value=context)
 
 
 def test_documents():
@@ -460,9 +464,20 @@ def test_documents():
 
     # permission
     result = _document_filter_query(
-        f'{{examBefore: "{future.isoformat()}"}}', permission=None
+        f'{{examBefore: "{future.isoformat()}"}}', permissions=[]
     )
     assert _permission_denied(result)
+
+    result = _document_filter_query(
+        f'{{examBefore: "{future.isoformat()}"}}',
+        permissions=[Permission.QUERY_DOCUMENTS],
+    )
+    d_cursor = result.data["documents"]
+    assert d_cursor["results"] == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_2)},
+    ]
+    assert d_cursor["cursor"] is None
 
     # error cases
     result = _document_filter_query("{}")
