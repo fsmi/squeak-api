@@ -4,6 +4,8 @@ from typing import Any, Callable, Iterable, List, Optional, TypeVar
 import sqlalchemy  # type: ignore[import]
 from sqlalchemy.sql.expression import not_, or_  # type: ignore[import]
 
+from squeak_api.utils.mask_errors import ExplicitError
+
 T = TypeVar("T")
 
 
@@ -74,7 +76,7 @@ def createFilter(*clauses: Optional[FilterClause]) -> Any:
     """
     Creates an SQL clause for filtering, checking that exactly
     one filter clause is present.
-    Raises a ValueError if this condition is not fulfilled.
+    Raises an ExplicitError if this condition is not fulfilled.
     """
 
     result = None
@@ -82,12 +84,14 @@ def createFilter(*clauses: Optional[FilterClause]) -> Any:
         if cl is not None and result is None:
             result = cl
         elif cl is not None and result is not None:
-            raise ValueError(
-                "Invalid filter:"
+            raise ExplicitError(
+                "Invalid filter: "
                 "only one non-null condition per filter allowed."
             )
     if result is None:
-        raise ValueError("Invalid filter: one non-null condition is required.")
+        raise ExplicitError(
+            "Invalid filter: one non-null condition is required."
+        )
     return result.val
 
 

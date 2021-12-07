@@ -973,3 +973,87 @@ def test_matching_clause():
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
     filter = createFilter(matchingClause(deposits.c.user_identifier, "_"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
+
+
+def _is_masked(error):
+    return str(error).startswith("Internal error")
+
+
+@pytest.mark.asyncio
+async def test_error_masking():
+    # invalid query
+    query = "{ invalid { id } }"
+    result = schema.execute_sync(query, context_value=_context())
+    assert not _is_masked(result.errors[0])
+
+    # invalid query
+    query = "{ lectures { } }"
+    result = schema.execute_sync(query, context_value=_context())
+    assert not _is_masked(result.errors[0])
+
+    # invalid query
+    query = "{ documents(cursor: null, filters: [0]) { id } }"
+    result = schema.execute_sync(query, context_value=_context())
+    assert not _is_masked(result.errors[0])
+
+    # missing permission
+    query = "{ documents(cursor: null, filters: []) { results { id } } }"
+    result = schema.execute_sync(query, context_value=_context())
+    assert not _is_masked(result.errors[0])
+
+    # invalid filter
+    query = "{ documents(cursor: null, filters: [{}]) { results { id } } }"
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+    )
+    assert not _is_masked(result.errors[0])
+
+    # invalid filter
+    query = (
+        "{ documents(cursor: null, filters: ["
+        "{documentType: [ORAL_EXAM], "
+        "oralExamState: [APPROVED]}])"
+        "{ results { id } } } "
+    )
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+    )
+    assert not _is_masked(result.errors[0])
+
+    # invalid cursor kind
+    cursor = Cursor(CursorKind.ORDER, _future(days=1), DOCUMENT_0)
+    query = (
+        f'{{ documents(cursor: "{cursor}", filters: [])'
+        '{ results { id } } }'
+    )
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+    )
+    assert not _is_masked(result.errors[0])
+
+    # syntactically invalid cursor
+    query = '{ documents(cursor: "abc", filters: []) { results { id } } }'
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+    )
+    assert not _is_masked(result.errors[0])
+
+    # syntactically invalid semester
+    query = (
+        '{ documents(cursor: null, filters: [{ semesterBefore: "WS012"}])'
+        '{ results { id } } }'
+    )
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+    )
+    assert not _is_masked(result.errors[0])
+
+    # missing context 1
+    query = '{ documents(cursor: null, filters: []) { results { id } } }'
+    result = schema.execute_sync(query)
+    assert _is_masked(result.errors[0])
+
+    # missing context 2
+    query = '{ lectures { id, aliases } }'
+    result = await schema.execute(query)
+    assert _is_masked(result.errors[0])

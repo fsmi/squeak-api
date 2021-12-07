@@ -21,6 +21,7 @@ from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
                       UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
+from .utils.mask_errors import ExplicitError, MaskErrors
 
 
 def _elementsAfterCursorClause(
@@ -38,7 +39,7 @@ def _elementsAfterCursorClause(
     """
 
     if cursor.kind != expected_kind:
-        raise ValueError(
+        raise ExplicitError(
             f"cursor '{cursor}' invalid: "
             f"expected cursor of kind {expected_kind.name}"
         )
@@ -515,4 +516,6 @@ class Query:
         return UploadCursor(result, cursor)
 
 
-schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
+schema = strawberry.Schema(
+    query=Query, types=[WrittenExam, OralExam], extensions=[MaskErrors]
+)
