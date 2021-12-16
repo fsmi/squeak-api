@@ -37,12 +37,11 @@ class Document:
 
     Note that as an interface Document is not instantiated itself,
     but only its subclasses.
-
-    Implementation:
-    The non-scalar fields "faculty", "lectures" and "examiners" should only be
-    loaded if requested and are thus not contained in the class. Instead,
-    we can load them lazily using the id of the document.
     """
+    # Implementation:
+    # The non-scalar fields "faculty", "lectures" and "examiners" should only
+    # be loaded if requested and are thus not contained in the class. Instead,
+    # we can load them lazily using the id of the document.
 
     id: DocumentId
 
