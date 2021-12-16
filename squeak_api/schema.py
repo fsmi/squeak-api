@@ -91,8 +91,8 @@ class Query:
     def documents(
         self,
         info: Info[GQLContext, Any],
-        cursor: Optional[Cursor],
         filters: List[DocumentFilter],
+        cursor: Optional[Cursor] = None,
         count: int = 100,
     ) -> DocumentCursor:
         """
@@ -228,8 +228,8 @@ class Query:
     @gql_field(perm=Permission.QUERY_ORDERS)
     def orders(
         self,
-        cursor: Optional[Cursor],
         filters: List[OrderFilter],
+        cursor: Optional[Cursor] = None,
         count: int = 100,
     ) -> OrderCursor:
         """
@@ -333,8 +333,8 @@ class Query:
     @gql_field(perm=Permission.QUERY_DEPOSITS)
     def deposits(
         self,
-        cursor: Optional[Cursor],
         filters: List[DepositFilter],
+        cursor: Optional[Cursor] = None,
         count: int = 100,
     ) -> DepositCursor:
         """
@@ -431,8 +431,8 @@ class Query:
     @gql_field(perm=Permission.QUERY_UPLOADS)
     def uploads(
         self,
-        cursor: Optional[Cursor],
         filters: List[UploadFilter],
+        cursor: Optional[Cursor] = None,
         count: int = 100,
     ) -> UploadCursor:
         """
