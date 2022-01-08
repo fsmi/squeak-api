@@ -15,8 +15,8 @@ from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        OralExamCursor, OralExamState, OralExamType, Rating,
                        SolutionType, WrittenExam, WrittenExamCursor,
                        WrittenExamState, WrittenExamType)
-from .order import (Deposit, DepositCursor, Order, OrderCursor, OrderState,
-                    Upload, UploadCursor)
+from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
+                    OrderState, UploadCursor)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, Semester,
                       SemesterKind, UploadId, Url)
@@ -33,7 +33,7 @@ __all__ = [
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",
     "WrittenExamState", "WrittenExamType",
     "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
-    "Upload", "UploadCursor"
+    "DocumentUpload", "UploadCursor"
 ]
 
 __all__ += [

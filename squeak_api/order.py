@@ -295,7 +295,7 @@ class DepositFilter:
 
 
 @gql_type
-class Upload:
+class DocumentUpload:
     """
     A document that is uploaded by a user (e.g. a transcript of an oral exam).
 
@@ -341,8 +341,8 @@ class Upload:
         self.created = created
 
     @staticmethod
-    def from_db(row: Any) -> Upload:
-        return Upload(
+    def from_db(row: Any) -> DocumentUpload:
+        return DocumentUpload(
             UploadId(row.upload_id),
             row.user_identifier,
             row.created,
@@ -351,10 +351,12 @@ class Upload:
 
 @gql_type
 class UploadCursor:
-    results: List[Upload]
+    results: List[DocumentUpload]
     cursor: Optional[Cursor]
 
-    def __init__(self, results: List[Upload], cursor: Optional[Cursor]):
+    def __init__(
+        self, results: List[DocumentUpload], cursor: Optional[Cursor]
+    ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor

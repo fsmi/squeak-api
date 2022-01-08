@@ -15,8 +15,9 @@ from .database import (InitializeDBSchema, deposit_lecture, deposits,
 from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
-from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
-                    OrderFilter, Upload, UploadCursor, UploadFilter)
+from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
+                    Order, OrderCursor, OrderFilter, UploadCursor,
+                    UploadFilter)
 from .permission import Permission
 from .scalars import Cursor, CursorKind, DepositId, OrderId, UploadId
 from .utils.db_filters import conjunction
@@ -384,7 +385,9 @@ class Query:
         return DepositCursor(result, cursor)
 
     @gql_field(perm=Permission.QUERY_UPLOADS_BY_ID)
-    def uploads_by_id(self, ids: List[UploadId]) -> List[Optional[Upload]]:
+    def uploads_by_id(
+        self, ids: List[UploadId]
+    ) -> List[Optional[DocumentUpload]]:
         """
         Returns the uploads with the specified ids. If no upload
         with that id exists, the corresponding entry in the list is null.
@@ -404,7 +407,7 @@ class Query:
 
             mapping = {}
             for row in result:
-                mapping[row.upload_id] = Upload.from_db(row)
+                mapping[row.upload_id] = DocumentUpload.from_db(row)
 
         return [mapping.get(id) for id in ids]
 
@@ -481,7 +484,9 @@ class Query:
                 .limit(limit)
             )
             cursor = None
-            result = [Upload.from_db(row) for row in connection.execute(stmt)]
+            result = [
+                DocumentUpload.from_db(row) for row in connection.execute(stmt)
+            ]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
