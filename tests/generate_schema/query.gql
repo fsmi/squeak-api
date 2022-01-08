@@ -1,5 +1,6 @@
 type Query {
   scalarField: TestScalar!
+  unionField: U!
 
   """Function docstring."""
   testFn: X!
@@ -14,4 +15,10 @@ type X implements Y {
   testField1: Int!
   testField2: E!
 }
+
+type Z {
+  dummy: Int!
+}
+
+union U = X | Z
 

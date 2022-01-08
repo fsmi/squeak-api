@@ -11,6 +11,7 @@ from .other import TestScalar
 @gql_type
 class Query:
     scalar_field: TestScalar
+    union_field: U
 
     @gql_field
     def test_fn(self) -> X:
@@ -39,5 +40,12 @@ class X(Y):
 
     test_field_2: E0
 
+
+@gql_type
+class Z:
+    dummy: int
+
+
+U = strawberry.union("U", types=(X, Z))
 
 schema = strawberry.Schema(Query)

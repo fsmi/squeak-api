@@ -94,6 +94,12 @@ def _parse_schema(schema: str) -> Tuple[List[str], Dict[str, str]]:
                 in_type = False
             elif first_word in ["type", "input", "interface", "enum"]:
                 name = line.split(" ")[1]
+            elif first_word == "union":
+                name = line.split(" ")[1]
+                definitions[name] = line + "\n"
+                current = ""
+                in_type = False
+
     return (scalars, definitions)
 
 
@@ -108,12 +114,16 @@ def _assemble_type_definitions(in_filename: str, types: Dict[str, str]) -> str:
                 is_gql_type = False
             else:
                 words = re.split(r"\W+", line.strip())
-                if len(words) >= 2 and words[0] == "class":
+                type_name = None
+                if len(words) >= 2 and words[0] == "class" and is_gql_type:
                     type_name = words[1]
-                    if is_gql_type and (type_name in types):
-                        # we found a type definition in the .py file
-                        result += types[type_name]
-                        result += "\n"
-                        del types[type_name]
+                elif "union" in line and words[0] in types:
+                    type_name = words[0]
+                if type_name is not None and type_name in types:
+                    # we found a type definition in the .py file
+                    result += types[type_name]
+                    result += "\n"
+                    del types[type_name]
                     is_gql_type = False
+
     return result

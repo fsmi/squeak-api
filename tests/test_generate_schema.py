@@ -15,6 +15,7 @@ from .generate_schema.query import schema as test_schema
 query = (
     'type Query {\n'
     '  scalarField: TestScalar!\n'
+    '  unionField: U!\n'
     '\n'
     '  """Function docstring."""\n'
     '  testFn: X!\n'
@@ -35,6 +36,12 @@ type_y = (
     '}\n'
 )
 
+type_z = (
+    'type Z {\n'
+    '  dummy: Int!\n'
+    '}\n'
+)
+
 test_scalar = (
     '"""Scalar description."""\n'
     'scalar TestScalar\n'
@@ -47,6 +54,8 @@ enum = (
     '}\n'
 )
 
+union = ('union U = X | Z\n')
+
 
 def test_parse_schema():
     scalars, types = _parse_schema(str(test_schema))
@@ -55,8 +64,10 @@ def test_parse_schema():
     assert types["Query"] == query
     assert types["X"] == type_x
     assert types["Y"] == type_y
+    assert types["Z"] == type_z
     assert types["E"] == enum
-    assert len(types) == 4
+    assert types["U"] == union
+    assert len(types) == 6
 
 
 def test_generate_schema():
