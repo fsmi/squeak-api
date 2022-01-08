@@ -4,6 +4,7 @@ Document and related types.
 from __future__ import annotations
 
 import datetime
+from abc import abstractmethod
 from enum import Enum
 from typing import TYPE_CHECKING, Any, List, Optional
 
@@ -44,6 +45,11 @@ class Document:
     # we can load them lazily using the id of the document.
 
     id: DocumentId
+
+    @gql_field
+    @abstractmethod
+    def common_type(self) -> DocumentType:
+        pass
 
     @gql_field
     async def faculty(self, info: Info[GQLContext, Any]) -> Faculty:
@@ -320,6 +326,22 @@ class DocumentType(Enum):
     ORAL_EXAM = "ORAL_EXAM"
     ORAL_REEXAM = "ORAL_REEXAM"
 
+    @staticmethod
+    def from_written_type(type: WrittenExamType) -> DocumentType:
+        if type == WrittenExamType.EXAM:
+            return DocumentType.WRITTEN_EXAM
+        else:
+            assert type == WrittenExamType.MOCK
+            return DocumentType.WRITTEN_MOCK
+
+    @staticmethod
+    def from_oral_type(type: OralExamType) -> DocumentType:
+        if type == OralExamType.EXAM:
+            return DocumentType.ORAL_EXAM
+        else:
+            assert type == OralExamType.REEXAM
+            return DocumentType.ORAL_REEXAM
+
     def to_db_str(self) -> str:
         if self == DocumentType.WRITTEN_EXAM:
             return "written"
@@ -438,6 +460,10 @@ class WrittenExam(Document):
     type: WrittenExamType
     solution: SolutionType
     state: WrittenExamState
+
+    @gql_field
+    def common_type(self) -> DocumentType:
+        return DocumentType.from_written_type(self.type)
 
     def __init__(
         self,
@@ -601,6 +627,10 @@ class OralExam(Document):
     needs to be checked before accepting the transcript, which is represented
     by the "state" field.
     """
+
+    @gql_field
+    def common_type(self) -> DocumentType:
+        return DocumentType.from_oral_type(self.type)
 
     type: OralExamType
     state: OralExamState

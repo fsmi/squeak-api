@@ -14,6 +14,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         SolutionType, Upload, UploadCursor, Url, WrittenExam,
                         WrittenExamCursor, WrittenExamState, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
+from squeak_api.document import DocumentType
 from squeak_api.permission import Permission
 
 
@@ -203,6 +204,25 @@ def test_cursor_repr():
     )
 
 
+def test_document_type_conversion():
+    assert (
+        DocumentType.from_written_type(WrittenExamType.EXAM)
+        == DocumentType.WRITTEN_EXAM
+    )
+    assert (
+        DocumentType.from_written_type(WrittenExamType.MOCK)
+        == DocumentType.WRITTEN_MOCK
+    )
+    assert (
+        DocumentType.from_oral_type(OralExamType.EXAM)
+        == DocumentType.ORAL_EXAM
+    )
+    assert (
+        DocumentType.from_oral_type(OralExamType.REEXAM)
+        == DocumentType.ORAL_REEXAM
+    )
+
+
 @pytest.mark.parametrize(
     "p_comment,i_comment,file,num_pages,published_on,downloadable",
     [
@@ -256,6 +276,7 @@ def test_written_exam_response(
                 rating
                 lastUpdated
                 type
+                commonType
                 solution
                 state
             }
@@ -278,6 +299,9 @@ def test_written_exam_response(
         "rating":           to_data(written_exam.rating),
         "lastUpdated":      to_data(written_exam.last_updated),
         "type":             to_data(written_exam.type),
+        "commonType":       to_data(
+            DocumentType.from_written_type(written_exam.type)
+        ),
         "solution":         to_data(written_exam.solution),
         "state":            to_data(written_exam.state),
     }
@@ -362,6 +386,7 @@ def test_oral_exam_response(
                 rating
                 lastUpdated
                 type
+                commonType
                 state
             }
         }
@@ -383,6 +408,9 @@ def test_oral_exam_response(
         "rating":           to_data(oral_exam.rating),
         "lastUpdated":      to_data(oral_exam.last_updated),
         "type":             to_data(oral_exam.type),
+        "commonType":       to_data(
+            DocumentType.from_oral_type(oral_exam.type)
+        ),
         "state":            to_data(oral_exam.state),
     }
 
