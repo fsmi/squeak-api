@@ -1,3 +1,6 @@
+CREATE EXTENSION pgcrypto;
+CREATE EXTENSION hstore;
+
 CREATE TYPE order_state AS ENUM (
 	'pending',
 	'paid',

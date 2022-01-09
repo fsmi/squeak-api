@@ -27,16 +27,10 @@ def initialize_test_db(dbname: str):
         # sqlalchemy parameterized query does not work here,
         # because it adds ' around the database name
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
-        conn.execute(text(f"CREATE DATABASE {dbname};"))
+        conn.execute(text(f"CREATE DATABASE {dbname} ENCODING='UTF-8';"))
 
     database.close()
     database.initialize_connection(f"dbname={dbname}")
-    with database.connect() as conn:
-        conn.execute(
-            text("CREATE EXTENSION pgcrypto; CREATE EXTENSION hstore;")
-        )
-        conn.commit()
-
     db_types = open(TYPES_DEFINITION)
     create_types = db_types.read()
     db_tables = open(TABLES_DEFINITION)
