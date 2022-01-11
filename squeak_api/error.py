@@ -1,0 +1,203 @@
+"""
+Responsible for representing GQL error types, as returned e.g. by mutations.
+Contains definitions of all our client-facing errors, which are based on
+error codes. Errors that contain additional information are defined as a more
+specific GQL type with additional fields.
+"""
+from __future__ import annotations
+
+from enum import Enum
+from typing import Dict, Tuple, Type, TypeVar, overload
+from uuid import UUID
+
+import sqlalchemy  # type: ignore[import]
+
+from .error_mapper import DatabaseErrorMapper
+from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
+
+#: Defines available errors by error code, message and error type.
+#: This is used to ensure that no error code is used twice and
+#: that always the same error type is used for a specific error code.
+errors: Dict[str, Tuple[str, type]] = {}
+
+
+@gql_interface
+class Error:
+    """
+    Common interface for all error types in the GQL API. Usually, mutations
+    return an union of all possible errors for the endpoint, where each error
+    implements this interface. The `errorCode` field is used to specify the
+    exact kind of error that occurred. Additionally, a message is provided
+    that describes the error. Generally, clients should map the error code to
+    a client-defined message they want to display to the user. However,
+    the provided message can be used as a fallback in case the client does not
+    know the error code.
+
+    Important note for clients:
+    This interface allows to add a catch-all when querying the return value of
+    a mutation, by adding "... on Error { ... }" to the query. Because the set
+    of possible errors might change in the future, it is recommandable to do
+    this for all queries (instead of e.g. querying `GeneralError`).
+    """
+
+    error_code: str
+    msg: str
+
+    def __init__(self, error_code: str):
+        assert type(self) == errors[error_code][1]
+        self.error_code = error_code
+        self.msg = errors[error_code][0]
+
+
+@gql_type
+class GeneralError(Error):
+    """General error without specific fields."""
+
+    def __init__(self, error_code: str):
+        super().__init__(error_code)
+
+
+@gql_type
+class InvalidIdError(Error):
+    """This error occurs if a provided UUID is not known to the server."""
+
+    data_kind: DataKind = gql_field(
+        """
+        Describes the kind of data referenced by the invalid UUID
+        (e.g. a document).
+        """
+    )
+
+    invalid_id: UUID = gql_field("""The offending UUID.""")
+
+    def __init__(self, data_kind: DataKind, invalid_id: UUID):
+        super().__init__("INVALID_ID")
+        self.data_kind = data_kind
+        self.invalid_id = invalid_id
+
+
+@gql_enum
+class DataKind(Enum):
+    """Different kinds of data that can be referenced in the API."""
+
+    DOCUMENT = "DOCUMENT"
+    LECTURE = "LECTURE"
+    EXAMINER = "EXAMINER"
+    ORDER = "ORDER"
+    UPLOAD = "UPLOAD"
+    DEPOSIT = "DEPOSIT"
+
+
+class UserError(Exception):
+    """
+    Wrapper for our GQL error type. This allows to raise an error as an
+    exception. If raised within a mutation endpoint, the `UserError` is
+    converted to the underlying error and the error is returned to the client.
+    """
+
+    error: Error
+
+    def __init__(self, error: Error) -> None:
+        super().__init__(error.msg)
+        self.error = error
+
+
+def define_error(error_code: str, error_type: type, msg: str) -> None:
+    """
+    Defines a new error by assigning a type and a message to the specified
+    error code. Each error code can be assigned at most once.
+    """
+
+    assert error_code not in errors
+    errors[error_code] = (msg, error_type)
+
+
+define_error(
+    "INVALID_ID",
+    InvalidIdError,
+    "The object with the specified id does not exist. "
+    "Possibly, it was deleted.",
+)
+
+
+# define error mapping
+
+_mapper = DatabaseErrorMapper()
+
+
+# The `map_error` function allows to specify the expected error types.
+# Because the input is itself a type, its static type needs to be a meta-type,
+# `Type[E]`. Then, the type variable `E` allows to map the input (meta-)type
+# to the concrete output type of the error (see also python docs for `Type`).
+# Further, to allow a variadic number of parameters we need to define the
+# overloads manually.
+E1 = TypeVar("E1", bound=Error)
+E2 = TypeVar("E2", bound=Error)
+E3 = TypeVar("E3", bound=Error)
+E4 = TypeVar("E4", bound=Error)
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Type[E1],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1:
+    ...
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Tuple[Type[E1], Type[E2]],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1 | E2:
+    ...
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Tuple[Type[E1], Type[E2], Type[E3]],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1 | E2 | E3:
+    ...
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Tuple[Type[E1], Type[E2], Type[E3], Type[E4]],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1 | E2 | E3 | E4:
+    ...
+
+
+def map_error(
+    e: Exception,
+    expected_type: Type[Error] | Tuple[Type[Error], ...],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> Error:
+    """
+    Tries to map an exception to a specific user-facing error.
+    If the mapping fails, raises the exception.
+
+    :param e: the exception that should be mapped
+    :param expected_type: possible error types that may be returned
+        (if the type does not match, the original exception is raised)
+    :param tmp_mapping: overrides the default mapping for every error type
+        specified in the dict
+    """
+
+    if type(e) in tmp_mapping:
+        error = tmp_mapping[type(e)]
+    elif isinstance(e, UserError):
+        error = e.error
+    elif isinstance(e, sqlalchemy.exc.DatabaseError):
+        error = _mapper.map_error(e)
+    else:
+        raise e
+
+    if isinstance(error, expected_type):
+        return error
+    raise e

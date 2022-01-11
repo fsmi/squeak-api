@@ -35,12 +35,12 @@ CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 		IF NOT EXISTS (
 			SELECT FROM document_lecture WHERE document_lecture.document_id = NEW.document_id
 		) THEN
-			RAISE EXCEPTION 'The inserted document with id % has no associated lecture.', NEW.document_id;
+			RAISE EXCEPTION '[document_has_lecture] The inserted document with id % has no associated lecture.', NEW.document_id;
 		END IF;
 		IF NOT EXISTS (
 			SELECT FROM document_examiner WHERE document_examiner.document_id = NEW.document_id
 		) THEN
-			RAISE EXCEPTION 'The inserted document with id % has no associated examiner.', NEW.document_id;
+			RAISE EXCEPTION '[document_has_examiner] The inserted document with id % has no associated examiner.', NEW.document_id;
 		END IF;
 		IF EXISTS (
 			SELECT FROM uploads WHERE uploads.document_id = NEW.document_id
@@ -70,7 +70,7 @@ CREATE OR REPLACE FUNCTION order_has_document() RETURNS trigger AS $$
 		IF NOT EXISTS (
 			SELECT FROM order_document WHERE order_document.order_id = NEW.order_id
 		) THEN
-			RAISE EXCEPTION 'The inserted order with id % has no associated document.', NEW.order_id;
+			RAISE EXCEPTION '[order_has_document] The inserted order with id % has no associated document.', NEW.order_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -96,7 +96,7 @@ CREATE OR REPLACE FUNCTION deposit_has_lecture() RETURNS trigger AS $$
 		IF NOT EXISTS (
 			SELECT FROM deposit_lecture WHERE deposit_lecture.deposit_id = NEW.deposit_id
 		) THEN
-			RAISE EXCEPTION 'The inserted deposit with id % has no associated lecture.', NEW.deposit_id;
+			RAISE EXCEPTION '[deposit_has_lecture] The inserted deposit with id % has no associated lecture.', NEW.deposit_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -175,7 +175,7 @@ CREATE OR REPLACE FUNCTION deposit_deleted_or_has_lecture() RETURNS trigger AS $
 			SELECT FROM deposit_lecture WHERE deposit_lecture.deposit_id = OLD.deposit_id
 		)
 		THEN
-			RAISE EXCEPTION 'Tried to remove last lecture for deposit with id %.', OLD.deposit_id;
+			RAISE EXCEPTION '[deposit_lecture_deleted] Tried to remove last lecture for deposit with id %.', OLD.deposit_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -201,7 +201,7 @@ CREATE OR REPLACE FUNCTION document_deleted_or_has_lecture() RETURNS trigger AS 
 			SELECT FROM document_lecture WHERE document_lecture.document_id = OLD.document_id
 		)
 		THEN
-			RAISE EXCEPTION 'Tried to remove last lecture for document with id %.', OLD.document_id;
+			RAISE EXCEPTION '[document_lecture_deleted] Tried to remove last lecture for document with id %.', OLD.document_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -227,7 +227,7 @@ CREATE OR REPLACE FUNCTION document_deleted_or_has_examiner() RETURNS trigger AS
 			SELECT FROM document_examiner WHERE document_examiner.document_id = OLD.document_id
 		)
 		THEN
-			RAISE EXCEPTION 'Tried to remove last examiner for document with id %.', OLD.document_id;
+			RAISE EXCEPTION '[document_examiner_deleted] Tried to remove last examiner for document with id %.', OLD.document_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -260,7 +260,7 @@ CREATE OR REPLACE FUNCTION order_deleted_or_has_document() RETURNS trigger AS $$
 			SELECT FROM order_document WHERE order_document.order_id = OLD.order_id
 		)
 		THEN
-			RAISE EXCEPTION 'Tried to remove last document for order with id %.', OLD.order_id;
+			RAISE EXCEPTION '[order_document_deleted] Tried to remove last document for order with id %.', OLD.order_id;
 		END IF;
 		RETURN NEW;
 	END;
