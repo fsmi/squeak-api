@@ -4,9 +4,10 @@ from configparser import ConfigParser
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
-from importlib import resources
+from importlib import import_module, resources
 from typing import TYPE_CHECKING, Iterable, Union, cast
 
+from .files import FileHandler
 from .scalars import Money
 from .utils.general import check_value_non_empty
 from .utils.gql_annotations import gql_enum, gql_type
@@ -45,6 +46,7 @@ class Config:
     general: GeneralConfig
     database: DatabaseConfig
     pricing: PricingConfig
+    files: FilesConfig
 
     def __init__(self) -> None:
         self._init = False
@@ -74,12 +76,14 @@ class Config:
         general = GeneralConfig._parse(cfg)
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)
+        files = FilesConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
         # config from being updated
         self.general = general
         self.database = database
         self.pricing = pricing
+        self.files = files
         self._init = True
 
 
@@ -191,3 +195,45 @@ class PriceConfig:
             rounding_mode: RoundingMode,
             rounding_target: Money,
         ): ...
+
+
+@dataclass
+class FilesConfig:
+    #: maximum accepted file size (in bytes)
+    max_size: int
+
+    #: path for temporary files
+    tmp_path: str
+
+    #: handler for document files
+    file_handler: FileHandler
+
+    def __init__(
+        self,
+        *,
+        max_size: int,
+        tmp_path: str,
+        file_handler: FileHandler,
+    ):
+        check_value_non_empty(tmp_path, "files", "tmp-path")
+        self.max_size = max_size
+        self.tmp_path = tmp_path
+        self.file_handler = file_handler
+
+    def max_size_as_kilobyte(self) -> int:
+        return 1000 * self.max_size
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> FilesConfig:
+        s = cfg["files"]
+        path, _, cls_name = s["file-handler"].rpartition(".")
+        mod = import_module(path)
+        file_handler_cls = getattr(mod, cls_name)
+        file_handler = file_handler_cls(s)
+        assert isinstance(file_handler, FileHandler)
+
+        return FilesConfig(
+            max_size=1000 * int(s["max-size"]),
+            tmp_path=s["tmp-path"],
+            file_handler=file_handler,
+        )

@@ -1,0 +1,39 @@
+"""
+Provides file handling functionality, specifically including PDF processing.
+"""
+
+from abc import ABC, abstractmethod
+from typing import BinaryIO
+
+from squeak_api.scalars import DocumentId
+from squeak_api.utils.typing import StrPath
+
+
+class FileHandler(ABC):
+    """
+    Abstract base class that makes the file handling configurable by
+    specifying a specific subclass as file handler.
+    """
+
+    @abstractmethod
+    def set_file(self, id: DocumentId, input_path: StrPath) -> None:
+        """Creates (or overwrites) the file for the specified document id."""
+        pass
+
+    @abstractmethod
+    def get_file(self, document_id: DocumentId) -> BinaryIO:
+        """Returns the file for the specified document id."""
+        pass
+
+    @abstractmethod
+    def delete_file(self, id: DocumentId) -> None:
+        """
+        Deletes the file for the specified document id. If the file does not
+        exist, returns without throwing an exception.
+        """
+        pass
+
+    @abstractmethod
+    def get_url(self, document_id: DocumentId) -> str:
+        """Returns the URL where clients can retrieve the file."""
+        pass

@@ -1,9 +1,7 @@
 import os
 import os.path
 import shutil
-from contextlib import contextmanager
 from importlib import resources
-from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep
 from urllib.parse import quote_plus
@@ -11,17 +9,7 @@ from urllib.parse import quote_plus
 import pytest
 
 from . import test_db
-
-
-@contextmanager
-def tempdir():
-    with TemporaryDirectory() as tmpdir:
-        old_cwd = os.getcwd()
-        os.chdir(tmpdir)
-        try:
-            yield tmpdir
-        finally:
-            os.chdir(old_cwd)
+from .utils.general import tempdir
 
 
 def test_asgi():
