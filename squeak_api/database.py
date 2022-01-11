@@ -8,6 +8,7 @@ import psycopg2  # type: ignore[import]
 import sqlalchemy  # type: ignore[import]
 import sqlalchemy.dialects.postgresql  # type: ignore[import]
 from sqlalchemy.engine.base import Connection, Engine  # type: ignore[import]
+from sqlalchemy.sql.functions import func  # type: ignore[import]
 
 _metadata = sqlalchemy.MetaData()
 
@@ -100,11 +101,15 @@ def initialize_schema() -> None:
         # this is a workaround to set as_uuid=True for all UUID columns
         for column in table.c:
             if isinstance(column.type, Uuid):
+                default = None
+                if column.primary_key:
+                    default = func.gen_random_uuid()
                 table.append_column(
                     sqlalchemy.Column(
                         column.name,
                         Uuid(as_uuid=True),
                         primary_key=column.primary_key,
+                        default=default
                     ),
                     replace_existing=True,
                 )
