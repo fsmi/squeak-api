@@ -111,8 +111,8 @@ CREATE TABLE IF NOT EXISTS uploads (
 	deposit_id uuid REFERENCES deposits DEFAULT NULL,
 	user_identifier varchar(255),
 	created timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT valid_state CHECK (deposit_id IS NULL OR user_identifier IS NULL),
-	CONSTRAINT identifier_non_empty CHECK (user_identifier != '')
+	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),
+	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
 
