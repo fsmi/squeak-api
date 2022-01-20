@@ -14,8 +14,7 @@ from .database import document_examiner, document_lecture, documents, lectures
 from .permission import Permission
 from .scalars import (Cursor, CursorType, DocumentId, DocumentIdType,
                       ExaminerId, ExaminerIdType, FacultyId, FacultyIdType,
-                      LectureId, LectureIdType, Semester, SemesterType, Url,
-                      UrlType)
+                      LectureId, LectureIdType, Semester, SemesterType, Url)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, withPrecondition)
 from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
@@ -80,8 +79,11 @@ class Document:
         the user doesn't have special permission to download it.
         """
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
-        if self.downloadable or info.context.user.has_permission(perm):
-            return self._file
+        if self._file_exists and (
+            self.downloadable or info.context.user.has_permission(perm)
+        ):
+            # TODO: return actual link when implemented
+            return "<placeholder for link>"
         else:
             return None
 
@@ -114,7 +116,7 @@ class Document:
         semester: SemesterType,
         public_comment: Optional[str],
         internal_comment: Optional[str],
-        file: Optional[UrlType],
+        file_exists: bool,
         num_pages: Optional[int],
         published_on: Optional[datetime.date],
         downloadable: bool,
@@ -126,7 +128,7 @@ class Document:
         self.semester = semester
         self.public_comment = public_comment
         self._internal_comment = internal_comment
-        self._file = file
+        self._file_exists = file_exists
         self.num_pages = num_pages
         self.published_on = published_on
         self.downloadable = downloadable
@@ -177,7 +179,7 @@ class DocumentFilter:
     public: Optional[bool]
     """Whether the document is publicly visible."""
 
-    downloadable:  Optional[bool]
+    downloadable: Optional[bool]
     """Whether the file is publicly downloadable without permissions."""
 
     # type-specific options
@@ -204,7 +206,7 @@ class DocumentFilter:
         lectures: Optional[List[LectureId]] = None,
         examiners: Optional[List[ExaminerId]] = None,
         public: Optional[bool] = None,
-        downloadable:  Optional[bool] = None,
+        downloadable: Optional[bool] = None,
         written_exam_state: Optional[List[WrittenExamState]] = None,
         written_solution_type: Optional[List[SolutionType]] = None,
         oral_exam_state: Optional[List[OralExamState]] = None,
@@ -472,7 +474,7 @@ class WrittenExam(Document):
         semester: SemesterType,
         public_comment: Optional[str],
         internal_comment: Optional[str],
-        file: Optional[UrlType],
+        file_exists: bool,
         num_pages: Optional[int],
         published_on: Optional[datetime.date],
         downloadable: bool,
@@ -488,7 +490,7 @@ class WrittenExam(Document):
             semester,
             public_comment,
             internal_comment,
-            file,
+            file_exists,
             num_pages,
             published_on,
             downloadable,
@@ -505,7 +507,7 @@ class WrittenExam(Document):
             f"id={self.id}, "
             f"date={self.date}, "
             f"semester={self.semester}, "
-            f"file={self._file}, "
+            f"file_exists={self._file_exists}, "
             f"type={self.type.name}, "
             f"state={self.state.name}, "
             ">"
@@ -642,7 +644,7 @@ class OralExam(Document):
         semester: SemesterType,
         public_comment: Optional[str],
         internal_comment: Optional[str],
-        file: Optional[UrlType],
+        file_exists: bool,
         num_pages: Optional[int],
         published_on: Optional[datetime.date],
         downloadable: bool,
@@ -657,7 +659,7 @@ class OralExam(Document):
             semester,
             public_comment,
             internal_comment,
-            file,
+            file_exists,
             num_pages,
             published_on,
             downloadable,
@@ -673,7 +675,7 @@ class OralExam(Document):
             f"id={self.id}, "
             f"date={self.date}, "
             f"semester={self.semester}, "
-            f"file={self._file}, "
+            f"file_exists={self._file_exists}, "
             f"type={self.type.name}, "
             f"state={self.state.name}, "
             ">"

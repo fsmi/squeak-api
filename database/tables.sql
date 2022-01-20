@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	public_comment text DEFAULT '' NOT NULL,
 	internal_comment text DEFAULT '' NOT NULL,
 	document_type document_type NOT NULL,
-	filename varchar(255) NOT NULL,
+	file_exists boolean NOT NULL,
 	num_pages integer NOT NULL,
 	published_on timestamp with time zone,
 	downloadable boolean DEFAULT false NOT NULL,

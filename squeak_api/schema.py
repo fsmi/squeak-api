@@ -140,7 +140,7 @@ class Query:
                     documents.c.public_comment,
                     documents.c.internal_comment,
                     documents.c.document_type,
-                    documents.c.filename,
+                    documents.c.file_exists,
                     documents.c.num_pages,
                     documents.c.published_on,
                     documents.c.downloadable,
@@ -175,7 +175,7 @@ class Query:
                 document_from_db_values(
                     row.document_id, row.exam_date, row.semester,
                     row.public_comment, row.internal_comment,
-                    row.document_type, row.filename, row.num_pages,
+                    row.document_type, row.file_exists, row.num_pages,
                     row.published_on, row.downloadable,
                     row.rating, row.last_updated, row.data,
                 )

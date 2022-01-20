@@ -11,7 +11,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         Lecture, LectureId, Money, OralExam, OralExamCursor,
                         OralExamState, OralExamType, Order, OrderCursor,
                         OrderState, Rating, Semester, SemesterKind,
-                        SolutionType, Upload, UploadCursor, Url, WrittenExam,
+                        SolutionType, Upload, UploadCursor, WrittenExam,
                         WrittenExamCursor, WrittenExamState, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
@@ -224,22 +224,22 @@ def test_document_type_conversion():
 
 
 @pytest.mark.parametrize(
-    "p_comment,i_comment,file,num_pages,published_on,downloadable",
+    "p_comment,i_comment,file_exists,num_pages,published_on,downloadable",
     [
-        (None, None, None, None, None, False),
+        (None, None, False, None, None, False),
         (
             "p_comment",
             "i_comment",
-            "https://uni-kasulle.de/",
+            True,
             42,
             date.fromisoformat("2010-10-10"),
             False,
         ),
-        ("", "", Url("xyz.de"), -1, None, True),
+        ("", "", True, -1, None, True),
     ],
 )
 def test_written_exam_response(
-    p_comment, i_comment, file, num_pages, published_on, downloadable
+    p_comment, i_comment, file_exists, num_pages, published_on, downloadable
 ):
     id = DocumentId(uuid.uuid1(0, 0))
     doc_date = date.fromisoformat("2000-01-01")
@@ -251,7 +251,7 @@ def test_written_exam_response(
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=p_comment,
         internal_comment=i_comment,
-        file=file,
+        file_exists=file_exists,
         num_pages=num_pages,
         published_on=published_on,
         downloadable=downloadable,
@@ -283,15 +283,11 @@ def test_written_exam_response(
         }
         """
 
-    file_result = None
-    if downloadable:
-        file_result = file
     expected_data = {
         "id":               to_data(written_exam.id),
         "date":             to_data(written_exam.date),
         "semester":         to_data(written_exam.semester),
         "publicComment":    to_data(written_exam.public_comment),
-        "file":             to_data(file_result),
         "numPages":         to_data(written_exam.num_pages),
         "publishedOn":      to_data(written_exam.published_on),
         "public":           to_data(public),
@@ -318,15 +314,19 @@ def test_written_exam_response(
     result = schema.execute_sync(
         query, context_value=_context()
     ).data["writtenExam"]
+    assert (result["file"] is not None) == (file_exists and downloadable)
+    del result["file"]
     assert result == expected_data
 
-    query = "{ writtenExam { internalComment } }"
+    query = "{ writtenExam { file internalComment } }"
     expected_data = {
         "internalComment":  to_data(written_exam._internal_comment),
     }
     result = schema.execute_sync(
         query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
     ).data["writtenExam"]
+    assert (result["file"] is not None) == file_exists
+    del result["file"]
     assert result == expected_data
 
     response = schema.execute_sync(query, context_value=_context())
@@ -335,22 +335,22 @@ def test_written_exam_response(
 
 
 @pytest.mark.parametrize(
-    "p_comment,i_comment,file,num_pages,published_on,downloadable",
+    "p_comment,i_comment,file_exists,num_pages,published_on,downloadable",
     [
-        (None, None, None, None, None, False),
+        (None, None, False, None, None, False),
         (
             "p_comment",
             "i_comment",
-            Url("https://uni-kasulle.de/"),
+            True,
             42,
             date.fromisoformat("2010-10-10"),
             False,
         ),
-        ("", "", Url("xyz.de"), -1, None, True),
+        ("", "", True, -1, None, True),
     ],
 )
 def test_oral_exam_response(
-    p_comment, i_comment, file, num_pages, published_on, downloadable
+    p_comment, i_comment, file_exists, num_pages, published_on, downloadable
 ):
     id = DocumentId(uuid.uuid1(0, 0))
     doc_date = date.fromisoformat("2000-01-01")
@@ -362,7 +362,7 @@ def test_oral_exam_response(
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=p_comment,
         internal_comment=i_comment,
-        file=file,
+        file_exists=file_exists,
         num_pages=num_pages,
         published_on=published_on,
         downloadable=downloadable,
@@ -392,15 +392,11 @@ def test_oral_exam_response(
         }
         """
 
-    file_result = None
-    if downloadable:
-        file_result = file
     expected_data = {
         "id":               to_data(oral_exam.id),
         "date":             to_data(oral_exam.date),
         "semester":         to_data(oral_exam.semester),
         "publicComment":    to_data(oral_exam.public_comment),
-        "file":             to_data(file_result),
         "numPages":         to_data(oral_exam.num_pages),
         "publishedOn":      to_data(oral_exam.published_on),
         "public":           to_data(public),
@@ -426,15 +422,19 @@ def test_oral_exam_response(
     result = schema.execute_sync(
         query, context_value=_context()
     ).data["oralExam"]
+    assert (result["file"] is not None) == (file_exists and downloadable)
+    del result["file"]
     assert result == expected_data
 
-    query = "{ oralExam { internalComment } }"
+    query = "{ oralExam { file internalComment } }"
     expected_data = {
         "internalComment":  to_data(oral_exam._internal_comment),
     }
     result = schema.execute_sync(
         query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
     ).data["oralExam"]
+    assert (result["file"] is not None) == file_exists
+    del result["file"]
     assert result == expected_data
 
     response = schema.execute_sync(query, context_value=_context())
@@ -451,7 +451,7 @@ def test_oral_exam_eq():
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=None,
         internal_comment=None,
-        file=None,
+        file_exists=False,
         num_pages=None,
         published_on=None,
         downloadable=False,
@@ -480,7 +480,7 @@ def test_written_exam_eq():
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=None,
         internal_comment=None,
-        file=None,
+        file_exists=False,
         num_pages=None,
         published_on=None,
         downloadable=False,
@@ -509,7 +509,7 @@ def test_oral_exam_repr():
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=None,
         internal_comment=None,
-        file=None,
+        file_exists=False,
         num_pages=None,
         published_on=None,
         downloadable=False,
@@ -520,7 +520,7 @@ def test_oral_exam_repr():
     )
     assert repr(document) == (
         f"<OralExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file=None, type=EXAM, state=PENDING, >"
+        "file_exists=False, type=EXAM, state=PENDING, >"
     )
 
 
@@ -532,7 +532,7 @@ def test_written_exam_repr():
         semester=Semester(SemesterKind.SS, 2021),
         public_comment=None,
         internal_comment=None,
-        file=None,
+        file_exists=False,
         num_pages=None,
         published_on=None,
         downloadable=False,
@@ -544,7 +544,7 @@ def test_written_exam_repr():
     )
     assert repr(document) == (
         f"<WrittenExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file=None, type=EXAM, state=DONE, >"
+        "file_exists=False, type=EXAM, state=DONE, >"
     )
 
 

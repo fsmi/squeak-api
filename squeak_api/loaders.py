@@ -11,7 +11,7 @@ from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
-               Lecture, LectureId, OrderId, Semester, UploadId, Url, database)
+               Lecture, LectureId, OrderId, Semester, UploadId, database)
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, faculties,
                        lecture_alias, lectures, order_document, order_examiner,
@@ -71,7 +71,7 @@ def document_from_db_values(
     public_comment: str,
     internal_comment: str,
     document_type: str,
-    file: str,
+    file_exists: bool,
     num_pages: int,
     published_on: Optional[datetime.datetime],
     downloadable: bool,
@@ -82,10 +82,6 @@ def document_from_db_values(
     semester_val = Semester.from_db_str(semester)
     public_comment_val = _none_if_empty(public_comment)
     internal_comment_val = _none_if_empty(internal_comment)
-    file_name = _none_if_empty(file)
-    file_val = None
-    if file_name:
-        file_val = Url(file_name)
     num_pages_val = None
     if num_pages > 0:
         num_pages_val = num_pages
@@ -101,7 +97,7 @@ def document_from_db_values(
             semester_val,
             public_comment_val,
             internal_comment_val,
-            file_val,
+            file_exists,
             num_pages_val,
             published_on_val,
             downloadable,
@@ -119,7 +115,7 @@ def document_from_db_values(
             semester_val,
             public_comment_val,
             internal_comment_val,
-            file_val,
+            file_exists,
             num_pages_val,
             published_on_val,
             downloadable,
@@ -268,7 +264,7 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
                 func.array_agg(documents.c.public_comment),
                 func.array_agg(documents.c.internal_comment),
                 func.array_agg(documents.c.document_type),
-                func.array_agg(documents.c.filename),
+                func.array_agg(documents.c.file_exists),
                 func.array_agg(documents.c.num_pages),
                 func.array_agg(documents.c.published_on),
                 func.array_agg(documents.c.downloadable),
@@ -298,10 +294,10 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
         ) in result:
             mapping[o_id] = [
                 document_from_db_values(
-                    id, date, semester, p_comm, i_comm, d_type, file,
+                    id, date, semester, p_comm, i_comm, d_type, f_exists,
                     n_pages, p_on, downloadable, rating, l_updated, data
                 )
-                for id, (date, semester, p_comm, i_comm, d_type, file,
+                for id, (date, semester, p_comm, i_comm, d_type, f_exists,
                          n_pages, p_on, downloadable, rating, l_updated, data)
                 in _into_tuples(
                     id_list, date_list, semester_list, public_comment_list,
@@ -343,7 +339,7 @@ async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
                 documents.c.public_comment,
                 documents.c.internal_comment,
                 documents.c.document_type,
-                documents.c.filename,
+                documents.c.file_exists,
                 documents.c.num_pages,
                 documents.c.published_on,
                 documents.c.downloadable,
@@ -363,11 +359,11 @@ async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
 
         mapping = {}
         for (
-            u_id, d_id, date, semester, p_comm, i_comm, d_type, file,
+            u_id, d_id, date, semester, p_comm, i_comm, d_type, f_exists,
             n_pages, p_on, downloadable, rating, l_updated, data
         ) in result:
             mapping[u_id] = document_from_db_values(
-                d_id, date, semester, p_comm, i_comm, d_type, file,
+                d_id, date, semester, p_comm, i_comm, d_type, f_exists,
                 n_pages, p_on, downloadable, rating, l_updated, data
             )
 

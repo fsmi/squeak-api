@@ -87,7 +87,6 @@ def setup_data():
                 create_document(
                     DOCUMENT_2,
                     document_type="oral",
-                    filename="url",
                     num_pages=10,
                     data={"oral_state": "approved"},
                 ),
