@@ -28,7 +28,7 @@ NUM_ENTRIES = 300
 
 
 @pytest.fixture(scope="module", autouse=True)
-@setup_db(dbname="test_query")
+@setup_db(dbname="test_large_data")
 def setup_data():
     with database.connect() as con:
         con.execute(
