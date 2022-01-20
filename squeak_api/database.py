@@ -99,6 +99,9 @@ def initialize_schema() -> None:
         )
 
         # this is a workaround to set as_uuid=True for all UUID columns
+        #
+        # Note: Probably, this will be resolved in sqlalchemy 2.0:
+        # https://github.com/sqlalchemy/sqlalchemy/issues/7225
         for column in table.c:
             if isinstance(column.type, Uuid):
                 default = None
