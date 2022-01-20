@@ -38,8 +38,8 @@ def setup_data():
         con.execute(
             faculties.insert(),
             [
-                {"faculty_id": uuid.uuid4(), "name": "faculty"}
-                for _ in range(0, NUM_ENTRIES)
+                {"faculty_id": uuid.uuid4(), "name": f"faculty{i}"}
+                for i in range(0, NUM_ENTRIES)
             ],
         )
         con.execute(
@@ -49,8 +49,8 @@ def setup_data():
         con.execute(
             lectures.insert(),
             [
-                create_lecture(uuid.uuid4(), "lecture", FACULTY)
-                for _ in range(0, NUM_ENTRIES)
+                create_lecture(uuid.uuid4(), f"lecture{i}", FACULTY)
+                for i in range(0, NUM_ENTRIES)
             ],
         )
         con.execute(
@@ -60,8 +60,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": uuid.uuid4(), "name": "examiner"}
-                for _ in range(0, NUM_ENTRIES)
+                {"examiner_id": uuid.uuid4(), "name": f"examiner{i}"}
+                for i in range(0, NUM_ENTRIES)
             ],
         )
         con.execute(

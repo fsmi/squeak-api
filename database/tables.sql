@@ -118,13 +118,13 @@ CREATE TABLE IF NOT EXISTS uploads (
 
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	name varchar(255) NOT NULL
+	name varchar(255) NOT NULL UNIQUE
 );
 
 
 CREATE TABLE IF NOT EXISTS lectures (
 	lecture_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	name varchar(255) NOT NULL,
+	name varchar(255) NOT NULL UNIQUE,
 	comment text DEFAULT '' NOT NULL,
 	faculty_id uuid REFERENCES faculties NOT NULL
 );
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS lectures (
 
 CREATE TABLE IF NOT EXISTS examiners (
 	examiner_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	name varchar(255) NOT NULL
+	name varchar(255) NOT NULL UNIQUE
 );
 
 
@@ -216,7 +216,7 @@ CREATE CONSTRAINT TRIGGER document_examiner_delete
 
 CREATE TABLE IF NOT EXISTS lecture_alias (
 	lecture_id uuid REFERENCES lectures,
-	alias varchar(255),
+	alias varchar(255) UNIQUE,
 	PRIMARY KEY (lecture_id, alias)
 );
 
