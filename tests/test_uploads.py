@@ -1,0 +1,268 @@
+import os
+import shutil
+import uuid
+from contextlib import contextmanager
+from importlib.resources import open_text
+
+import pytest
+from starlette.testclient import TestClient
+from strawberry.asgi import GraphQL
+from strawberry.asgi.test import GraphQLTestClient
+from strawberry.schema import Schema
+
+from squeak_api import cfg, database
+from squeak_api.context import GQLContext, UserContext, create_context
+from squeak_api.database import examiners, faculties, lectures
+from squeak_api.error import DataKind
+from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.permission import Permission
+from squeak_api.schema import schema
+from tests.test_asgi import tempdir
+from tests.test_db import create_lecture, setup_db
+
+MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
+MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
+TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
+
+TEST_FOLDER = "documents"
+
+FACULTY_0 = uuid.uuid4()
+FACULTY_1 = uuid.uuid4()
+LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
+EXAMINER_0 = uuid.uuid4()
+EXAMINER_1 = uuid.uuid4()
+
+
+class GraphQLWithContext(GraphQL):
+    def __init__(self, schema: Schema, user_context: UserContext):
+        super().__init__(schema, graphiql=False)
+        self._user_context = user_context
+
+    async def get_context(self, request, response=None) -> GQLContext:
+        return create_context(self._user_context)
+
+
+_all_permissions = [p for p in Permission.__members__.values()]
+application = GraphQLWithContext(schema, UserContext(_all_permissions))
+
+
+class UploadTestFileHandler(DefaultFileHandler):
+    def __init__(self, config):
+        self.file_path = "."
+
+    def _folder(self, id) -> str:
+        return TEST_FOLDER
+
+
+@pytest.fixture(scope="module", autouse=True)
+@setup_db(dbname="test_uploads")
+def setup_data():
+    with database.connect() as con:
+        con.execute(
+            faculties.insert(),
+            [
+                {"faculty_id": FACULTY_0, "name": "Info"},
+                {"faculty_id": FACULTY_1, "name": "Mathe"},
+            ],
+        )
+        con.execute(
+            lectures.insert(),
+            [
+                create_lecture(LECTURE_0, "GBI", FACULTY_0),
+                create_lecture(LECTURE_1, "LA", FACULTY_1),
+            ],
+        )
+        con.execute(
+            examiners.insert(),
+            [
+                {"examiner_id": EXAMINER_0, "name": "Prof. X"},
+                {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+            ],
+        )
+        con.commit()
+
+
+@pytest.fixture()
+def graphql_client():
+    yield GraphQLTestClient(TestClient(application))
+
+
+@contextmanager
+def setup_config():
+    with tempdir() as tmpdir:
+        # write config
+        with open(os.path.join(tmpdir, "config.cfg"), "w") as f, open_text(
+            f"{__package__}.config", "test_uploads.cfg"
+        ) as config:
+            shutil.copyfileobj(config, f)
+        cfg.initialize("squeak_api", "config.cfg")
+        yield tmpdir
+
+
+def _assert_no_file_saved():
+    if os.path.exists(TEST_FOLDER):
+        assert len(os.listdir(TEST_FOLDER)) == 0
+
+
+def test_simple_request(graphql_client):
+    with setup_config():
+        query = """
+            query {
+                config {
+                    siteName
+                }
+            }
+        """
+        result = graphql_client.query(query)
+        assert result.data["config"]["siteName"] == "Squeak"
+
+
+def upload_query_by_tag(
+    graphql_client,
+    lectures,
+    examiners,
+    tag="abc",
+    filepath=MINIMAL_PDF,
+    asserts_errors=True,
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+
+    query = f"""
+        mutation($file: Upload!) {{
+            createUploadForTag(tag: "{tag}", data: {{
+                date: "2022-01-01",
+                semester: "WS 2021",
+                type: EXAM,
+                lectures: [{lecture_str}],
+                examiners: [{examiner_str}]
+            }}, file: $file) {{
+                ... on DocumentUpload {{
+                    tag
+                    document {{
+                        id
+                        public
+                        downloadable
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on FileTooLargeError {{
+                    errorCode
+                    maximumFileSize
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files={"file": open(filepath, "rb")},
+        asserts_errors=asserts_errors,
+    )
+
+
+def test_upload_basic(graphql_client):
+    with setup_config():
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], tag=""
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "EMPTY_TAG"
+        _assert_no_file_saved()
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0]
+        )
+        result = response.data["createUploadForTag"]
+        assert result["tag"] == "abc"
+        assert result["document"]["public"] is False
+        assert result["document"]["downloadable"] is False
+        path = cfg.files.file_handler._path(
+            result["document"]["id"]
+        )
+        assert os.path.exists(path)
+
+
+def test_missing_id(graphql_client):
+    with setup_config():
+        response = upload_query_by_tag(graphql_client, [], [EXAMINER_0])
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+        response = upload_query_by_tag(graphql_client, [LECTURE_0], [])
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
+        _assert_no_file_saved()
+
+
+def test_invalid_id(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = upload_query_by_tag(graphql_client, [new_id], [EXAMINER_0])
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.LECTURE.name
+
+        response = upload_query_by_tag(graphql_client, [LECTURE_0], [new_id])
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.EXAMINER.name
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0, new_id], [EXAMINER_0]
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.LECTURE.name
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0, new_id]
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.EXAMINER.name
+        _assert_no_file_saved()
+
+
+def test_invalid_file(graphql_client):
+    with setup_config():
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=MEDIUM_PDF
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "FILE_TOO_LARGE"
+        assert error["maximumFileSize"] == cfg.files.max_size_as_kilobyte()
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=TEXTFILE
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "PDF_PROCESSING"
+        _assert_no_file_saved()
+
+
+def test_io_error(graphql_client):
+    with setup_config():
+        with open(TEST_FOLDER, "w") as file:
+            file.write("dummy file")
+        response = upload_query_by_tag(
+            graphql_client,
+            [LECTURE_0],
+            [EXAMINER_0],
+            filepath=MINIMAL_PDF,
+            asserts_errors=False,
+        )
+        assert response.data is None
+        assert "error during file handling" in response.errors[0]["message"]

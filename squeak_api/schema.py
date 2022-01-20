@@ -5,6 +5,8 @@ import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
 from strawberry.types.info import Info
 
+from squeak_api.mutation import Mutation
+
 from . import ExaminerId, LectureId, cfg, database
 from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
@@ -498,6 +500,7 @@ class Query:
 
 schema = strawberry.Schema(
     query=Query,
+    mutation=Mutation,
     types=[WrittenExam, OralExam],
     extensions=[MaskErrors, InitializeDBSchema],
 )

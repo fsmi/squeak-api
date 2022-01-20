@@ -565,6 +565,13 @@ class WrittenExamType(Enum):
         else:
             raise ValueError(f"Invalid value: {val}")
 
+    def to_db_str(self) -> str:
+        if self == WrittenExamType.EXAM:
+            return "written"
+        else:
+            assert self == WrittenExamType.MOCK
+            return "written_mock"
+
 
 @gql_enum
 class SolutionType(Enum):
@@ -735,6 +742,13 @@ class OralExamType(Enum):
             return OralExamType.REEXAM
         else:
             raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == OralExamType.EXAM:
+            return "oral"
+        else:
+            assert self == OralExamType.REEXAM
+            return "oral_reexam"
 
 
 @gql_enum

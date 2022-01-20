@@ -194,6 +194,7 @@ def test_document_type_values():
             assert WrittenExamType.from_db_str(val) == db_string_to_enum[val]
         else:
             assert OralExamType.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         WrittenExamType.from_db_str("")

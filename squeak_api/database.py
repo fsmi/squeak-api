@@ -3,6 +3,7 @@ This module defines the database schema that is expected by the application
 and provides utility functions related to the database.
 """
 import urllib.parse
+from typing import Any, Dict, List
 
 import psycopg2  # type: ignore[import]
 import sqlalchemy  # type: ignore[import]
@@ -124,6 +125,19 @@ def connect() -> Connection:
 def close() -> None:
     global _engine
     _engine.dispose()
+
+
+def insert_if_not_empty(
+    conn: Connection, table: Any, values: List[Dict[str, Any]]
+) -> None:
+    """
+    Executes an insert statement if the list of values is not empty.
+    This is needed to work around sqlalchemy's awkward behavior for empty
+    lists (which consists of inserting a single row with default values).
+    """
+
+    if len(values) > 0:
+        conn.execute(table.insert(), values)
 
 
 class InitializeDBSchema(Extension):

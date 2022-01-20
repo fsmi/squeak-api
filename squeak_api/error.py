@@ -14,6 +14,7 @@ import sqlalchemy  # type: ignore[import]
 
 from .error_mapper import DatabaseErrorMapper
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
+from .utils.mask_errors import ExplicitError
 
 #: Defines available errors by error code, message and error type.
 #: This is used to ensure that no error code is used twice and
@@ -133,17 +134,68 @@ define_error(
     "The object with the specified id does not exist. "
     "Possibly, it was deleted.",
 )
+define_error(
+    "EMPTY_TAG",
+    GeneralError,
+    "Empty tag (user identifier): at least one character required",
+)
+define_error(
+    "NO_LECTURE_PROVIDED",
+    GeneralError,
+    "No lecture provided for the given document",
+)
+define_error(
+    "NO_EXAMINER_PROVIDED",
+    GeneralError,
+    "No examiner provided for the given document",
+)
 
 define_error(
     "PDF_PROCESSING",
     GeneralError,
     "Error in PDF processing. Is the file a valid PDF?",
 )
+define_error(
+    "FILE_TOO_LARGE",
+    FileTooLargeError,
+    "The uploaded file exceeds the maximum allowed file size.",
+)
+define_error(
+    "FILE_HANDLING",
+    GeneralError,
+    "Internal error during file handling. For example, "
+    "the server might be out of disk space.",
+)
 
 
 # define error mapping
 
 _mapper = DatabaseErrorMapper()
+
+_mapper.not_null_mapping_by_table(
+    "document_lecture", GeneralError("NO_LECTURE_PROVIDED")
+)
+_mapper.not_null_mapping_by_table(
+    "document_examiner", GeneralError("NO_EXAMINER_PROVIDED")
+)
+
+_mapper.foreign_key_mapping_by_column_and_id(
+    "lecture_id", lambda id: InvalidIdError(DataKind.LECTURE, id)
+)
+_mapper.foreign_key_mapping_by_column_and_id(
+    "examiner_id", lambda id: InvalidIdError(DataKind.EXAMINER, id)
+)
+
+_mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
+
+# The messages of the custom exceptions in our database include a string
+# identifier that can be used to map it to an error
+_mapper.exception_mapping(
+    "[document_has_examiner]", GeneralError("NO_EXAMINER_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[document_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
+)
 
 
 # The `map_error` function allows to specify the expected error types.
@@ -214,6 +266,11 @@ def map_error(
         error = tmp_mapping[type(e)]
     elif isinstance(e, UserError):
         error = e.error
+    elif isinstance(e, OSError):
+        raise ExplicitError(
+            "Internal error during file handling. Error type: "
+            + type(e).__name__
+        )
     elif isinstance(e, sqlalchemy.exc.DatabaseError):
         error = _mapper.map_error(e)
     else:

@@ -10,9 +10,9 @@ from strawberry.types import Info
 
 from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
-from .document import Document, DocumentFilter, Examiner, Lecture
+from .document import Document, DocumentFilter, Examiner, Lecture, OralExamType
 from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
-                      UploadId)
+                      Semester, UploadId)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
@@ -347,6 +347,16 @@ class DocumentUpload:
             row.user_identifier,
             row.created,
         )
+
+
+@gql_input
+class UploadInput:
+    date: datetime.date
+    semester: Semester
+    type: OralExamType
+
+    lectures: List[LectureId]
+    examiners: List[ExaminerId]
 
 
 @gql_type

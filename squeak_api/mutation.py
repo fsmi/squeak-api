@@ -1,0 +1,46 @@
+"""
+Defines the mutation endpoints. Note that only the signature and documentation
+of the endpoints is defined here, while the actual implementation is done in
+the :code:`mutation_impl` module.
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+import strawberry
+from strawberry.file_uploads import Upload
+
+from .mutation_impl import uploads
+from .order import DocumentUpload, UploadInput
+from .permission import Permission
+from .utils.gql_annotations import gql_mutation, gql_type
+
+# similar to scalars, strawberry unions are not recognized by mypy,
+# thus we need 'Any'
+UploadResult: Any = strawberry.union(
+    "UploadResult",
+    types=(DocumentUpload,) + uploads.upload_errors,
+)
+
+
+@gql_type
+class Mutation:
+    @gql_mutation(perm=Permission.CREATE_UPLOADS)
+    def create_upload_for_tag(
+        self, tag: Optional[str], data: UploadInput, file: Upload
+    ) -> UploadResult:
+        """
+        Creates a new document upload that uses the specified tag for
+        assigning the upload to a deposit. If no tag is provided, an anonymous
+        upload is created. The document is initialized with the provided data
+        and file. In the data, at least one lecture and at least one examiner
+        must be provided. The file must be a valid PDF.
+
+        Returns the created upload or an according error.
+
+        This endpoint only allows to specify a restricted subset of the
+        available attributes of a document, while the remainder is set by
+        the server as fitting for a newly created upload. Currently, only the
+        creation of oral exams (and not written exams) is supported.
+        """
+        return uploads.create_upload(tag, None, data, file)
