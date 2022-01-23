@@ -185,6 +185,9 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.foreign_key_mapping_by_column_and_id(
     "examiner_id", lambda id: InvalidIdError(DataKind.EXAMINER, id)
 )
+_mapper.foreign_key_mapping_by_column_and_id(
+    "deposit_id", lambda id: InvalidIdError(DataKind.DEPOSIT, id)
+)
 
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
 

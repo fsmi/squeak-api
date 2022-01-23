@@ -12,13 +12,14 @@ from strawberry.schema import Schema
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext, UserContext, create_context
-from squeak_api.database import examiners, faculties, lectures
+from squeak_api.database import (deposit_lecture, deposits, examiners,
+                                 faculties, lectures)
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.test_asgi import tempdir
-from tests.test_db import create_lecture, setup_db
+from tests.test_db import create_deposit, create_lecture, setup_db
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
@@ -32,6 +33,7 @@ LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
 
 
 class GraphQLWithContext(GraphQL):
@@ -79,6 +81,13 @@ def setup_data():
                 {"examiner_id": EXAMINER_0, "name": "Prof. X"},
                 {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
             ],
+        )
+        con.execute(
+            deposits.insert(), [create_deposit(DEPOSIT_0, None, "test_tag")]
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [{"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0}],
         )
         con.commit()
 
@@ -266,3 +275,71 @@ def test_io_error(graphql_client):
         )
         assert response.data is None
         assert "error during file handling" in response.errors[0]["message"]
+
+
+def upload_query_by_deposit(
+    graphql_client, lectures, examiners, deposit, filepath=MINIMAL_PDF
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+
+    query = f"""
+        mutation($file: Upload!) {{
+            createUploadForDeposit(deposit: "{deposit}", data: {{
+                date: "2022-01-01",
+                semester: "WS 2021",
+                type: EXAM,
+                lectures: [{lecture_str}],
+                examiners: [{examiner_str}]
+            }}, file: $file) {{
+                ... on DocumentUpload {{
+                    tag
+                    document {{
+                        id
+                        public
+                        downloadable
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on FileTooLargeError {{
+                    errorCode
+                    maximumFileSize
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files={"file": open(filepath, "rb")},
+    )
+
+
+def test_by_deposit(graphql_client):
+    with setup_config():
+        response = upload_query_by_deposit(
+            graphql_client, [LECTURE_0], [EXAMINER_0], uuid.uuid4()
+        )
+        error = response.data["createUploadForDeposit"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["dataKind"] == DataKind.DEPOSIT.name
+        _assert_no_file_saved()
+
+        response = upload_query_by_deposit(
+            graphql_client, [LECTURE_0], [EXAMINER_0], DEPOSIT_0
+        )
+        result = response.data["createUploadForDeposit"]
+        assert result["tag"] == "test_tag"
+        assert result["document"]["public"] is False
+        assert result["document"]["downloadable"] is False
+        path = cfg.files.file_handler._path(
+            result["document"]["id"]
+        )
+        assert os.path.exists(path)

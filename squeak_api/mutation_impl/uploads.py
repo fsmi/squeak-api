@@ -6,17 +6,20 @@ from __future__ import annotations
 
 from typing import Optional
 
+from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
 from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, insert_if_not_empty, uploads)
+                                 documents, insert_if_not_empty, uploads,
+                                 uploads_unified)
 from squeak_api.document import OralExamState
 from squeak_api.error import (FileTooLargeError, GeneralError, InvalidIdError,
                               map_error)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.order import DocumentUpload, UploadInput
-from squeak_api.scalars import DepositId, DocumentId
+from squeak_api.scalars import DepositId, DocumentId, UploadId
 from squeak_api.utils.general import new_tmp_path
 
 # define possible errors
@@ -76,16 +79,10 @@ def create_upload(
                     "deposit_id": deposit,
                     "user_identifier": tag,
                 }
-            ).returning(
-                uploads.c.upload_id,
-                uploads.c.user_identifier,
-                uploads.c.created,
-            )
-            row = connection.execute(stmt).one()
+            ).returning(uploads.c.upload_id)
+            upload_id = connection.execute(stmt).scalar_one()
             cfg.files.file_handler.set_file(document_id, filepath)
-            result = DocumentUpload(
-                row.upload_id, row.user_identifier, row.created
-            )
+            result = _read_upload_from_db(connection, upload_id)
             connection.commit()
             return result
 
@@ -98,3 +95,21 @@ def create_upload(
 def _cleanup_document(document_id: Optional[DocumentId]) -> None:
     if document_id:
         cfg.files.file_handler.delete_file(document_id)
+
+
+def _read_upload_from_db(
+    connection: Connection, upload_id: UploadId
+) -> DocumentUpload:
+    """
+    For upload mutations, we can not directly create the result from the
+    `uploads` table, as it might reference a deposit. Instead, we query
+    the result from `uploads_unified`.
+    """
+
+    stmt = (
+        select(uploads_unified.c.user_identifier, uploads_unified.c.created)
+        .select_from(uploads_unified)
+        .where(uploads_unified.c.upload_id == upload_id)
+    )
+    result = connection.execute(stmt).one()
+    return DocumentUpload(upload_id, result.user_identifier, result.created)

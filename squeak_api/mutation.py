@@ -13,6 +13,7 @@ from strawberry.file_uploads import Upload
 from .mutation_impl import uploads
 from .order import DocumentUpload, UploadInput
 from .permission import Permission
+from .scalars import DepositId
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -44,3 +45,22 @@ class Mutation:
         creation of oral exams (and not written exams) is supported.
         """
         return uploads.create_upload(tag, None, data, file)
+
+    @gql_mutation(perm=Permission.CREATE_UPLOADS)
+    def create_upload_for_deposit(
+        self, deposit: DepositId, data: UploadInput, file: Upload
+    ) -> UploadResult:
+        """
+        Creates a new document upload that is assigned to the specified
+        deposit. The document is initialized with the provided data and file.
+        In the data, at least one lecture and at least one examiner must be
+        provided. The file must be a valid PDF.
+
+        Returns the created upload or an according error.
+
+        This endpoint only allows to specify a restricted subset of the
+        available attributes of a document, while the remainder is set by
+        the server as fitting for a newly created upload. Currently, only the
+        creation of oral exams (and not written exams) is supported.
+        """
+        return uploads.create_upload(None, deposit, data, file)
