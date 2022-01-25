@@ -4,6 +4,8 @@ import pytest
 
 from squeak_api.config import Config
 
+from .utils.config import override_config
+
 
 def test_initialize():
     cfg = Config()
@@ -87,3 +89,21 @@ def test_overwrite_config():
 
     assert cfg.general.site_name == "Testsuite"
     assert cfg.general.secret_key == "advanced.cfg secret-key"
+
+
+class TestUtils:
+    def test_override_config(self):
+        from squeak_api import cfg
+
+        assert cfg.general.site_name == "Squeak"
+        with override_config({'general.site_name': "Override"}):
+            assert cfg.general.site_name == "Override"
+        assert cfg.general.site_name == "Squeak"
+
+    def test_override_config_simple(self):
+        from squeak_api import cfg
+
+        assert cfg.general.site_name == "Squeak"
+        with override_config('general.site_name', "Override"):
+            assert cfg.general.site_name == "Override"
+        assert cfg.general.site_name == "Squeak"
