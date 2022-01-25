@@ -18,6 +18,7 @@ class Permission(Enum):
     QUERY_UPLOADS = "query-uploads"
     QUERY_UPLOADS_BY_ID = "query-uploads-by-id"
     CREATE_UPLOADS = "create-uploads"
+    UPDATE_UPLOADS = "update-uploads"
 
     def __str__(self) -> str:
         return self.value

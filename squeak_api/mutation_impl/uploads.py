@@ -4,22 +4,25 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, List, Optional
+from uuid import UUID
 
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
+from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
-from squeak_api.database import (document_examiner, document_lecture,
+from squeak_api.database import (Table, document_examiner, document_lecture,
                                  documents, insert_if_not_empty, uploads,
                                  uploads_unified)
 from squeak_api.document import OralExamState
-from squeak_api.error import (FileTooLargeError, GeneralError, InvalidIdError,
-                              map_error)
+from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
+                              InvalidIdError, map_error)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.order import DocumentUpload, UploadInput
-from squeak_api.scalars import DepositId, DocumentId, UploadId
+from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
+                                UploadId)
 from squeak_api.utils.general import new_tmp_path
 
 # define possible errors
@@ -57,21 +60,8 @@ def create_upload(
                 }
             ).returning(documents.c.document_id)
             document_id = connection.execute(stmt).scalar_one()
-            insert_if_not_empty(
-                connection,
-                document_lecture,
-                [
-                    {"document_id": document_id, "lecture_id": l_id}
-                    for l_id in data.lectures
-                ],
-            )
-            insert_if_not_empty(
-                connection,
-                document_examiner,
-                [
-                    {"document_id": document_id, "examiner_id": e_id}
-                    for e_id in data.examiners
-                ],
+            _insert_document_lectures_and_examiners(
+                connection, document_id, data.lectures, data.examiners
             )
             stmt = uploads.insert(
                 {
@@ -92,9 +82,105 @@ def create_upload(
             return map_error(e, upload_errors)
 
 
+def update_upload_data(
+    upload_id: UploadId,
+    data: Optional[UploadInput],
+    file: Optional[Upload],
+) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
+    with database.connect() as connection, new_tmp_path() as filepath:
+        document_id = None
+        try:
+            if data is not None:
+                stmt = documents.update(
+                    _is_associated_document(upload_id),
+                    values={
+                        "exam_date": data.date,
+                        "semester": data.semester.to_db_str(),
+                        "document_type": data.type.to_db_str(),
+                    },
+                ).returning(documents.c.document_id)
+                document_id = connection.execute(stmt).scalar_one()
+                _delete_by_id(connection, document_id, "document_id",
+                              document_lecture, document_examiner)
+                _insert_document_lectures_and_examiners(
+                    connection, document_id, data.lectures, data.examiners
+                )
+            elif file is not None:
+                stmt = (
+                    select(documents.c.document_id)
+                    .select_from(documents)
+                    .where(_is_associated_document(upload_id))
+                )
+                document_id = connection.execute(stmt).scalar_one()
+
+            if file is not None:
+                assert document_id is not None
+                num_pages = process_pdf(file.file, filepath)
+                stmt = documents.update(
+                    _is_associated_document(upload_id),
+                    values={
+                        "num_pages": num_pages,
+                        "last_updated": func.now(),
+                    },
+                )
+                connection.execute(stmt)
+                cfg.files.file_handler.set_file(document_id, filepath)
+            result = _read_upload_from_db(connection, upload_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            _cleanup_document(document_id)
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(e, upload_errors, {NoResultFound: invalid_id})
+
+
 def _cleanup_document(document_id: Optional[DocumentId]) -> None:
     if document_id:
         cfg.files.file_handler.delete_file(document_id)
+
+
+def _insert_document_lectures_and_examiners(
+    connection: Connection,
+    document_id: DocumentId,
+    lectures: List[LectureId],
+    examiners: List[ExaminerId],
+) -> None:
+    insert_if_not_empty(
+        connection,
+        document_lecture,
+        [
+            {"document_id": document_id, "lecture_id": l_id}
+            for l_id in lectures
+        ],
+    )
+    insert_if_not_empty(
+        connection,
+        document_examiner,
+        [
+            {"document_id": document_id, "examiner_id": e_id}
+            for e_id in examiners
+        ],
+    )
+
+
+def _delete_by_id(
+    connection: Connection,
+    id: UUID,
+    column_name: str,
+    *tables: Table,
+) -> None:
+    for table in tables:
+        connection.execute(table.delete(table.c[column_name] == id))
+
+
+def _is_associated_document(upload_id: UploadId) -> Any:
+    return documents.c.document_id.in_(
+        select(uploads.c.document_id)
+        .select_from(uploads)
+        .where(uploads.c.upload_id == upload_id)
+    )
 
 
 def _read_upload_from_db(

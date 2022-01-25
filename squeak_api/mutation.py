@@ -13,7 +13,7 @@ from strawberry.file_uploads import Upload
 from .mutation_impl import uploads
 from .order import DocumentUpload, UploadInput
 from .permission import Permission
-from .scalars import DepositId
+from .scalars import DepositId, UploadId
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -64,3 +64,21 @@ class Mutation:
         creation of oral exams (and not written exams) is supported.
         """
         return uploads.create_upload(None, deposit, data, file)
+
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    def update_upload_data(
+        self,
+        id: UploadId,
+        data: Optional[UploadInput] = None,
+        file: Optional[Upload] = None,
+    ) -> UploadResult:
+        """
+        Updates the data and/or file of the specified, already existing,
+        upload. Both data and file may be null (and are not changed in this
+        case). Accordingly, clients should not upload a file if they only want
+        to change the data of the upload. Both the data and the file are
+        subject to same restrictions as if creating a new upload.
+
+        Returns the updated upload or an according error.
+        """
+        return uploads.update_upload_data(id, data, file)
