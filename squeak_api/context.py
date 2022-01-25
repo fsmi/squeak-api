@@ -1,6 +1,10 @@
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple, Union
 
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.websockets import WebSocket
+from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
@@ -93,3 +97,18 @@ def create_context(user: UserContext) -> GQLContext:
         document_of_upload,
         deposit_of_upload,
     )
+
+
+class GraphQLWithContext(GraphQL):
+    """
+    Respresents a GQL application. Modifies the :code:`GraphQL` base class to
+    initialize our custom context for requests.
+    """
+
+    async def get_context(
+        self,
+        request: Union[Request, WebSocket],
+        response: Optional[Response] = None,
+    ) -> GQLContext:
+        # TODO: initialize with correct permissions
+        return create_context(UserContext(permissions=[]))
