@@ -152,12 +152,12 @@ def setup_data():
                 # references deposit
                 create_upload(
                     UPLOAD_1,
-                    DOCUMENT_0,
+                    DOCUMENT_1,
                     created=_future(days=1),
                     deposit_id=DEPOSIT_0,
                 ),
                 # explicit tag/user_identifier
-                create_upload(UPLOAD_2, DOCUMENT_0, user_identifier="abc"),
+                create_upload(UPLOAD_2, DOCUMENT_2, user_identifier="abc"),
             ],
         )
         con.execute(
@@ -878,13 +878,9 @@ def test_uploads():
     assert u_cursor["results"] == [{"id": to_data(UPLOAD_0)}]
     assert u_cursor["cursor"] is None
 
-    result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_0}"}}}}')
+    result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_1}"}}}}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [
-        {"id": to_data(UPLOAD_0)},
-        {"id": to_data(UPLOAD_1)},
-        {"id": to_data(UPLOAD_2)},
-    ]
+    assert u_cursor["results"] == [{"id": to_data(UPLOAD_1)}]
     assert u_cursor["cursor"] is None
 
     # permission

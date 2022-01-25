@@ -107,7 +107,7 @@ CREATE CONSTRAINT TRIGGER deposit_insert
 
 CREATE TABLE IF NOT EXISTS uploads (
 	upload_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	document_id uuid REFERENCES documents NOT NULL,
+	document_id uuid REFERENCES documents NOT NULL UNIQUE,
 
 	-- An upload either:
 	--     a) directly references the associated deposit

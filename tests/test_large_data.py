@@ -31,6 +31,7 @@ NUM_ENTRIES = 300
 @setup_db(dbname="test_large_data")
 def setup_data():
     with database.connect() as con:
+        _document_ids = [uuid.uuid4() for _ in range(0, NUM_ENTRIES)]
         con.execute(
             faculties.insert(),
             [{"faculty_id": FACULTY, "name": "faculty"}],
@@ -70,7 +71,10 @@ def setup_data():
         )
         con.execute(
             documents.insert(),
-            [create_document(uuid.uuid4()) for _ in range(0, NUM_ENTRIES)],
+            [
+                create_document(_document_ids[i])
+                for i in range(0, NUM_ENTRIES)
+            ],
         )
         con.execute(
             orders.insert(),
@@ -105,8 +109,8 @@ def setup_data():
         con.execute(
             uploads.insert(),
             [
-                create_upload(uuid.uuid4(), DOCUMENT)
-                for _ in range(0, NUM_ENTRIES)
+                create_upload(uuid.uuid4(), _document_ids[i])
+                for i in range(0, NUM_ENTRIES)
             ],
         )
         con.execute(
