@@ -266,6 +266,9 @@ class DepositFilter:
 class Upload:
     """
     A document that is uploaded by a user (e.g. a transcript of an oral exam).
+
+    Note: It is guaranteed that the associated document of an upload always
+    has a non-null file (assuming the correct permissions).
     """
 
     id: UploadId

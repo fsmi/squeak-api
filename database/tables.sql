@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	)
 );
 
-CREATE OR REPLACE FUNCTION document_has_lecture_and_examiner() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 	BEGIN
 		IF NOT EXISTS (
 			SELECT FROM document_lecture WHERE document_lecture.document_id = NEW.document_id
@@ -39,6 +39,11 @@ CREATE OR REPLACE FUNCTION document_has_lecture_and_examiner() RETURNS trigger A
 		) THEN
 			RAISE EXCEPTION 'The inserted document with id % has no associated examiner.', NEW.document_id;
 		END IF;
+		IF EXISTS (
+			SELECT FROM uploads WHERE uploads.document_id = NEW.document_id
+		) AND NOT NEW.file_exists THEN
+			RAISE EXCEPTION '[upload_file_deleted] Tried to delete file of document with id %, although it is an upload.', NEW.document_id;
+		END IF;
 		RETURN NEW;
 	END;
 $$ LANGUAGE plpgsql;
@@ -46,7 +51,7 @@ $$ LANGUAGE plpgsql;
 CREATE CONSTRAINT TRIGGER document_insert
 	AFTER INSERT OR UPDATE ON documents INITIALLY DEFERRED
 	FOR EACH ROW
-	EXECUTE FUNCTION document_has_lecture_and_examiner();
+	EXECUTE FUNCTION document_check_validity();
 
 
 CREATE TABLE IF NOT EXISTS orders (
@@ -114,6 +119,23 @@ CREATE TABLE IF NOT EXISTS uploads (
 	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
+
+CREATE OR REPLACE FUNCTION upload_has_file() RETURNS trigger AS $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT FROM documents
+			WHERE documents.document_id = NEW.document_id AND documents.file_exists
+		) THEN
+			RAISE EXCEPTION '[upload_has_file] The inserted upload with id % has no file.', NEW.upload_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER upload_insert
+	AFTER INSERT OR UPDATE ON uploads INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION upload_has_file();
 
 
 CREATE TABLE IF NOT EXISTS faculties (
