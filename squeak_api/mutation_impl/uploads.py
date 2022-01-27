@@ -27,6 +27,7 @@ from squeak_api.utils.general import new_tmp_path
 
 # define possible errors
 upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
+update_assignment_errors = (InvalidIdError, GeneralError)
 
 
 def create_upload(
@@ -134,6 +135,28 @@ def update_upload_data(
             _cleanup_document(document_id)
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(e, upload_errors, {NoResultFound: invalid_id})
+
+
+def update_upload_assignment(
+    upload_id: UploadId, tag: Optional[str], deposit: Optional[DepositId]
+) -> DocumentUpload | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = uploads.update(
+                uploads.c.upload_id == upload_id,
+                values={"user_identifier": tag, "deposit_id": deposit},
+            )
+            connection.execute(stmt)
+            result = _read_upload_from_db(connection, upload_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(
+                e, update_assignment_errors, {NoResultFound: invalid_id}
+            )
 
 
 def _cleanup_document(document_id: Optional[DocumentId]) -> None:

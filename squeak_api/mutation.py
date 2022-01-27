@@ -22,6 +22,10 @@ UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
 )
+UpdateUploadAssignmentResult: Any = strawberry.union(
+    "UpdateUploadAssignmentResult",
+    types=(DocumentUpload,) + uploads.update_assignment_errors,
+)
 
 
 @gql_type
@@ -82,3 +86,27 @@ class Mutation:
         Returns the updated upload or an according error.
         """
         return uploads.update_upload_data(id, data, file)
+
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    def update_upload_tag(
+        self, id: UploadId, tag: Optional[str]
+    ) -> UpdateUploadAssignmentResult:
+        """
+        Reassigns the specified, already existing, upload by providing a new
+        tag. If the tag is null, the upload is set to anonymous.
+
+        Returns the updated upload or an according error.
+        """
+        return uploads.update_upload_assignment(id, tag, None)
+
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    def update_upload_deposit(
+        self, id: UploadId, deposit: DepositId
+    ) -> UpdateUploadAssignmentResult:
+        """
+        Reassigns the specified, already existing, upload by providing a new
+        associated deposit.
+
+        Returns the updated upload or an according error.
+        """
+        return uploads.update_upload_assignment(id, None, deposit)

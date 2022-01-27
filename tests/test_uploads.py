@@ -648,3 +648,86 @@ def test_update_data_invalid_file(graphql_client):
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "PDF_PROCESSING"
         _assert_no_file_saved()
+
+
+def update_assignment_query(graphql_client, kind, upload, arg):
+    query = f"""
+        mutation {{
+            updateUpload{kind}(
+                id: "{upload}", {arg}
+            ) {{
+                ... on DocumentUpload {{
+                    tag
+                    deposit {{
+                        id
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(query=query, variables={"file": None})
+
+
+def update_tag_query(graphql_client, upload, tag):
+    return update_assignment_query(
+        graphql_client, "Tag", upload, f"tag: {tag}"
+    )
+
+
+def update_deposit_query(graphql_client, upload, deposit):
+    return update_assignment_query(
+        graphql_client, "Deposit", upload, f'deposit: "{deposit}"'
+    )
+
+
+def test_update_tag(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = update_tag_query(graphql_client, UPLOAD_0, "null")
+        result = response.data["updateUploadTag"]
+        assert result["tag"] is None
+        assert result["deposit"] is None
+
+        response = update_tag_query(graphql_client, UPLOAD_0, '"xyz"')
+        result = response.data["updateUploadTag"]
+        assert result["tag"] == "xyz"
+        assert result["deposit"] is None
+
+        response = update_tag_query(graphql_client, UPLOAD_0, '""')
+        error = response.data["updateUploadTag"]
+        assert error["errorCode"] == "EMPTY_TAG"
+
+        response = update_tag_query(graphql_client, new_id, "null")
+        error = response.data["updateUploadTag"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.UPLOAD.name
+
+
+def test_update_deposit(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = update_deposit_query(graphql_client, UPLOAD_0, DEPOSIT_0)
+        result = response.data["updateUploadDeposit"]
+        assert result["tag"] == "test_tag"
+        assert result["deposit"]["id"] == str(DEPOSIT_0)
+
+        response = update_deposit_query(graphql_client, new_id, DEPOSIT_0)
+        error = response.data["updateUploadDeposit"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = update_deposit_query(graphql_client, UPLOAD_0, new_id)
+        error = response.data["updateUploadDeposit"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.DEPOSIT.name
