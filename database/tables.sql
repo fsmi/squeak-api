@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	-- The semester format is the year followed by either 'WS' or 'SS'.
 	-- Note that this format allows lexicographical sorting.
 	CONSTRAINT semester_format CHECK (semester SIMILAR TO '[0-9]{4}(W|S)S'),
+	CONSTRAINT public_requires_file CHECK (file_exists OR published_on IS NULL),
 	CONSTRAINT valid_document CHECK (
 		(document_type IN ('written', 'written_mock') AND
 			(data ? 'written_state' AND
