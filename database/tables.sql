@@ -1,5 +1,7 @@
 CREATE TABLE IF NOT EXISTS documents (
 	document_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	-- Note: We explicitly allow exam dates in the future, because
+	-- for some exams it might be useful to create the document beforehand.
 	exam_date date NOT NULL,
 	semester varchar(6) NOT NULL,
 	public_comment text DEFAULT '' NOT NULL,
