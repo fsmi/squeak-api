@@ -1,0 +1,55 @@
+"""
+Implementation of mutation endpoints related to orders.
+Also defines the possible errors for the endpoints.
+"""
+from __future__ import annotations
+
+from typing import Any, List, Optional
+
+from squeak_api import database
+from squeak_api.database import insert_if_not_empty, order_document, orders
+from squeak_api.error import (GeneralError, InvalidIdError,
+                              StringTooLargeError, map_error)
+from squeak_api.order import Order, OrderState
+from squeak_api.scalars import DocumentId
+
+# define possible errors
+create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
+
+
+def create_order(
+    tag: Optional[str], documents: List[DocumentId]
+) -> Order | InvalidIdError | StringTooLargeError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = orders.insert({"user_identifier": tag}).returning(
+                orders.c.order_id,
+                orders.c.user_identifier,
+                orders.c.state,
+                orders.c.created,
+            )
+            row = connection.execute(stmt).one()
+            insert_if_not_empty(
+                connection,
+                order_document,
+                [
+                    {"order_id": row.order_id, "document_id": d_id}
+                    for d_id in documents
+                ],
+            )
+            result = _order_from_row(row)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            return map_error(e, create_order_errors)
+
+
+def _order_from_row(row: Any) -> Order:
+    return Order(
+        row.order_id,
+        row.user_identifier,
+        OrderState.from_db_str(row.state),
+        row.created,
+    )

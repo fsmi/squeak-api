@@ -13,6 +13,7 @@ class Permission(Enum):
     QUERY_NON_PUBLIC_DOCUMENTS = "query-non-public-documents"
     QUERY_ORDERS = "query-orders"
     QUERY_ORDERS_BY_ID = "query-orders-by-id"
+    CREATE_ORDERS = "create-orders"
     QUERY_DEPOSITS = "query-deposits"
     QUERY_DEPOSITS_BY_ID = "query-deposits-by-id"
     QUERY_UPLOADS = "query-uploads"
