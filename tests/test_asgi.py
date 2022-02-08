@@ -10,8 +10,6 @@ from urllib.parse import quote_plus
 
 import pytest
 
-from . import test_db
-
 
 @contextmanager
 def tempdir():
@@ -31,7 +29,6 @@ def test_asgi():
     """
     uvicorn = pytest.importorskip("uvicorn")
     requests_unixsocket = pytest.importorskip("requests_unixsocket")
-    sql_path = f"{os.getcwd()}/database"
 
     with tempdir() as tmpdir:
         socket = os.path.join(tmpdir, "socket")
@@ -40,19 +37,9 @@ def test_asgi():
             uds=socket,
             loop="asyncio",
         )
-
         server = uvicorn.Server(config)
+        thread = Thread(target=server.run)
 
-        def run():
-            try:
-                test_db.initialize_test_db("test_asgi")
-                server.run()
-            finally:
-                test_db.drop_test_db("test_asgi")
-
-        thread = Thread(target=run)
-
-        shutil.copytree(sql_path, "database")
         # write config
         with (
             open(os.path.join(tmpdir, "config.cfg"), "w") as f,
