@@ -58,4 +58,4 @@ cfg = Config()
 
 def initialize() -> None:
     cfg.initialize(__name__, "config.cfg")
-    database.initialize(cfg.database.dsn)
+    database.initialize_connection(cfg.database.dsn)

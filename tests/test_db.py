@@ -20,7 +20,7 @@ def initialize_test_db(dbname: str):
     """Creates a database with the specified name and initializes it."""
 
     database.initialize_connection(MAINTENANCE_DB)
-    with database.connect() as conn:
+    with database._engine.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
         # thus we need to end the transaction
         conn.execute(text("COMMIT;"))
@@ -37,7 +37,7 @@ def initialize_test_db(dbname: str):
     create_tables = db_tables.read()
     db_views = open(VIEWS_DEFINITION)
     create_views = db_views.read()
-    with database.connect() as conn:
+    with database._engine.connect() as conn:
         if create_types != "":
             conn.execute(text(create_types))
         if create_tables != "":

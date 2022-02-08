@@ -57,17 +57,7 @@ order_lecture = Table("order_lecture", _metadata)
 order_examiner = Table("order_examiner", _metadata)
 
 _engine: Engine
-
-
-def initialize(dsn: str) -> None:
-    """
-    Initializes the database connection and loads the schema from the database.
-
-    :param dsn: postgresql connection string for the database
-    """
-
-    initialize_connection(dsn)
-    initialize_schema()
+_schema_initialized = False
 
 
 def initialize_connection(dsn: str) -> None:
@@ -118,8 +108,16 @@ def initialize_schema() -> None:
                 )
 
 
+def _initialize_schema_lazy() -> None:
+    global _schema_initialized
+    if not _schema_initialized:
+        initialize_schema()
+        _schema_initialized = True
+
+
 def connect() -> Connection:
     global _engine
+    _initialize_schema_lazy()
     return _engine.connect()
 
 
