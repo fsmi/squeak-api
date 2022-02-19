@@ -1,7 +1,7 @@
 import datetime
 import uuid
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any, Dict, List, Optional
 
 import pytest
 
@@ -43,6 +43,21 @@ UPLOAD_2 = uuid.uuid4()
 
 def _future(**kwargs: int) -> datetime.datetime:
     return datetime.datetime.now() + datetime.timedelta(**kwargs)
+
+
+def _restrict(
+    input: List[Optional[Dict[str, Any]]], keys: List[str]
+) -> List[Optional[Dict[str, Any]]]:
+    """
+    Returns new dicts containing only entries with one of the specified keys.
+    """
+
+    def mapping(dict):
+        if dict is not None:
+            return {k: dict[k] for k in keys}
+        return None
+
+    return list(map(mapping, input))
 
 
 def _context(perm: Optional[Permission] = None) -> GQLContext:
@@ -204,6 +219,8 @@ def test_lectures():
         {
             lectures {
                 id
+                displayName
+                comment
             }
         }
         """
@@ -213,8 +230,8 @@ def test_lectures():
     ]
 
     assert len(result) == 2
-    assert {"id": str(LECTURE_0)} in result
-    assert {"id": str(LECTURE_1)} in result
+    assert {"id": str(LECTURE_0)} in _restrict(result, ["id"])
+    assert {"id": str(LECTURE_1)} in _restrict(result, ["id"])
 
 
 def test_examiners():
@@ -222,6 +239,7 @@ def test_examiners():
         {
             examiners {
                 id
+                displayName
             }
         }
         """
@@ -231,8 +249,8 @@ def test_examiners():
     ]
 
     assert len(result) == 2
-    assert {"id": str(EXAMINER_0)} in result
-    assert {"id": str(EXAMINER_1)} in result
+    assert {"id": str(EXAMINER_0)} in _restrict(result, ["id"])
+    assert {"id": str(EXAMINER_1)} in _restrict(result, ["id"])
 
 
 def test_orders_by_id():
@@ -244,6 +262,7 @@ def test_orders_by_id():
                 id
                 tag
                 state
+                created
             }}
         }}
         """
@@ -252,7 +271,7 @@ def test_orders_by_id():
         query, context_value=_context(Permission.QUERY_ORDERS_BY_ID)
     ).data["ordersById"]
 
-    assert result == [
+    assert _restrict(result, ["id", "tag", "state"]) == [
         {
             "id": to_data(ORDER_0),
             "tag": to_data("a"),
@@ -298,6 +317,16 @@ def _document_filter_query(
             documents(cursor: {cursor}, filters: [{filter}], count: {count}) {{
                 results {{
                     id
+                    semester
+                    publicComment
+                    numPages
+                    publishedOn
+                    public
+                    downloadable
+                    rating
+                    lastUpdated
+                    commonType
+                    file
                 }}
                 cursor
             }}
@@ -312,7 +341,7 @@ def test_documents():
 
     result = _document_filter_query(f'{{examBefore: "{future.isoformat()}"}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
@@ -322,12 +351,12 @@ def test_documents():
 
     result = _document_filter_query(f'{{examAfter: "{future.isoformat()}"}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == []
+    assert _restrict(d_cursor["results"], ["id"]) == []
     assert d_cursor["cursor"] is None
 
     result = _document_filter_query('{semesterBefore: "SS21"}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
     ]
@@ -335,7 +364,7 @@ def test_documents():
 
     result = _document_filter_query('{semesterAfter: "SS21"}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
@@ -344,12 +373,14 @@ def test_documents():
 
     result = _document_filter_query(f'{{id: "{DOCUMENT_0}"}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [{"id": to_data(DOCUMENT_0)}]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_0)}
+    ]
     assert d_cursor["cursor"] is None
 
     result = _document_filter_query(f'{{faculty: "{FACULTY_0}"}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
     ]
@@ -357,7 +388,7 @@ def test_documents():
 
     result = _document_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
     ]
@@ -367,7 +398,7 @@ def test_documents():
         f'{{lectures: ["{LECTURE_0}", "{LECTURE_1}"]}}'
     )
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
@@ -377,7 +408,7 @@ def test_documents():
 
     result = _document_filter_query(f'{{examiners: ["{EXAMINER_1}"]}}')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
     ]
@@ -387,7 +418,7 @@ def test_documents():
         f'{{publishedBefore: "{future.isoformat()}"}}'
     )
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
     ]
@@ -395,7 +426,7 @@ def test_documents():
 
     result = _document_filter_query("{public: true}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
     ]
@@ -403,7 +434,7 @@ def test_documents():
 
     result = _document_filter_query("{public: false}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
     ]
@@ -411,7 +442,7 @@ def test_documents():
 
     result = _document_filter_query("{downloadable: false}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
     ]
@@ -421,7 +452,7 @@ def test_documents():
         "{documentType: [WRITTEN_EXAM, ORAL_REEXAM]}"
     )
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_3)},
     ]
@@ -429,7 +460,7 @@ def test_documents():
 
     result = _document_filter_query("{writtenExamState: [REQUESTED, TODO]}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
@@ -438,7 +469,7 @@ def test_documents():
 
     result = _document_filter_query("{writtenSolutionType: [NONE]}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
@@ -447,7 +478,7 @@ def test_documents():
 
     result = _document_filter_query("{oralExamState: [APPROVED]}")
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
@@ -459,7 +490,7 @@ def test_documents():
         "{oralExamState: [APPROVED]}"
     )
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_3)},
     ]
     assert d_cursor["cursor"] is None
@@ -475,7 +506,7 @@ def test_documents():
         permissions=[Permission.QUERY_DOCUMENTS],
     )
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
     ]
@@ -495,7 +526,7 @@ def test_documents():
     # pagination
     result = _document_filter_query("", count=2)
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
     ]
@@ -503,7 +534,7 @@ def test_documents():
     cursor = Cursor.parse(d_cursor["cursor"])
     result = _document_filter_query("", cursor=f'"{cursor}"')
     d_cursor = result.data["documents"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
     ]
@@ -527,6 +558,9 @@ def _order_filter_query(
             orders(cursor: {cursor}, filters: [{filter}], count: {count}) {{
                 results {{
                     id
+                    tag
+                    state
+                    created
                 }}
                 cursor
             }}
@@ -540,7 +574,7 @@ def test_orders():
 
     result = _order_filter_query(f'{{createdBefore: "{future.isoformat()}"}}')
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [
+    assert _restrict(o_cursor["results"], ["id"]) == [
         {"id": to_data(ORDER_0)},
         {"id": to_data(ORDER_1)},
     ]
@@ -548,32 +582,32 @@ def test_orders():
 
     result = _order_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == []
+    assert _restrict(o_cursor["results"], ["id"]) == []
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query('{tag: ""}')
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query('{tag: ""}, {tag: "a"}')
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query("{tagIsPresent: true}")
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query("{state: [PENDING]}")
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query("{state: [PENDING, PRINTED]}")
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [
+    assert _restrict(o_cursor["results"], ["id"]) == [
         {"id": to_data(ORDER_0)},
         {"id": to_data(ORDER_1)},
     ]
@@ -583,7 +617,7 @@ def test_orders():
         f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
     )
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [
+    assert _restrict(o_cursor["results"], ["id"]) == [
         {"id": to_data(ORDER_0)},
         {"id": to_data(ORDER_1)},
     ]
@@ -593,7 +627,7 @@ def test_orders():
         f'{{examiners: ["{EXAMINER_0}", "{EXAMINER_1}"]}}'
     )
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [
+    assert _restrict(o_cursor["results"], ["id"]) == [
         {"id": to_data(ORDER_0)},
         {"id": to_data(ORDER_1)},
     ]
@@ -615,12 +649,12 @@ def test_orders():
     # pagination
     result = _order_filter_query("", count=1)
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_0)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is not None
     cursor = Cursor.parse(o_cursor["cursor"])
     result = _order_filter_query("", cursor=f'"{cursor}"')
     o_cursor = result.data["orders"]
-    assert o_cursor["results"] == [{"id": to_data(ORDER_1)}]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_1)}]
     assert o_cursor["cursor"] is None
 
     # invalid cursor
@@ -639,6 +673,7 @@ def test_deposits_by_id():
                 id
                 tag
                 value
+                created
             }}
         }}
         """
@@ -648,7 +683,7 @@ def test_deposits_by_id():
             query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
         ).data["depositsById"]
 
-    assert result == [
+    assert _restrict(result, ["id", "tag", "value"]) == [
         {
             "id": to_data(DEPOSIT_0),
             "tag": to_data("c"),
@@ -691,6 +726,9 @@ def _deposit_filter_query(
             deposits(cursor: {cursor}, filters: [{filter}], count: {count}) {{
                 results {{
                     id
+                    tag
+                    value
+                    created
                 }}
                 cursor
             }}
@@ -706,7 +744,7 @@ def test_deposits():
         f'{{createdBefore: "{future.isoformat()}"}}'
     )
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_0)},
         {"id": to_data(DEPOSIT_1)},
         {"id": to_data(DEPOSIT_2)},
@@ -715,12 +753,12 @@ def test_deposits():
 
     result = _deposit_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == []
+    assert _restrict(d_cursor["results"], ["id"]) == []
     assert d_cursor["cursor"] is None
 
     result = _deposit_filter_query('{tag: "c"}')
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_0)},
         {"id": to_data(DEPOSIT_2)},
     ]
@@ -728,12 +766,14 @@ def test_deposits():
 
     result = _deposit_filter_query('{tag: "c"}, {tag: "t"}')
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [{"id": to_data(DEPOSIT_2)}]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DEPOSIT_2)}
+    ]
     assert d_cursor["cursor"] is None
 
     result = _deposit_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_0)},
         {"id": to_data(DEPOSIT_1)},
     ]
@@ -743,7 +783,7 @@ def test_deposits():
         f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
     )
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_0)},
         {"id": to_data(DEPOSIT_1)},
         {"id": to_data(DEPOSIT_2)},
@@ -766,12 +806,14 @@ def test_deposits():
     # pagination
     result = _deposit_filter_query("", count=1)
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [{"id": to_data(DEPOSIT_0)}]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DEPOSIT_0)}
+    ]
     assert d_cursor["cursor"] is not None
     cursor = Cursor.parse(d_cursor["cursor"])
     result = _deposit_filter_query("", cursor=f'"{cursor}"')
     d_cursor = result.data["deposits"]
-    assert d_cursor["results"] == [
+    assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_1)},
         {"id": to_data(DEPOSIT_2)},
     ]
@@ -793,6 +835,7 @@ def test_uploads_by_id():
                 "{str(UPLOAD_1)}"]) {{
                 id
                 tag
+                created
             }}
         }}
         """
@@ -801,7 +844,7 @@ def test_uploads_by_id():
         query, context_value=_context(Permission.QUERY_UPLOADS_BY_ID)
     ).data["uploadsById"]
 
-    assert result == [
+    assert _restrict(result, ["id", "tag"]) == [
         {"id": to_data(UPLOAD_0), "tag": to_data(None)},
         None,
         {"id": to_data(UPLOAD_2), "tag": to_data("abc")},
@@ -837,6 +880,8 @@ def _upload_filter_query(
             uploads(cursor: {cursor}, filters: [{filter}], count: {count}) {{
                 results {{
                     id
+                    tag
+                    created
                 }}
                 cursor
             }}
@@ -850,7 +895,7 @@ def test_uploads():
 
     result = _upload_filter_query(f'{{createdBefore: "{future.isoformat()}"}}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [
+    assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_0)},
         {"id": to_data(UPLOAD_1)},
         {"id": to_data(UPLOAD_2)},
@@ -859,12 +904,12 @@ def test_uploads():
 
     result = _upload_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == []
+    assert _restrict(u_cursor["results"], ["id"]) == []
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query('{tag: ""}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [
+    assert _restrict(u_cursor["results"], ["id"]) == [
         # even empty pattern does exclude null-tag
         {"id": to_data(UPLOAD_1)},
         {"id": to_data(UPLOAD_2)},
@@ -873,17 +918,23 @@ def test_uploads():
 
     result = _upload_filter_query('{tag: "c"}, {tag: "a"}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [{"id": to_data(UPLOAD_2)}]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_2)}
+    ]
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query("{tagIsPresent: false}")
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [{"id": to_data(UPLOAD_0)}]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)}
+    ]
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_1}"}}}}')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [{"id": to_data(UPLOAD_1)}]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_1)}
+    ]
     assert u_cursor["cursor"] is None
 
     # permission
@@ -914,12 +965,14 @@ def test_uploads():
     # pagination
     result = _upload_filter_query("", count=1)
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [{"id": to_data(UPLOAD_0)}]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)}
+    ]
     assert u_cursor["cursor"] is not None
     cursor = Cursor.parse(u_cursor["cursor"])
     result = _upload_filter_query("", cursor=f'"{cursor}"')
     u_cursor = result.data["uploads"]
-    assert u_cursor["results"] == [
+    assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_1)},
         {"id": to_data(UPLOAD_2)},
     ]
