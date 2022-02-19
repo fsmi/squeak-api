@@ -10,6 +10,8 @@ from urllib.parse import quote_plus
 
 import pytest
 
+from . import test_db
+
 
 @contextmanager
 def tempdir():
@@ -29,6 +31,7 @@ def test_asgi():
     """
     uvicorn = pytest.importorskip("uvicorn")
     requests_unixsocket = pytest.importorskip("requests_unixsocket")
+    sql_path = f"{os.getcwd()}/database"
 
     with tempdir() as tmpdir:
         socket = os.path.join(tmpdir, "socket")
@@ -40,6 +43,7 @@ def test_asgi():
         server = uvicorn.Server(config)
         thread = Thread(target=server.run)
 
+        shutil.copytree(sql_path, "database")
         # write config
         with (
             open(os.path.join(tmpdir, "config.cfg"), "w") as f,
@@ -54,6 +58,8 @@ def test_asgi():
                 assert thread.is_alive(), "Unexpected death of asgi server"
                 sleep(0.1)
 
+            test_db.initialize_test_db("test_asgi")
+
             session = requests_unixsocket.Session()
             r = session.post(
                 f"http+unix://{quote_plus(socket)}/",
@@ -66,3 +72,4 @@ def test_asgi():
         finally:
             server.should_exit = True
             thread.join()
+            test_db.drop_test_db("test_asgi")

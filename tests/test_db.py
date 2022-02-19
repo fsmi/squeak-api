@@ -16,7 +16,7 @@ TABLES_DEFINITION = "database/tables.sql"
 VIEWS_DEFINITION = "database/views.sql"
 
 
-def initialize_test_db(dbname: str):
+def initialize_test_db(dbname: str, initialize_schema: bool = True):
     """Creates a database with the specified name and initializes it."""
 
     database.initialize_connection(MAINTENANCE_DB)
@@ -47,18 +47,19 @@ def initialize_test_db(dbname: str):
         if create_views != "":
             conn.execute(text(create_views))
         conn.commit()
-    database.initialize_schema()
+    if initialize_schema:
+        database.initialize_schema()
 
 
 def drop_test_db(dbname: str):
     database.close()
     database.initialize_connection(MAINTENANCE_DB)
-    with database.connect() as conn:
+    with database._engine.connect() as conn:
         conn.execute(text("COMMIT"))
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
 
 
-def setup_db(cls=None, *, dbname):
+def setup_db(cls=None, *, dbname, initialize_schema=True):
     """
     A decorator that adds setup/finalization of a test database
     at the start/end of the decorated function.
@@ -71,7 +72,7 @@ def setup_db(cls=None, *, dbname):
 
     def wrap(cls):
         def with_database_setup(request):
-            initialize_test_db(dbname)
+            initialize_test_db(dbname, initialize_schema)
             cls()
             request.addfinalizer(finalize)
 

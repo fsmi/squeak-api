@@ -8,9 +8,10 @@ from strawberry.types.info import Info
 from . import ExaminerId, LectureId, cfg, database
 from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
-from .database import (deposit_lecture, deposits, document_examiner,
-                       document_lecture, documents, examiners, lectures,
-                       order_examiner, order_lecture, orders, uploads_unified)
+from .database import (InitializeDBSchema, deposit_lecture, deposits,
+                       document_examiner, document_lecture, documents,
+                       examiners, lectures, order_examiner, order_lecture,
+                       orders, uploads_unified)
 from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
@@ -491,5 +492,7 @@ class Query:
 
 
 schema = strawberry.Schema(
-    query=Query, types=[WrittenExam, OralExam], extensions=[MaskErrors]
+    query=Query,
+    types=[WrittenExam, OralExam],
+    extensions=[MaskErrors, InitializeDBSchema],
 )

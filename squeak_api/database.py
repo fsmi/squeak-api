@@ -9,6 +9,7 @@ import sqlalchemy  # type: ignore[import]
 import sqlalchemy.dialects.postgresql  # type: ignore[import]
 from sqlalchemy.engine.base import Connection, Engine  # type: ignore[import]
 from sqlalchemy.sql.functions import func  # type: ignore[import]
+from strawberry.extensions import Extension
 
 _metadata = sqlalchemy.MetaData()
 
@@ -117,10 +118,16 @@ def _initialize_schema_lazy() -> None:
 
 def connect() -> Connection:
     global _engine
-    _initialize_schema_lazy()
     return _engine.connect()
 
 
 def close() -> None:
     global _engine
     _engine.dispose()
+
+
+class InitializeDBSchema(Extension):
+    """Ensures that the DB schema is available when a request is handled."""
+
+    def on_request_start(self) -> None:
+        _initialize_schema_lazy()
