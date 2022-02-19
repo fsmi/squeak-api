@@ -392,8 +392,8 @@ async def load_deposit_of_upload(
         result = connection.execute(stmt)
 
         mapping = {}
-        for u_id, d_id, tag, created, value in result:
-            mapping[u_id] = Deposit(DepositId(d_id), tag, created, value)
+        for row in result:
+            mapping[row.upload_id] = Deposit.from_db(row)
 
     return [mapping.get(id) for id in keys]
 

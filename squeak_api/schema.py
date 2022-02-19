@@ -5,7 +5,7 @@ import strawberry
 from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
 from strawberry.types.info import Info
 
-from . import ExaminerId, LectureId, Money, cfg, database
+from . import ExaminerId, LectureId, cfg, database
 from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
 from .database import (deposit_lecture, deposits, document_examiner,
@@ -15,8 +15,7 @@ from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
-                    OrderFilter, OrderState, Upload, UploadCursor,
-                    UploadFilter)
+                    OrderFilter, Upload, UploadCursor, UploadFilter)
 from .permission import Permission
 from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
                       UploadId)
@@ -225,12 +224,7 @@ class Query:
 
             mapping = {}
             for row in result:
-                mapping[row.order_id] = Order(
-                    OrderId(row.order_id),
-                    row.user_identifier,
-                    OrderState.from_db_str(row.state),
-                    row.created,
-                )
+                mapping[row.order_id] = Order.from_db(row)
 
         return [mapping.get(id) for id in ids]
 
@@ -291,15 +285,7 @@ class Query:
                 .limit(limit)
             )
             cursor = None
-            result = [
-                Order(
-                    DepositId(row.order_id),
-                    row.user_identifier,
-                    row.state,
-                    row.created,
-                )
-                for row in connection.execute(stmt)
-            ]
+            result = [Order.from_db(row) for row in connection.execute(stmt)]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
@@ -330,12 +316,7 @@ class Query:
 
             mapping = {}
             for row in result:
-                mapping[row.deposit_id] = Deposit(
-                    DepositId(row.deposit_id),
-                    row.user_identifier,
-                    row.created,
-                    Money.from_db(row.value),
-                )
+                mapping[row.deposit_id] = Deposit.from_db(row)
 
         return [mapping.get(id) for id in ids]
 
@@ -393,15 +374,7 @@ class Query:
                 .limit(limit)
             )
             cursor = None
-            result = [
-                Deposit(
-                    DepositId(row.deposit_id),
-                    row.user_identifier,
-                    row.created,
-                    Money.from_db(row.value),
-                )
-                for row in connection.execute(stmt)
-            ]
+            result = [Deposit.from_db(row) for row in connection.execute(stmt)]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
@@ -431,9 +404,7 @@ class Query:
 
             mapping = {}
             for row in result:
-                mapping[row.upload_id] = Upload(
-                    UploadId(row.upload_id), row.user_identifier, row.created
-                )
+                mapping[row.upload_id] = Upload.from_db(row)
 
         return [mapping.get(id) for id in ids]
 
@@ -510,12 +481,7 @@ class Query:
                 .limit(limit)
             )
             cursor = None
-            result = [
-                Upload(
-                    UploadId(row.upload_id), row.user_identifier, row.created
-                )
-                for row in connection.execute(stmt)
-            ]
+            result = [Upload.from_db(row) for row in connection.execute(stmt)]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]

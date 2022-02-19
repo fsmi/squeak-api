@@ -69,6 +69,15 @@ class Order:
         self.state = state
         self.created = created
 
+    @staticmethod
+    def from_db(row: Any) -> Order:
+        return Order(
+            OrderIdType(row.order_id),
+            row.user_identifier,
+            OrderState.from_db_str(row.state),
+            row.created,
+        )
+
 
 @gql_type
 class OrderCursor:
@@ -201,6 +210,15 @@ class Deposit:
         self.created = created
         self.value = value
 
+    @staticmethod
+    def from_db(row: Any) -> Deposit:
+        return Deposit(
+            DepositIdType(row.deposit_id),
+            row.user_identifier,
+            row.created,
+            MoneyType.from_db(row.value),
+        )
+
 
 @gql_type
 class DepositCursor:
@@ -302,6 +320,14 @@ class Upload:
         self.id = id
         self.tag = tag
         self.created = created
+
+    @staticmethod
+    def from_db(row: Any) -> Upload:
+        return Upload(
+            UploadIdType(row.upload_id),
+            row.user_identifier,
+            row.created,
+        )
 
 
 @gql_type
