@@ -1,12 +1,13 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
 import strawberry
 from strawberry.types import Info
 
-from squeak_api import database
+from squeak_api import Money, database
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -360,7 +361,7 @@ async def test_gql_query():
 
         @strawberry.field
         def deposit(self) -> Deposit:
-            return Deposit(DEPOSIT_1, "0", datetime.now(), 0)
+            return Deposit(DEPOSIT_1, "0", datetime.now(), Money(Decimal(0)))
 
         @strawberry.field
         def upload(self) -> Upload:

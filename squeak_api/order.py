@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, List, Optional
+from uuid import UUID
 
 from strawberry.types import Info
 
@@ -64,6 +65,12 @@ class Order:
         state: OrderState,
         created: datetime.datetime,
     ):
+        assert (
+            isinstance(id, UUID)
+            and (not tag or isinstance(tag, str))
+            and isinstance(state, OrderState)
+            and isinstance(created, datetime.datetime)
+        )
         self.id = id
         self.tag = tag
         self.state = state
@@ -85,6 +92,7 @@ class OrderCursor:
     cursor: Optional[Cursor]
 
     def __init__(self, results: List[Order], cursor: Optional[CursorType]):
+        assert not cursor or isinstance(cursor, CursorType)
         self.results = results
         self.cursor = cursor
 
@@ -205,6 +213,12 @@ class Deposit:
         created: datetime.datetime,
         value: MoneyType,
     ):
+        assert (
+            isinstance(id, UUID)
+            and isinstance(tag, str)
+            and isinstance(created, datetime.datetime)
+            and isinstance(value, MoneyType)
+        )
         self.id = id
         self.tag = tag
         self.created = created
@@ -226,6 +240,7 @@ class DepositCursor:
     cursor: Optional[Cursor]
 
     def __init__(self, results: List[Deposit], cursor: Optional[CursorType]):
+        assert not cursor or isinstance(cursor, CursorType)
         self.results = results
         self.cursor = cursor
 
@@ -317,6 +332,11 @@ class Upload:
         tag: Optional[str],
         created: datetime.datetime,
     ):
+        assert (
+            isinstance(id, UUID)
+            and (not tag or isinstance(tag, str))
+            and isinstance(created, datetime.datetime)
+        )
         self.id = id
         self.tag = tag
         self.created = created
@@ -336,6 +356,7 @@ class UploadCursor:
     cursor: Optional[Cursor]
 
     def __init__(self, results: List[Upload], cursor: Optional[CursorType]):
+        assert not cursor or isinstance(cursor, CursorType)
         self.results = results
         self.cursor = cursor
 

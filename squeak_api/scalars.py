@@ -68,6 +68,7 @@ class SemesterKind(Enum):
 @functools.total_ordering
 class SemesterType:
     def __init__(self, kind: SemesterKind, year: int):
+        assert isinstance(kind, SemesterKind) and isinstance(year, int)
         self.kind = kind
         self.year = year
 
@@ -223,6 +224,11 @@ class CursorType:
     # The position of the cursor is determined based on timestamp and id.
 
     def __init__(self, kind: CursorKind, timestamp: datetime, id: UUID):
+        assert (
+            isinstance(kind, CursorKind)
+            and isinstance(timestamp, datetime)
+            and isinstance(id, UUID)
+        )
         self.kind = kind
         self.timestamp = timestamp
         self.id = id

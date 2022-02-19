@@ -7,6 +7,7 @@ import datetime
 from abc import abstractmethod
 from enum import Enum
 from typing import TYPE_CHECKING, Any, List, Optional
+from uuid import UUID
 
 from strawberry.types import Info
 
@@ -123,6 +124,19 @@ class Document:
         rating: Rating,
         last_updated: datetime.datetime,
     ):
+        assert (
+            isinstance(id, UUID)
+            and isinstance(date, datetime.date)
+            and isinstance(semester, SemesterType)
+            and (not public_comment or isinstance(public_comment, str))
+            and (not internal_comment or isinstance(internal_comment, str))
+            and isinstance(file_exists, bool)
+            and (not num_pages or isinstance(num_pages, int))
+            and (not published_on or isinstance(published_on, datetime.date))
+            and isinstance(downloadable, bool)
+            and isinstance(rating, Rating)
+            and isinstance(last_updated, datetime.datetime)
+        )
         self.id = id
         self.date = date
         self.semester = semester
@@ -147,6 +161,7 @@ class DocumentCursor:
     cursor: Optional[Cursor]
 
     def __init__(self, results: List[Document], cursor: Optional[CursorType]):
+        assert not cursor or isinstance(cursor, CursorType)
         self.results = results
         self.cursor = cursor
 
@@ -366,6 +381,7 @@ class Faculty:
         id: FacultyIdType,
         display_name: str,
     ):
+        assert isinstance(id, UUID) and isinstance(display_name, str)
         self.id = id
         self.display_name = display_name
 
@@ -397,6 +413,11 @@ class Lecture:
         display_name: str,
         comment: Optional[str],
     ):
+        assert (
+            isinstance(id, UUID)
+            and isinstance(display_name, str)
+            and (not comment or isinstance(comment, str))
+        )
         self.id = id
         self.display_name = display_name
         self.comment = comment
@@ -415,6 +436,7 @@ class Examiner:
         id: ExaminerIdType,
         display_name: str,
     ):
+        assert isinstance(id, UUID) and isinstance(display_name, str)
         self.id = id
         self.display_name = display_name
 
@@ -496,6 +518,11 @@ class WrittenExam(Document):
             downloadable,
             rating,
             last_updated,
+        )
+        assert (
+            isinstance(type, WrittenExamType)
+            and isinstance(solution, SolutionType)
+            and isinstance(state, WrittenExamState)
         )
         self.type = type
         self.solution = solution
@@ -665,6 +692,9 @@ class OralExam(Document):
             downloadable,
             rating,
             last_updated,
+        )
+        assert isinstance(type, OralExamType) and isinstance(
+            state, OralExamState
         )
         self.type = type
         self.state = state
