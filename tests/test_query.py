@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from squeak_api import Cursor, CursorKind, Money, OrderState, database
+from squeak_api.config import RoundingMode
 from squeak_api.context import (GQLContext, Permission, UserContext,
                                 create_context)
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
@@ -70,9 +71,7 @@ def _context(perm: Optional[Permission] = None) -> GQLContext:
 
 
 def _permission_denied(result) -> bool:
-    return result.data is None and str(result.errors[0]).startswith(
-        "Access denied."
-    )
+    return str(result.errors[0]).startswith("Access denied.")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -104,7 +103,10 @@ def setup_data():
             documents.insert(),
             [
                 create_document(
-                    DOCUMENT_0, exam_date=_future(days=3), semester="2021WS"
+                    DOCUMENT_0,
+                    exam_date=_future(days=3),
+                    semester="2021WS",
+                    num_pages=0,
                 ),
                 create_document(
                     DOCUMENT_1,
@@ -112,6 +114,7 @@ def setup_data():
                     semester="2021WS",
                     document_type="oral",
                     published_on=None,
+                    num_pages=5,
                     data={"oral_state": "pending"},
                 ),
                 create_document(
@@ -121,6 +124,7 @@ def setup_data():
                     document_type="written_mock",
                     published_on=_future(days=2),
                     downloadable=True,
+                    num_pages=4,
                     data={"written_state": "todo", "solution": "official"},
                 ),
                 create_document(
@@ -130,6 +134,7 @@ def setup_data():
                     document_type="oral_reexam",
                     published_on=None,
                     downloadable=True,
+                    num_pages=7,
                     data={"oral_state": "approved"},
                 ),
             ],
@@ -253,6 +258,46 @@ def test_examiners():
     assert len(result) == 2
     assert {"id": str(EXAMINER_0)} in _restrict(result, ["id"])
     assert {"id": str(EXAMINER_1)} in _restrict(result, ["id"])
+
+
+def _price_query(
+    documents: List[uuid.UUID],
+    num_oral_exam_deposits: int = 0,
+    permissions=[Permission.QUERY_PRICE],
+):
+    document_str = ", ".join([f'"{d}"' for d in documents])
+    query = f"""
+        {{
+            price(documents: [{document_str}],
+                  numOralExamDeposits: {num_oral_exam_deposits})
+        }}
+        """
+    context = create_context(UserContext(permissions))
+    return schema.execute_sync(query, context_value=context)
+
+
+def test_price():
+    with override_config(
+        {
+            "pricing.price.per_order": Money(Decimal("0.5")),
+            "pricing.price.per_document": Money(Decimal("0.1")),
+            "pricing.price.per_page": Money(Decimal("0.01")),
+            "pricing.price.per_oral_exam_deposit": Money(Decimal("5")),
+            "pricing.price.rounding_mode": RoundingMode.AWAY_FROM_ZERO,
+            "pricing.price.rounding_target": Money(Decimal("0.1")),
+        }
+    ):
+        result = _price_query([])
+        assert result.data["price"] == Money(Decimal("0.5")).serialize()
+        result = _price_query([DOCUMENT_1], 1)
+        assert result.data["price"] == Money(Decimal("5.7")).serialize()
+        result = _price_query([DOCUMENT_0, DOCUMENT_2, DOCUMENT_3], 2)
+        assert result.data["price"] == Money(Decimal("11")).serialize()
+
+        result = _price_query([], permissions=[])
+        assert _permission_denied(result)
+        result = _price_query([uuid.uuid4()])
+        assert result.data["price"] is None
 
 
 def test_orders_by_id():

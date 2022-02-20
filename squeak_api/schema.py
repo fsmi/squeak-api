@@ -21,7 +21,8 @@ from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
                     Order, OrderCursor, OrderFilter, UploadCursor,
                     UploadFilter)
 from .permission import Permission
-from .scalars import Cursor, CursorKind, DepositId, OrderId, UploadId
+from .scalars import (Cursor, CursorKind, DepositId, DocumentId, Money,
+                      OrderId, UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import ExplicitError, MaskErrors
@@ -97,6 +98,42 @@ class Query:
             ).select_from(examiners)
             result = connection.execute(stmt)
             return [Examiner(ExaminerId(id), name) for id, name in result]
+
+    @gql_field(perm=Permission.QUERY_PRICE)
+    def price(
+        self, documents: List[DocumentId], num_oral_exam_deposits: int = 0
+    ) -> Optional[Money]:
+        """
+        Calculates the price for printing the specified list of documents.
+        Also, a number of deposits can be added to the price.
+
+        Returns the price or null, if one of the ids is invalid.
+        """
+        # Note: There might be cases where it would be better to return which
+        # ID exactly is invalid in the error case. However, the natural way of
+        # expressing this via an union of the result and an error does not
+        # work here, because scalars are not allowed in unions.
+        # Thus we would need to return a wrapper type, which would make the
+        # API rather cumbersome to use.
+
+        with database.connect() as connection:
+            db_documents = database.documents
+            stmt = (
+                select(db_documents.c.num_pages)
+                .select_from(db_documents)
+                .where(db_documents.c.document_id.in_(documents))
+            )
+            result = connection.execute(stmt)
+
+            if result.rowcount < len(documents):
+                return None
+
+            num_pages = 0
+            for row in result:
+                num_pages += row.num_pages
+            return cfg.pricing.price.calculate_price(
+                len(documents), num_pages, num_oral_exam_deposits
+            )
 
     @gql_field(perm=Permission.QUERY_DOCUMENTS)
     def documents(
