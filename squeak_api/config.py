@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import decimal
 from configparser import ConfigParser
 from dataclasses import dataclass
 from decimal import Decimal
@@ -25,6 +26,15 @@ class RoundingMode(Enum):
     AWAY_FROM_ZERO = "AWAY_FROM_ZERO"
     TOWARDS_ZERO = "TOWARDS_ZERO"
     HALF_AWAY_FROM_ZERO = "HALF_AWAY_FROM_ZERO"
+
+    def to_decimal_mode(self) -> str:
+        if self == RoundingMode.AWAY_FROM_ZERO:
+            return decimal.ROUND_UP
+        elif self == RoundingMode.TOWARDS_ZERO:
+            return decimal.ROUND_DOWN
+        else:
+            assert self == RoundingMode.HALF_AWAY_FROM_ZERO
+            return decimal.ROUND_HALF_UP
 
     @classmethod
     def parse(cls, s: str) -> RoundingMode:
@@ -191,6 +201,17 @@ class PriceConfig:
     rounding_target: Money = gql_field(
         """We round to a multiple of this value."""
     )
+
+    def calculate_price(
+        self, num_documents: int, num_pages: int, num_oral_exam_deposits: int
+    ) -> Money:
+        exact_value = Money(
+            self.per_oral_exam_deposit.value * num_oral_exam_deposits
+            + self.per_page.value * num_pages
+            + self.per_document.value * num_documents
+            + self.per_order.value
+        )
+        return exact_value.round(self.rounding_target, self.rounding_mode)
 
     def __init__(
         self,

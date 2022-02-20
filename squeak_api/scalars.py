@@ -15,6 +15,9 @@ import strawberry
 
 from squeak_api.utils.gql_annotations import gql_scalar
 
+if TYPE_CHECKING:
+    from squeak_api.config import RoundingMode
+
 
 def _define_uuid_scalar(name: str) -> Any:
     return strawberry.scalar(
@@ -173,6 +176,13 @@ class Money:
             * cfg.pricing.currency.minor_fraction
             * self.FRACTION
         ).to_integral_exact())
+
+    def round(self, target: Money, mode: RoundingMode) -> Money:
+        return Money((
+                self.value / target.value
+            ).to_integral_exact(mode.to_decimal_mode())
+            * target.value
+        )
 
     @classmethod
     def parse(cls, input: int) -> Money:

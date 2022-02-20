@@ -11,6 +11,47 @@ from .utils.config import override_config
 
 
 @pytest.mark.parametrize(
+    (
+        "target,rounding_mode,num_documents,"
+        "num_pages,num_oral_exam_deposits,result"
+    ),
+    [
+        (Decimal(1), "AWAY_FROM_ZERO", 5, 1, 0, Decimal(2)),
+        (Decimal(1), "AWAY_FROM_ZERO", 4, 10, 0, Decimal(1)),
+        (Decimal("0.1"), "AWAY_FROM_ZERO", 1, 1, 1, Decimal("3.2")),
+        (Decimal("0.1"), "AWAY_FROM_ZERO", 1, 0, 0, Decimal("0.6")),
+        (Decimal("0.1"), "AWAY_FROM_ZERO", 10, 5, 0, Decimal("1.6")),
+        (Decimal("0.1"), "AWAY_FROM_ZERO", 10, 1, 0, Decimal("1.6")),
+        (Decimal("0.1"), "TOWARDS_ZERO", 10, 5, 0, Decimal("1.5")),
+        (Decimal("0.1"), "TOWARDS_ZERO", 10, 9, 0, Decimal("1.5")),
+        (Decimal("0.1"), "TOWARDS_ZERO", 0, 5, 2, Decimal("5.5")),
+        (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 5, 0, Decimal("1.6")),
+        (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 6, 0, Decimal("1.6")),
+        (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 4, 0, Decimal("1.5")),
+    ],
+)
+def test_calculate_price(
+    target,
+    rounding_mode,
+    num_documents,
+    num_pages,
+    num_oral_exam_deposits,
+    result,
+):
+    with override_config({
+        "pricing.price.per_order": Money(Decimal("0.5")),
+        "pricing.price.per_document": Money(Decimal("0.1")),
+        "pricing.price.per_page": Money(Decimal("0.01")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal("2.5")),
+        "pricing.price.rounding_mode": RoundingMode.parse(rounding_mode),
+        "pricing.price.rounding_target": Money(target)
+    }):
+        assert cfg.pricing.price.calculate_price(
+            num_documents, num_pages, num_oral_exam_deposits
+        ) == Money(result)
+
+
+@pytest.mark.parametrize(
     "digits,fraction",
     [
         (0, 1),
