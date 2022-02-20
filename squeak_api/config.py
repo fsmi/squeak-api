@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Iterable, Union, cast
 from .files import FileHandler
 from .scalars import Money
 from .utils.general import check_value_non_empty
-from .utils.gql_annotations import gql_enum, gql_type
+from .utils.gql_annotations import gql_enum, gql_field, gql_type
 from .utils.typing import AnyPath
 
 
@@ -150,6 +150,7 @@ class PricingConfig:
                 Money(Decimal(s["price-order"])),
                 Money(Decimal(s["price-document"])),
                 Money(Decimal(s["price-page"])),
+                Money(Decimal(s["price-oral-exam-deposit"])),
                 RoundingMode.parse(s["rounding-mode"]),
                 Money(Decimal(s["rounding-target"])),
             ),
@@ -182,6 +183,9 @@ class PriceConfig:
     per_order: Money
     per_document: Money
     per_page: Money
+    per_oral_exam_deposit: Money = gql_field(
+        """Price of deposit that is taken for transcripts of oral exams."""
+    )
 
     rounding_mode: RoundingMode
     rounding_target: Money
@@ -192,6 +196,7 @@ class PriceConfig:
             per_order: Money,
             per_document: Money,
             per_page: Money,
+            per_oral_exam_deposit: Money,
             rounding_mode: RoundingMode,
             rounding_target: Money,
         ): ...

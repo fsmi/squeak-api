@@ -75,6 +75,7 @@ def test_query():
         "pricing.price.per_order": Money(Decimal("1")),
         "pricing.price.per_document": Money(Decimal("0.5")),
         "pricing.price.per_page": Money(Decimal("0.3")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal("10")),
         "pricing.price.rounding_mode": RoundingMode.HALF_AWAY_FROM_ZERO,
         "pricing.price.rounding_target": Money(Decimal(1))
     }):
@@ -91,6 +92,7 @@ def test_query():
                         perOrder
                         perDocument
                         perPage
+                        perOralExamDeposit
                         roundingMode
                         roundingTarget
                     }
@@ -108,6 +110,7 @@ def test_query():
                 "perOrder": 100000,
                 "perDocument": 50000,
                 "perPage": 30000,
+                "perOralExamDeposit": 1000000,
                 "roundingMode": "HALF_AWAY_FROM_ZERO",
                 "roundingTarget": 100000,
             },
