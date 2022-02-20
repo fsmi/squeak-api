@@ -41,9 +41,21 @@ class Order:
 
     @gql_field
     async def num_pages(self, info: Info[GQLContext, Any]) -> int:
-        return (
-            await info.context.num_documents_and_pages_of_order.load(self.id)
-        )[1]
+        loader = info.context.num_documents_and_pages_of_order
+        return (await loader.load(self.id))[1]
+
+    @gql_field
+    async def price(
+        self, info: Info[GQLContext, Any], num_oral_exam_deposits: int = 0
+    ) -> Money:
+        """The current price for the order."""
+
+        from . import cfg
+        loader = info.context.num_documents_and_pages_of_order
+        num_documents, num_pages = await loader.load(self.id)
+        return cfg.pricing.price.calculate_price(
+            num_documents, num_pages, num_oral_exam_deposits
+        )
 
     @gql_field
     async def documents(self, info: Info[GQLContext, Any]) -> List[Document]:

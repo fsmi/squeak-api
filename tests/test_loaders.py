@@ -8,6 +8,7 @@ import strawberry
 from strawberry.types import Info
 
 from squeak_api import Money, database
+from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -30,6 +31,7 @@ from squeak_api.order import Deposit, DocumentUpload, Order, OrderState
 
 from .test_db import (create_deposit, create_document, create_lecture,
                       create_upload, setup_db)
+from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -396,6 +398,7 @@ async def test_gql_query():
                     id
                 }
                 numPages
+                price(numOralExamDeposits: 1)
             }
             deposit {
                 lectures {
@@ -413,31 +416,41 @@ async def test_gql_query():
         }
         """
 
-    result = (
-        await schema.execute(
-            query, context_value=create_context(UserContext([]))
-        )
-    ).data
-    assert result["document"] == {
-        "faculty": {"id": str(FACULTY_0)},
-        "lectures": [
-            {
-                "id": str(LECTURE_0),
-                "aliases": ["Grundbegriffe"],
-                "faculty": {"id": str(FACULTY_0)},
-            }
-        ],
-        "examiners": [{"id": str(EXAMINER_0)}],
-    }
-    assert result["order"] == {
-        "documents": [{"id": str(DOCUMENT_0)}],
-        "lectures": [{"id": str(LECTURE_0)}],
-        "examiners": [{"id": str(EXAMINER_0)}],
-        "numPages": 3,
-    }
-    assert result["deposit"] == {
-        "lectures": [{"id": str(LECTURE_0)}],
-    }
-    assert result["upload"] == {
-        "document": {"id": str(DOCUMENT_2)}, "deposit": {"id": str(DEPOSIT_0)}
-    }
+    with override_config({
+        "pricing.price.per_order": Money(Decimal(1)),
+        "pricing.price.per_document": Money(Decimal("0.2")),
+        "pricing.price.per_page": Money(Decimal("0.02")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(2)),
+        "pricing.price.rounding_mode": RoundingMode.HALF_AWAY_FROM_ZERO,
+        "pricing.price.rounding_target": Money(Decimal("0.1"))
+    }):
+        result = (
+            await schema.execute(
+                query, context_value=create_context(UserContext([]))
+            )
+        ).data
+        assert result["document"] == {
+            "faculty": {"id": str(FACULTY_0)},
+            "lectures": [
+                {
+                    "id": str(LECTURE_0),
+                    "aliases": ["Grundbegriffe"],
+                    "faculty": {"id": str(FACULTY_0)},
+                }
+            ],
+            "examiners": [{"id": str(EXAMINER_0)}],
+        }
+        assert result["order"] == {
+            "documents": [{"id": str(DOCUMENT_0)}],
+            "lectures": [{"id": str(LECTURE_0)}],
+            "examiners": [{"id": str(EXAMINER_0)}],
+            "numPages": 3,
+            "price": Money(Decimal("3.3")).serialize(),
+        }
+        assert result["deposit"] == {
+            "lectures": [{"id": str(LECTURE_0)}],
+        }
+        assert result["upload"] == {
+            "document": {"id": str(DOCUMENT_2)},
+            "deposit": {"id": str(DEPOSIT_0)},
+        }
