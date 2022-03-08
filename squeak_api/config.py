@@ -8,6 +8,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Iterable, Union, cast
 
 from .scalars import Money
+from .utils.general import check_value_non_empty
 from .utils.gql_annotations import gql_enum, gql_type
 from .utils.typing import AnyPath
 
@@ -96,9 +97,7 @@ class GeneralConfig:
         site_name: str,
         secret_key: str,
     ):
-        if not secret_key:
-            raise ValueError("[general] secret-key: must not be empty.")
-
+        check_value_non_empty(secret_key, "general", "secret-key")
         self.site_name = site_name
         self.secret_key = secret_key
 
@@ -120,9 +119,7 @@ class DatabaseConfig:
         self, *,
         dsn: str,
     ):
-        if not dsn:
-            raise ValueError("[database] dsn: must not be empty.")
-
+        check_value_non_empty(dsn, "database", "dsn")
         self.dsn = dsn
 
     @classmethod
