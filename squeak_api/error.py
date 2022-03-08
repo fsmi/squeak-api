@@ -76,6 +76,21 @@ class InvalidIdError(Error):
         self.invalid_id = invalid_id
 
 
+@gql_type
+class FileTooLargeError(Error):
+    """
+    The uploaded file is too large and thus rejected by the server.
+    """
+
+    maximum_file_size: int = gql_field(
+        """Maximum allowed file size in kilobytes."""
+    )
+
+    def __init__(self, maximum_file_size: int):
+        super().__init__("FILE_TOO_LARGE")
+        self.maximum_file_size = maximum_file_size
+
+
 @gql_enum
 class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
@@ -117,6 +132,12 @@ define_error(
     InvalidIdError,
     "The object with the specified id does not exist. "
     "Possibly, it was deleted.",
+)
+
+define_error(
+    "PDF_PROCESSING",
+    GeneralError,
+    "Error in PDF processing. Is the file a valid PDF?",
 )
 
 
