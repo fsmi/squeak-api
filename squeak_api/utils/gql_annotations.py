@@ -4,6 +4,7 @@ and allow to include docstrings in the generated graphql schema.
 """
 
 import inspect
+from copy import deepcopy
 from enum import EnumMeta
 from typing import (TYPE_CHECKING, Any, Callable, Optional, TypeVar, Union,
                     overload)
@@ -190,3 +191,39 @@ def _has_permission(
     self: Any, source: Any, info: Info[GQLContext, Any], **kwargs: Any
 ) -> bool:
     return info.context.user.has_permission(self.perm)
+
+
+def gql_scalar(
+    cls: Optional[type] = None,
+    *,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    serialize: VariadicCallable = lambda x: str(x),
+    parse_value: Optional[VariadicCallable] = None,
+) -> Any:
+    """
+    Creates a custom GQL scalar.
+
+    The problem with `strawberry.scalar` is that it discards class attributes
+    (e.g. methods) and thus the result is not usable in the same way as the
+    original class. This decorator solves the issue by returning a subclass
+    of the original class.
+    """
+
+    def wrap(cls: type) -> Any:
+        strawberry_scalar = strawberry.scalar(
+            cls,
+            # strawberry.scalar has incorrect type signature in current version
+            name=name,  # type: ignore[arg-type]
+            description=description,  # type: ignore[arg-type]
+            serialize=serialize,
+            parse_value=parse_value,
+        )
+
+        new_dict = deepcopy(strawberry_scalar.__dict__)
+        return type(cls.__name__, (cls,), new_dict)
+
+    if cls is None:
+        return wrap
+
+    return wrap(cls)
