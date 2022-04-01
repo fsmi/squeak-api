@@ -13,9 +13,8 @@ from strawberry.types import Info
 
 from .database import document_examiner, document_lecture, documents, lectures
 from .permission import Permission
-from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
-                      ExaminerIdType, FacultyId, FacultyIdType, LectureId,
-                      LectureIdType, Semester, Url)
+from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
+                      Semester, Url)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, withPrecondition)
 from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
@@ -84,7 +83,7 @@ class Document:
             self.downloadable or info.context.user.has_permission(perm)
         ):
             # TODO: return actual link when implemented
-            return "<placeholder for link>"
+            return Url("<placeholder for link>")
         else:
             return None
 
@@ -112,7 +111,7 @@ class Document:
 
     def __init__(
         self,
-        id: DocumentIdType,
+        id: DocumentId,
         date: datetime.date,
         semester: Semester,
         public_comment: Optional[str],
@@ -209,8 +208,8 @@ class DocumentFilter:
 
     def __init__(
         self,
-        id: Optional[DocumentIdType] = None,
-        faculty: Optional[FacultyIdType] = None,
+        id: Optional[DocumentId] = None,
+        faculty: Optional[FacultyId] = None,
         exam_before: Optional[datetime.date] = None,
         exam_after: Optional[datetime.date] = None,
         semester_before: Optional[Semester] = None,
@@ -378,7 +377,7 @@ class Faculty:
 
     def __init__(
         self,
-        id: FacultyIdType,
+        id: FacultyId,
         display_name: str,
     ):
         assert isinstance(id, UUID) and isinstance(display_name, str)
@@ -409,7 +408,7 @@ class Lecture:
 
     def __init__(
         self,
-        id: LectureIdType,
+        id: LectureId,
         display_name: str,
         comment: Optional[str],
     ):
@@ -433,7 +432,7 @@ class Examiner:
 
     def __init__(
         self,
-        id: ExaminerIdType,
+        id: ExaminerId,
         display_name: str,
     ):
         assert isinstance(id, UUID) and isinstance(display_name, str)
@@ -491,7 +490,7 @@ class WrittenExam(Document):
 
     def __init__(
         self,
-        id: DocumentIdType,
+        id: DocumentId,
         date: datetime.date,
         semester: Semester,
         public_comment: Optional[str],
@@ -666,7 +665,7 @@ class OralExam(Document):
 
     def __init__(
         self,
-        id: DocumentIdType,
+        id: DocumentId,
         date: datetime.date,
         semester: Semester,
         public_comment: Optional[str],

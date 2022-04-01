@@ -17,19 +17,9 @@ from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        WrittenExamState, WrittenExamType)
 from .order import (Deposit, DepositCursor, Order, OrderCursor, OrderState,
                     Upload, UploadCursor)
-# The "Type"-suffix of the scalars is only due to a limitation of strawberry,
-# so we remove it here
-from .scalars import Cursor, CursorKind
-from .scalars import DepositIdType as DepositId
-from .scalars import DocumentIdType as DocumentId
-from .scalars import ExaminerIdType as ExaminerId
-from .scalars import FacultyIdType as FacultyId
-from .scalars import LectureIdType as LectureId
-from .scalars import Money
-from .scalars import OrderIdType as OrderId
-from .scalars import Semester, SemesterKind
-from .scalars import UploadIdType as UploadId
-from .scalars import UrlType as Url
+from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
+                      FacultyId, LectureId, Money, OrderId, Semester,
+                      SemesterKind, UploadId, Url)
 
 __version__ = "0.0"
 

@@ -11,9 +11,8 @@ from strawberry.types import Info
 from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
 from .document import Document, DocumentFilter, Examiner, Lecture
-from .scalars import (Cursor, DepositId, DepositIdType, ExaminerId,
-                      ExaminerIdType, LectureId, LectureIdType, Money, OrderId,
-                      OrderIdType, UploadId, UploadIdType)
+from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
+                      UploadId)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
@@ -60,7 +59,7 @@ class Order:
 
     def __init__(
         self,
-        id: OrderIdType,
+        id: OrderId,
         tag: Optional[str],
         state: OrderState,
         created: datetime.datetime,
@@ -79,7 +78,7 @@ class Order:
     @staticmethod
     def from_db(row: Any) -> Order:
         return Order(
-            OrderIdType(row.order_id),
+            OrderId(row.order_id),
             row.user_identifier,
             OrderState.from_db_str(row.state),
             row.created,
@@ -124,8 +123,8 @@ class OrderFilter:
         self,
         tag: Optional[str] = None,
         tag_is_present: Optional[bool] = None,
-        lectures: Optional[List[LectureIdType]] = None,
-        examiners: Optional[List[ExaminerIdType]] = None,
+        lectures: Optional[List[LectureId]] = None,
+        examiners: Optional[List[ExaminerId]] = None,
         state: Optional[List[OrderState]] = None,
         createdBefore: Optional[datetime.datetime] = None,
         createdAfter: Optional[datetime.datetime] = None,
@@ -208,7 +207,7 @@ class Deposit:
 
     def __init__(
         self,
-        id: DepositIdType,
+        id: DepositId,
         tag: str,
         created: datetime.datetime,
         value: Money,
@@ -227,7 +226,7 @@ class Deposit:
     @staticmethod
     def from_db(row: Any) -> Deposit:
         return Deposit(
-            DepositIdType(row.deposit_id),
+            DepositId(row.deposit_id),
             row.user_identifier,
             row.created,
             Money.from_db(row.value),
@@ -264,7 +263,7 @@ class DepositFilter:
     def __init__(
         self,
         tag: Optional[str] = None,
-        lectures: Optional[List[LectureIdType]] = None,
+        lectures: Optional[List[LectureId]] = None,
         createdBefore: Optional[datetime.datetime] = None,
         createdAfter: Optional[datetime.datetime] = None,
     ):
@@ -328,7 +327,7 @@ class Upload:
 
     def __init__(
         self,
-        id: UploadIdType,
+        id: UploadId,
         tag: Optional[str],
         created: datetime.datetime,
     ):
@@ -344,7 +343,7 @@ class Upload:
     @staticmethod
     def from_db(row: Any) -> Upload:
         return Upload(
-            UploadIdType(row.upload_id),
+            UploadId(row.upload_id),
             row.user_identifier,
             row.created,
         )

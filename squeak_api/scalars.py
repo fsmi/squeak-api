@@ -1,11 +1,5 @@
 """
 Custom scalars of the GraphQL-API, including parsing.
-
-Note: Scalars in Strawberry are currently not compatible with mypy
-(see https://github.com/strawberry-graphql/strawberry/issues/767).
-Therefore, we need to introduce a separate type for internal use.
-(Naming: Scalar -> ScalarType, the reexport in __init__.py removes
-the suffix)
 """
 from __future__ import annotations
 
@@ -14,7 +8,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, NewType
+from typing import TYPE_CHECKING, Any, NewType
 from uuid import UUID
 
 import strawberry
@@ -31,32 +25,29 @@ def _define_uuid_scalar(name: str) -> Any:
     )
 
 
-DocumentIdType = NewType("DocumentIdType", UUID)
-DocumentId: Any = _define_uuid_scalar("DocumentId")
-
-FacultyIdType = NewType("FacultyIdType", UUID)
-FacultyId: Any = _define_uuid_scalar("FacultyId")
-
-LectureIdType = NewType("LectureIdType", UUID)
-LectureId: Any = _define_uuid_scalar("LectureId")
-
-ExaminerIdType = NewType("ExaminerIdType", UUID)
-ExaminerId: Any = _define_uuid_scalar("ExaminerId")
-
-OrderIdType = NewType("OrderIdType", UUID)
-OrderId: Any = _define_uuid_scalar("OrderId")
-
-DepositIdType = NewType("DepositIdType", UUID)
-DepositId: Any = _define_uuid_scalar("DepositId")
-
-UploadIdType = NewType("UploadIdType", UUID)
-UploadId: Any = _define_uuid_scalar("UploadId")
-
-UrlType = NewType("UrlType", str)
-Url: Any = strawberry.scalar(
-    NewType("Url", str),
-    description="format: RFC 3986 URL",
-)
+# Using strawberry, we would need to set the type of custom scalars to `Any`.
+# To avoid this, we separately define newtypes in case of type checking.
+if TYPE_CHECKING:
+    DocumentId = NewType("DocumentId", UUID)
+    FacultyId = NewType("FacultyId", UUID)
+    LectureId = NewType("LectureId", UUID)
+    ExaminerId = NewType("ExaminerId", UUID)
+    OrderId = NewType("OrderId", UUID)
+    DepositId = NewType("DepositId", UUID)
+    UploadId = NewType("UploadId", UUID)
+    Url = NewType("Url", str)
+else:
+    DocumentId = _define_uuid_scalar("DocumentId")
+    FacultyId = _define_uuid_scalar("FacultyId")
+    LectureId = _define_uuid_scalar("LectureId")
+    ExaminerId = _define_uuid_scalar("ExaminerId")
+    OrderId = _define_uuid_scalar("OrderId")
+    DepositId = _define_uuid_scalar("DepositId")
+    UploadId = _define_uuid_scalar("UploadId")
+    Url = strawberry.scalar(
+        NewType("Url", str),
+        description="format: RFC 3986 URL",
+    )
 
 
 _SEMESTER_REGEX = re.compile(r"(WS|SS) ?(\d{2}|\d{4})$")
