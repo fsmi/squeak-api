@@ -7,7 +7,7 @@ from enum import Enum
 from importlib import resources
 from typing import TYPE_CHECKING, Iterable, Union, cast
 
-from .scalars import Money, MoneyType
+from .scalars import Money
 from .utils.gql_annotations import gql_enum, gql_type
 from .utils.typing import AnyPath
 
@@ -146,11 +146,11 @@ class PricingConfig:
                 s.getint("currency-minor-digits"),
             ),
             price=PriceConfig(
-                MoneyType(Decimal(s["price-order"])),
-                MoneyType(Decimal(s["price-document"])),
-                MoneyType(Decimal(s["price-page"])),
+                Money(Decimal(s["price-order"])),
+                Money(Decimal(s["price-document"])),
+                Money(Decimal(s["price-page"])),
                 RoundingMode.parse(s["rounding-mode"]),
-                MoneyType(Decimal(s["rounding-target"])),
+                Money(Decimal(s["rounding-target"])),
             ),
         )
 
@@ -188,9 +188,9 @@ class PriceConfig:
     if TYPE_CHECKING:
         def __init__(
             self,
-            per_order: MoneyType,
-            per_document: MoneyType,
-            per_page: MoneyType,
+            per_order: Money,
+            per_document: Money,
+            per_page: Money,
             rounding_mode: RoundingMode,
-            rounding_target: MoneyType,
+            rounding_target: Money,
         ): ...

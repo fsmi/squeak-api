@@ -13,9 +13,9 @@ from strawberry.types import Info
 
 from .database import document_examiner, document_lecture, documents, lectures
 from .permission import Permission
-from .scalars import (Cursor, CursorType, DocumentId, DocumentIdType,
-                      ExaminerId, ExaminerIdType, FacultyId, FacultyIdType,
-                      LectureId, LectureIdType, Semester, SemesterType, Url)
+from .scalars import (Cursor, DocumentId, DocumentIdType, ExaminerId,
+                      ExaminerIdType, FacultyId, FacultyIdType, LectureId,
+                      LectureIdType, Semester, Url)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, withPrecondition)
 from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
@@ -114,7 +114,7 @@ class Document:
         self,
         id: DocumentIdType,
         date: datetime.date,
-        semester: SemesterType,
+        semester: Semester,
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,
@@ -127,7 +127,7 @@ class Document:
         assert (
             isinstance(id, UUID)
             and isinstance(date, datetime.date)
-            and isinstance(semester, SemesterType)
+            and isinstance(semester, Semester)
             and (not public_comment or isinstance(public_comment, str))
             and (not internal_comment or isinstance(internal_comment, str))
             and isinstance(file_exists, bool)
@@ -160,8 +160,8 @@ class DocumentCursor:
     results: List[Document]
     cursor: Optional[Cursor]
 
-    def __init__(self, results: List[Document], cursor: Optional[CursorType]):
-        assert not cursor or isinstance(cursor, CursorType)
+    def __init__(self, results: List[Document], cursor: Optional[Cursor]):
+        assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
 
@@ -213,8 +213,8 @@ class DocumentFilter:
         faculty: Optional[FacultyIdType] = None,
         exam_before: Optional[datetime.date] = None,
         exam_after: Optional[datetime.date] = None,
-        semester_before: Optional[SemesterType] = None,
-        semester_after: Optional[SemesterType] = None,
+        semester_before: Optional[Semester] = None,
+        semester_after: Optional[Semester] = None,
         published_before: Optional[datetime.date] = None,
         published_after: Optional[datetime.date] = None,
         document_type: Optional[List[DocumentType]] = None,
@@ -271,13 +271,13 @@ class DocumentFilter:
                 documents.c.semester,
                 self.semester_before,
                 FilterOperator.LESS_EQUAL,
-                SemesterType.to_db_str,
+                Semester.to_db_str,
             ),
             comparisonClause(
                 documents.c.semester,
                 self.semester_after,
                 FilterOperator.GREATER_EQUAL,
-                SemesterType.to_db_str,
+                Semester.to_db_str,
             ),
             comparisonClause(
                 documents.c.published_on,
@@ -493,7 +493,7 @@ class WrittenExam(Document):
         self,
         id: DocumentIdType,
         date: datetime.date,
-        semester: SemesterType,
+        semester: Semester,
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,
@@ -668,7 +668,7 @@ class OralExam(Document):
         self,
         id: DocumentIdType,
         date: datetime.date,
-        semester: SemesterType,
+        semester: Semester,
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,

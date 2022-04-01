@@ -11,9 +11,9 @@ from strawberry.types import Info
 from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
 from .document import Document, DocumentFilter, Examiner, Lecture
-from .scalars import (Cursor, CursorType, DepositId, DepositIdType, ExaminerId,
-                      ExaminerIdType, LectureId, LectureIdType, Money,
-                      MoneyType, OrderId, OrderIdType, UploadId, UploadIdType)
+from .scalars import (Cursor, DepositId, DepositIdType, ExaminerId,
+                      ExaminerIdType, LectureId, LectureIdType, Money, OrderId,
+                      OrderIdType, UploadId, UploadIdType)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
@@ -91,8 +91,8 @@ class OrderCursor:
     results: List[Order]
     cursor: Optional[Cursor]
 
-    def __init__(self, results: List[Order], cursor: Optional[CursorType]):
-        assert not cursor or isinstance(cursor, CursorType)
+    def __init__(self, results: List[Order], cursor: Optional[Cursor]):
+        assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
 
@@ -211,13 +211,13 @@ class Deposit:
         id: DepositIdType,
         tag: str,
         created: datetime.datetime,
-        value: MoneyType,
+        value: Money,
     ):
         assert (
             isinstance(id, UUID)
             and isinstance(tag, str)
             and isinstance(created, datetime.datetime)
-            and isinstance(value, MoneyType)
+            and isinstance(value, Money)
         )
         self.id = id
         self.tag = tag
@@ -230,7 +230,7 @@ class Deposit:
             DepositIdType(row.deposit_id),
             row.user_identifier,
             row.created,
-            MoneyType.from_db(row.value),
+            Money.from_db(row.value),
         )
 
 
@@ -239,8 +239,8 @@ class DepositCursor:
     results: List[Deposit]
     cursor: Optional[Cursor]
 
-    def __init__(self, results: List[Deposit], cursor: Optional[CursorType]):
-        assert not cursor or isinstance(cursor, CursorType)
+    def __init__(self, results: List[Deposit], cursor: Optional[Cursor]):
+        assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
 
@@ -355,8 +355,8 @@ class UploadCursor:
     results: List[Upload]
     cursor: Optional[Cursor]
 
-    def __init__(self, results: List[Upload], cursor: Optional[CursorType]):
-        assert not cursor or isinstance(cursor, CursorType)
+    def __init__(self, results: List[Upload], cursor: Optional[Cursor]):
+        assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
 

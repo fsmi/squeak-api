@@ -19,6 +19,8 @@ from uuid import UUID
 
 import strawberry
 
+from squeak_api.utils.gql_annotations import gql_scalar
+
 
 def _define_uuid_scalar(name: str) -> Any:
     return strawberry.scalar(
@@ -65,8 +67,13 @@ class SemesterKind(Enum):
     SS = "SS"
 
 
+@gql_scalar(
+    serialize=lambda v: str(v),
+    parse_value=lambda v: Semester.parse(v),
+    description=r"format: (WS|SS) ?(\d{2}|\d{4})",
+)
 @functools.total_ordering
-class SemesterType:
+class Semester:
     def __init__(self, kind: SemesterKind, year: int):
         assert isinstance(kind, SemesterKind) and isinstance(year, int)
         self.kind = kind
@@ -76,7 +83,7 @@ class SemesterType:
         return f"{self.kind.name} {self.year:04}"
 
     def __repr__(self) -> str:
-        return f"SemesterType({self.kind}, {self.year})"
+        return f"Semester({self.kind}, {self.year})"
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -96,7 +103,7 @@ class SemesterType:
         return hash((self.kind, self.year))
 
     @staticmethod
-    def parse(input: str) -> SemesterType:
+    def parse(input: str) -> Semester:
         """Parses the GQL representation of a semester."""
 
         match = _SEMESTER_REGEX.match(input)
@@ -112,11 +119,11 @@ class SemesterType:
             if year < 100:
                 # normalize year if only two digits are used
                 year += 2000
-            return SemesterType(kind, year)
+            return Semester(kind, year)
         raise ValueError(f"Invalid semester: {input}")
 
     @staticmethod
-    def from_db_str(input: str) -> SemesterType:
+    def from_db_str(input: str) -> Semester:
         year = int(input[0:4])
         kind_str = input[4:6]
         if kind_str == "WS":
@@ -124,27 +131,27 @@ class SemesterType:
         else:
             assert kind_str == "SS"
             kind = SemesterKind.SS
-        return SemesterType(kind, year)
+        return Semester(kind, year)
 
     def to_db_str(self) -> str:
         return f"{self.year:04}{self.kind.name}"
 
 
-Semester: Any = strawberry.scalar(
-    NewType("Semester", SemesterType),
-    serialize=lambda v: str(v),
-    parse_value=lambda v: SemesterType.parse(v),
-    description=r"format: (WS|SS) ?(\d{2}|\d{4})",
+@gql_scalar(
+    serialize=lambda v: v.serialize(),
+    parse_value=lambda v: Money.parse(v),
+    description=(
+        "format: Int (signed)\n"
+        "unit: Thousandth of a minor currency unit"
+    ),
 )
-
-
 @functools.total_ordering
-class MoneyType:
+class Money:
     FRACTION = 1000
 
     def __init__(self, value: Decimal):
         assert isinstance(value, Decimal), (
-            "MoneyType takes a Decimal not an integer or other type"
+            "Money takes a Decimal not an integer or other type"
         )
         self.value = value
 
@@ -153,7 +160,7 @@ class MoneyType:
         return f"{cfg.pricing.currency.symbol} {str(self.value)}"
 
     def __repr__(self) -> str:
-        return f"MoneyType({self.value!r})"
+        return f"Money({self.value!r})"
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -177,7 +184,7 @@ class MoneyType:
         ).to_integral_exact())
 
     @classmethod
-    def parse(cls, input: int) -> MoneyType:
+    def parse(cls, input: int) -> Money:
         from . import cfg
         return cls(
             Decimal(input)
@@ -186,23 +193,12 @@ class MoneyType:
         )
 
     @classmethod
-    def from_db(cls, input: int) -> MoneyType:
+    def from_db(cls, input: int) -> Money:
         from . import cfg
         return cls(
             Decimal(input)
             / cfg.pricing.currency.minor_fraction
         )
-
-
-Money: Any = strawberry.scalar(
-    NewType("Money", MoneyType),
-    serialize=lambda v: v.serialize(),
-    parse_value=lambda v: MoneyType.parse(v),
-    description=(
-        "format: Int (signed)\n"
-        "unit: Thousandth of a minor currency unit"
-    ),
-)
 
 
 class CursorKind(Enum):
@@ -214,7 +210,12 @@ class CursorKind(Enum):
     DEPOSIT = "deposit"
 
 
-class CursorType:
+@gql_scalar(
+    serialize=lambda v: str(v),
+    parse_value=lambda v: Cursor.parse(v),
+    description="format: opaque",
+)
+class Cursor:
     """
     Used for cursor-based pagination. Format is opaque for the client.
 
@@ -237,7 +238,7 @@ class CursorType:
         return f"{self.kind.value};{self.timestamp.isoformat()};{self.id}"
 
     def __repr__(self) -> str:
-        return f"CursorType({self.kind}, {self.timestamp}, {self.id})"
+        return f"Cursor({self.kind}, {self.timestamp}, {self.id})"
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -252,19 +253,11 @@ class CursorType:
         return hash((self.kind, self.timestamp, self.id))
 
     @staticmethod
-    def parse(value: str) -> CursorType:
+    def parse(value: str) -> Cursor:
         split = value.split(";", 2)
         if len(split) == 3:
             kind = CursorKind(split[0])
             timestamp = datetime.fromisoformat(split[1])
             id = UUID(split[2])
-            return CursorType(kind, timestamp, id)
+            return Cursor(kind, timestamp, id)
         raise ValueError(f"Invalid cursor: {value}")
-
-
-Cursor: Any = strawberry.scalar(
-    NewType("Cursor", CursorType),
-    serialize=lambda v: str(v),
-    parse_value=lambda v: CursorType.parse(v),
-    description="format: opaque",
-)

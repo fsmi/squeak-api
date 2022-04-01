@@ -19,17 +19,15 @@ from .order import (Deposit, DepositCursor, Order, OrderCursor, OrderState,
                     Upload, UploadCursor)
 # The "Type"-suffix of the scalars is only due to a limitation of strawberry,
 # so we remove it here
-from .scalars import CursorKind
-from .scalars import CursorType as Cursor
+from .scalars import Cursor, CursorKind
 from .scalars import DepositIdType as DepositId
 from .scalars import DocumentIdType as DocumentId
 from .scalars import ExaminerIdType as ExaminerId
 from .scalars import FacultyIdType as FacultyId
 from .scalars import LectureIdType as LectureId
-from .scalars import MoneyType as Money
+from .scalars import Money
 from .scalars import OrderIdType as OrderId
-from .scalars import SemesterKind
-from .scalars import SemesterType as Semester
+from .scalars import Semester, SemesterKind
 from .scalars import UploadIdType as UploadId
 from .scalars import UrlType as Url
 

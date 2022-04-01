@@ -17,15 +17,14 @@ from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, Order, OrderCursor,
                     OrderFilter, Upload, UploadCursor, UploadFilter)
 from .permission import Permission
-from .scalars import (Cursor, CursorKind, CursorType, DepositId, OrderId,
-                      UploadId)
+from .scalars import Cursor, CursorKind, DepositId, OrderId, UploadId
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import ExplicitError, MaskErrors
 
 
 def _elementsAfterCursorClause(
-    cursor: CursorType,
+    cursor: Cursor,
     expected_kind: CursorKind,
     timestamp_row: Any,
     id_row: Any,
@@ -194,7 +193,7 @@ class Query:
                 last = result[-1]
                 result = result[:-1]
                 date: datetime.date = last.date
-                cursor = CursorType(
+                cursor = Cursor(
                     CursorKind.DOCUMENT,
                     datetime.datetime(date.year, date.month, date.day),
                     last.id,
@@ -290,7 +289,7 @@ class Query:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
-                cursor = CursorType(CursorKind.ORDER, last.created, last.id)
+                cursor = Cursor(CursorKind.ORDER, last.created, last.id)
 
         return OrderCursor(result, cursor)
 
@@ -379,7 +378,7 @@ class Query:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
-                cursor = CursorType(CursorKind.DEPOSIT, last.created, last.id)
+                cursor = Cursor(CursorKind.DEPOSIT, last.created, last.id)
 
         return DepositCursor(result, cursor)
 
@@ -486,7 +485,7 @@ class Query:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
-                cursor = CursorType(CursorKind.UPLOAD, last.created, last.id)
+                cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
 
         return UploadCursor(result, cursor)
 

@@ -88,7 +88,7 @@ def test_hash_semester():
 def test_semester_repr():
     assert (
         repr(Semester(SemesterKind.WS, 2020))
-        == "SemesterType(SemesterKind.WS, 2020)"
+        == "Semester(SemesterKind.WS, 2020)"
     )
 
 
@@ -129,7 +129,7 @@ def test_hash_money():
 
 
 def test_money_repr():
-    assert repr(Money(Decimal(10))) == "MoneyType(Decimal('10'))"
+    assert repr(Money(Decimal(10))) == "Money(Decimal('10'))"
 
 
 def test_serialize_cursor():
@@ -195,7 +195,7 @@ def test_cursor_repr():
     time = datetime.now()
     assert (
         repr(Cursor(CursorKind.DOCUMENT, time, id))
-        == f"CursorType(CursorKind.DOCUMENT, {time}, {id})"
+        == f"Cursor(CursorKind.DOCUMENT, {time}, {id})"
     )
 
 
