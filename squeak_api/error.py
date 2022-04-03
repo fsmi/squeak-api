@@ -174,6 +174,12 @@ define_error(
     "Name for lecture or examiner may not be empty",
 )
 define_error(
+    "INVALID_MONETARY_VALUE",
+    GeneralError,
+    "Value is a fraction of a minor currency unit, "
+    "but an integer value is required here.",
+)
+define_error(
     "NO_LECTURE_PROVIDED",
     GeneralError,
     "No lecture provided for the given document",

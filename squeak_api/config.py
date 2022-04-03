@@ -61,6 +61,7 @@ class Config:
     database: DatabaseConfig
     pricing: PricingConfig
     documents: DocumentsConfig
+    accounting: AccountingConfig
     files: FilesConfig
     auth: AuthConfig
 
@@ -93,6 +94,7 @@ class Config:
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)
         documents = DocumentsConfig._parse(cfg)
+        accounting = AccountingConfig._parse(cfg)
         files = FilesConfig._parse(cfg)
         auth = AuthConfig._parse(cfg)
 
@@ -102,6 +104,7 @@ class Config:
         self.database = database
         self.pricing = pricing
         self.documents = documents
+        self.accounting = accounting
         self.files = files
         self.auth = auth
         self._init = True
@@ -307,6 +310,29 @@ class DocumentsConfig:
                 '[documents] allowed-upload-types must have the shape '
                 '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
                 )
+
+
+@dataclass
+class AccountingConfig:
+    reduced_tax: Decimal
+    full_tax: Decimal
+
+    def __init__(
+        self,
+        *,
+        reduced_tax: Decimal,
+        full_tax: Decimal,
+    ):
+        self.reduced_tax = reduced_tax
+        self.full_tax = full_tax
+
+    @classmethod
+    def _parse(cls, cfg: ConfigParser) -> AccountingConfig:
+        s = cfg["accounting"]
+        return cls(
+            reduced_tax=Decimal(s["reduced-tax"]),
+            full_tax=Decimal(s["full-tax"]),
+        )
 
 
 @dataclass

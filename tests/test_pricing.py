@@ -5,6 +5,7 @@ import pytest
 
 from squeak_api import Money, cfg
 from squeak_api.config import Config, RoundingMode
+from squeak_api.error import UserError
 
 from .schematest import schema
 from .utils.config import override_config
@@ -88,6 +89,19 @@ def test_to_db(digits, dbval):
         "pricing.currency.minor_digits": digits,
     }):
         assert Money.from_db(dbval) == Money(Decimal(1))
+
+
+def test_to_db_invalid():
+    with override_config({
+        "pricing.currency.minor_digits": 2,
+    }):
+        with pytest.raises(UserError) as e:
+            Money(Decimal(0.001)).to_db()
+        assert e.value.error.error_code == "INVALID_MONETARY_VALUE"
+
+        with pytest.raises(UserError) as e:
+            Money(Decimal(2.001)).to_db()
+        assert e.value.error.error_code == "INVALID_MONETARY_VALUE"
 
 
 def test_config_symbol():

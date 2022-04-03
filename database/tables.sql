@@ -398,3 +398,35 @@ CREATE CONSTRAINT TRIGGER order_document_delete
 	AFTER DELETE ON order_document INITIALLY DEFERRED
 	FOR EACH ROW
 	EXECUTE FUNCTION order_deleted_or_has_document();
+
+
+CREATE TABLE IF NOT EXISTS accounting_positions (
+	accounting_position_id uuid PRIMARY KEY,
+	name varchar(255) UNIQUE
+);
+
+
+CREATE TABLE IF NOT EXISTS transactions (
+	transaction_id serial PRIMARY KEY,
+	timestamp timestamp with time zone DEFAULT now() NOT NULL,
+	value integer NOT NULL,
+	-- Taxes are specified in the database as tenth percent, i.e. 7% = 70.
+	-- We save the pre-tax value and calculate the net value from it.
+	taxes integer NOT NULL,
+	transaction_type transaction_type NOT NULL,
+	accounting_position_id uuid REFERENCES accounting_positions NOT NULL,
+	-- identifier of the associated order/deposit
+	user_identifier varchar(255),
+	-- username of the person that performed the transaction (not the customer!)
+	username varchar(255) NOT NULL
+);
+
+CREATE OR REPLACE FUNCTION transaction_updated_or_deleted() RETURNS trigger AS $$
+	BEGIN
+		RAISE EXCEPTION '[transaction_updated_or_deleted] Tried to modify or delete a transaction.';
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER transactions_update_or_delete
+	AFTER UPDATE OR DELETE ON transactions
+	EXECUTE FUNCTION transaction_updated_or_deleted();

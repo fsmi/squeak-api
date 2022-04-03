@@ -15,6 +15,8 @@ import strawberry
 
 from squeak_api.utils.gql_annotations import gql_scalar
 
+from .error import GeneralError, UserError
+
 if TYPE_CHECKING:
     from squeak_api.config import RoundingMode
 
@@ -39,6 +41,7 @@ if TYPE_CHECKING:
     DepositId = NewType("DepositId", UUID)
     UploadId = NewType("UploadId", UUID)
     RequestId = NewType("RequestId", UUID)
+    AccountingPositionId = NewType("AccountingPositionId", UUID)
     Url = NewType("Url", str)
 else:
     DocumentId = _define_uuid_scalar("DocumentId")
@@ -49,6 +52,7 @@ else:
     DepositId = _define_uuid_scalar("DepositId")
     UploadId = _define_uuid_scalar("UploadId")
     RequestId = _define_uuid_scalar("RequestId")
+    AccountingPositionId = _define_uuid_scalar("AccountingPositionId")
     Url = strawberry.scalar(
         NewType("Url", str),
         description="format: RFC 3986 URL",
@@ -194,6 +198,14 @@ class Money:
             / cfg.pricing.currency.minor_fraction
             / cls.FRACTION
         )
+
+    def to_db(self) -> int:
+        from . import cfg
+        minor_currency_val = self.value * cfg.pricing.currency.minor_fraction
+        if minor_currency_val != minor_currency_val.to_integral_exact():
+            raise UserError(GeneralError("INVALID_MONETARY_VALUE"))
+
+        return int(minor_currency_val)
 
     @classmethod
     def from_db(cls, input: int) -> Money:

@@ -54,6 +54,10 @@ lecture_alias = Table("lecture_alias", _metadata)
 document_examiner = Table("document_examiner", _metadata)
 order_document = Table("order_document", _metadata)
 
+# accounting tables
+transactions = Table("transactions", _metadata)
+accounting_positions = Table("accounting_positions", _metadata)
+
 # views
 uploads_unified = Table("uploads_unified", _metadata)
 order_lecture = Table("order_lecture", _metadata)

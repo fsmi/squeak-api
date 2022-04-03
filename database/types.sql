@@ -33,3 +33,11 @@ CREATE TYPE request_state AS ENUM (
 	'done',
 	'rejected'
 );
+
+CREATE TYPE transaction_type AS ENUM (
+	'exam_printed',
+	'deposit_taken',
+	'deposit_returned',
+	'accounting_correction',
+	'donation'
+);

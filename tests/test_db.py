@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Optional
 from uuid import UUID
 
@@ -8,7 +9,9 @@ from sqlalchemy import text
 from squeak_api import (OralExamType, OrderState, Rating, RequestState,
                         Semester, SemesterKind, SolutionType, UploadState,
                         WrittenExamType, database)
+from squeak_api.accounting import TransactionType
 from squeak_api.document import DocumentType
+from squeak_api.scalars import Money
 
 MAINTENANCE_DB = "dbname=postgres"
 TYPES_DEFINITION = "database/types.sql"
@@ -186,6 +189,22 @@ def create_request(
     }
 
 
+def create_transaction(
+    accounting_position_id: UUID,
+    value: Money = Money(Decimal(5)),
+    taxes: int = 70,
+    transaction_type: TransactionType = TransactionType.EXAM_PRINTED,
+    user_identifier: Optional[str] = None,
+):
+    return {
+        "value": value.to_db(),
+        "taxes": taxes,
+        "transaction_type": transaction_type.to_db_str(),
+        "accounting_position_id": accounting_position_id,
+        "user_identifier": user_identifier,
+    }
+
+
 def _possible_enum_vals(enum_name: str):
     with database.connect() as con:
         return con.execute(
@@ -312,6 +331,23 @@ def test_document_type_combined_values():
 
     with pytest.raises(ValueError):
         DocumentType.from_db_str("")
+
+
+def test_transaction_type_values():
+    db_string_to_enum = {
+        "exam_printed": TransactionType.EXAM_PRINTED,
+        "deposit_taken": TransactionType.DEPOSIT_TAKEN,
+        "deposit_returned": TransactionType.DEPOSIT_RETURNED,
+        "accounting_correction": TransactionType.ACCOUNTING_CORRECTION,
+        "donation": TransactionType.DONATION,
+    }
+
+    for (val,) in _possible_enum_vals("transaction_type"):
+        assert TransactionType.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
+
+    with pytest.raises(ValueError):
+        TransactionType.from_db_str("")
 
 
 def test_semester_format():
