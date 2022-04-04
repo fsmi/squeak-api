@@ -144,6 +144,57 @@ def gql_field(
     :param perm: permission that is required to access this field
     """
 
+    return _field_or_mutation(resolver_or_doc, name, perm, False)
+
+
+@overload
+def gql_mutation(
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> Callable[[T], StrawberryField]:
+    ...
+
+
+@overload
+def gql_mutation(
+    resolver_or_doc: VariadicCallable,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> StrawberryField:
+    ...
+
+
+def gql_mutation(
+    resolver_or_doc: Optional[Union[str, VariadicCallable]] = None,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+) -> Any:
+    """
+    Can be used instead of strawberry.mutation to include docstrings
+    on functions.
+
+    :param name: explicitly sets the GQL name of the mutation
+    :param perm: permission that is required to access this mutation
+    """
+
+    return _field_or_mutation(resolver_or_doc, name, perm, True)
+
+
+def _field_or_mutation(
+    resolver_or_doc: Optional[Union[str, VariadicCallable]],
+    name: Optional[str],
+    perm: Optional[Permission],
+    is_mutation: bool,
+) -> Any:
+    """Provides the implementation for gql_field and gql_mutation."""
+
+    strawberry_decorator = strawberry.field
+    if is_mutation:
+        strawberry_decorator = strawberry.mutation
+
     permissions = []
     directives = []
     if perm is not None:
@@ -165,7 +216,7 @@ def gql_field(
         if resolver.__doc__:
             doc = inspect.cleandoc(resolver.__doc__)
 
-        return strawberry.field(
+        return strawberry_decorator(
             resolver,
             name=name,
             description=doc,
@@ -177,7 +228,7 @@ def gql_field(
         return wrap
     # this is a bit of a hack, but works
     elif isinstance(resolver_or_doc, str):
-        return strawberry.field(
+        return strawberry_decorator(
             name=name,
             description=inspect.cleandoc(resolver_or_doc),
             permission_classes=permissions,

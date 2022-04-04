@@ -5,8 +5,8 @@ from enum import Enum
 import strawberry
 
 from squeak_api.utils.gql_annotations import (gql_enum, gql_field, gql_input,
-                                              gql_interface, gql_scalar,
-                                              gql_type)
+                                              gql_interface, gql_mutation,
+                                              gql_scalar, gql_type)
 
 
 @gql_type
@@ -30,6 +30,13 @@ class Query:
 
     @gql_field(name="testFn2")
     def second_test_fn(self) -> Z:
+        pass
+
+
+@gql_type
+class Mutation:
+    @gql_mutation
+    def mutation(self) -> int:
         pass
 
 
@@ -80,6 +87,10 @@ enum E2 {
   ONE
 }
 
+type Mutation {
+  mutation: Int!
+}
+
 """Type docstring."""
 type Query {
   """Field docstring."""
@@ -107,7 +118,7 @@ type Z implements Y {
 
 
 def test_annotation_wrappers():
-    schema = strawberry.Schema(Query)
+    schema = strawberry.Schema(Query, Mutation)
     assert str(schema) == expected_schema_result
 
 
