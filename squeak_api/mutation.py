@@ -13,7 +13,7 @@ from strawberry.file_uploads import Upload
 from .mutation_impl import orders, uploads
 from .order import DocumentUpload, Order, UploadInput
 from .permission import Permission
-from .scalars import DepositId, DocumentId, UploadId
+from .scalars import DepositId, DocumentId, OrderId, UploadId
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -37,6 +37,10 @@ UpdateUploadTagResult: Any = strawberry.union(
 CreateOrderResult: Any = strawberry.union(
     "CreateOrderResult",
     types=(Order,) + orders.create_order_errors,
+)
+UpdateOrderResult: Any = strawberry.union(
+    "UpdateOrderResult",
+    types=(Order,) + orders.update_order_errors,
 )
 
 
@@ -135,3 +139,16 @@ class Mutation:
         Returns the created order or an according error.
         """
         return orders.create_order(tag, documents)
+
+    @gql_mutation(perm=Permission.UPDATE_ORDERS)
+    def update_order_documents(
+        self, id: OrderId, documents: List[DocumentId]
+    ) -> UpdateOrderResult:
+        """
+        Updates the documents of the specified, already existing, order. The
+        current documents are replaced with the provided list, which must
+        contain at least one document id.
+
+        Returns the updated order or an according error.
+        """
+        return orders.update_order_documents(id, documents)

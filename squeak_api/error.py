@@ -214,6 +214,9 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.foreign_key_mapping_by_column_and_id(
     "document_id", lambda id: InvalidIdError(DataKind.DOCUMENT, id)
 )
+_mapper.foreign_key_mapping_by_column_and_id(
+    "order_id", lambda id: InvalidIdError(DataKind.ORDER, id)
+)
 
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
 
@@ -227,6 +230,9 @@ _mapper.exception_mapping(
 )
 _mapper.exception_mapping(
     "[order_has_document]", GeneralError("NO_DOCUMENT_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[order_document_deleted]", GeneralError("NO_DOCUMENT_PROVIDED")
 )
 
 _mapper.string_size_mapping(lambda num: StringTooLargeError(num))

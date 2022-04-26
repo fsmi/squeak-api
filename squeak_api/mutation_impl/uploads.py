@@ -5,7 +5,6 @@ Also defines the possible errors for the endpoints.
 from __future__ import annotations
 
 from typing import Any, List, Optional
-from uuid import UUID
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -13,13 +12,14 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
-from squeak_api.database import (Table, document_examiner, document_lecture,
+from squeak_api.database import (document_examiner, document_lecture,
                                  documents, insert_if_not_empty, uploads,
                                  uploads_unified)
 from squeak_api.document import OralExamState
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, map_error)
 from squeak_api.files.pdf import process_pdf
+from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import DocumentUpload, UploadInput
 from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
                                 UploadId)
@@ -109,8 +109,8 @@ def update_upload_data(
                     },
                 ).returning(documents.c.document_id)
                 document_id = connection.execute(stmt).scalar_one()
-                _delete_by_id(connection, document_id, "document_id",
-                              document_lecture, document_examiner)
+                delete_by_id(connection, document_id, "document_id",
+                             document_lecture, document_examiner)
                 _insert_document_lectures_and_examiners(
                     connection, document_id, data.lectures, data.examiners
                 )
@@ -194,16 +194,6 @@ def _insert_document_lectures_and_examiners(
             for e_id in examiners
         ],
     )
-
-
-def _delete_by_id(
-    connection: Connection,
-    id: UUID,
-    column_name: str,
-    *tables: Table,
-) -> None:
-    for table in tables:
-        connection.execute(table.delete(table.c[column_name] == id))
 
 
 def _is_associated_document(upload_id: UploadId) -> Any:

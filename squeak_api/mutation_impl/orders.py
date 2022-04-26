@@ -6,15 +6,20 @@ from __future__ import annotations
 
 from typing import Any, List, Optional
 
+from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy.exc import NoResultFound  # type: ignore[import]
+
 from squeak_api import database
 from squeak_api.database import insert_if_not_empty, order_document, orders
-from squeak_api.error import (GeneralError, InvalidIdError,
+from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error)
+from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import Order, OrderState
-from squeak_api.scalars import DocumentId
+from squeak_api.scalars import DocumentId, OrderId
 
 # define possible errors
 create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
+update_order_errors = (InvalidIdError, GeneralError)
 
 
 def create_order(
@@ -44,6 +49,42 @@ def create_order(
         except Exception as e:
             connection.rollback()
             return map_error(e, create_order_errors)
+
+
+def update_order_documents(
+    order_id: OrderId, documents: List[DocumentId]
+) -> Order | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            delete_by_id(connection, order_id, "order_id", order_document)
+            insert_if_not_empty(
+                connection,
+                order_document,
+                [
+                    {"order_id": order_id, "document_id": d_id}
+                    for d_id in documents
+                ],
+            )
+            row = connection.execute(
+                select(
+                    orders.c.order_id,
+                    orders.c.user_identifier,
+                    orders.c.state,
+                    orders.c.created,
+                )
+                .select_from(orders)
+                .where(orders.c.order_id == order_id)
+            ).one()
+            result = _order_from_row(row)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.ORDER, order_id)
+            return map_error(
+                e, update_order_errors, {NoResultFound: invalid_id}
+            )
 
 
 def _order_from_row(row: Any) -> Order:
