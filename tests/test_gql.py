@@ -10,9 +10,9 @@ import strawberry
 
 from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         DocumentUpload, Lecture, LectureId, Money, OralExam,
-                        OralExamCursor, OralExamState, OralExamType, Order,
-                        OrderCursor, OrderState, Rating, Semester,
-                        SemesterKind, SolutionType, UploadCursor, WrittenExam,
+                        OralExamCursor, OralExamType, Order, OrderCursor,
+                        OrderState, Rating, Semester, SemesterKind,
+                        SolutionType, UploadCursor, UploadState, WrittenExam,
                         WrittenExamCursor, WrittenExamState, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
@@ -625,7 +625,7 @@ def test_deposit(tag, value):
 )
 def test_upload(tag):
     upload = DocumentUpload(
-        uuid.uuid1(1, 1), tag, OralExamState.PENDING, datetime.now()
+        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now()
     )
     query = """
         {

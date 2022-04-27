@@ -729,32 +729,3 @@ class OralExamType(Enum):
         else:
             assert self == OralExamType.REEXAM
             return "oral_reexam"
-
-
-@gql_enum
-class OralExamState(Enum):
-    PENDING = "PENDING"
-    """Document was uploaded by a student, but it is not checked yet."""
-
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
-
-    @staticmethod
-    def from_db_str(val: str) -> OralExamState:
-        if val == "pending":
-            return OralExamState.PENDING
-        elif val == "approved":
-            return OralExamState.APPROVED
-        elif val == "rejected":
-            return OralExamState.REJECTED
-        else:
-            raise ValueError(f"Invalid value: {val}")
-
-    def to_db_str(self) -> str:
-        if self == OralExamState.PENDING:
-            return "pending"
-        elif self == OralExamState.APPROVED:
-            return "approved"
-        else:
-            assert self == OralExamState.REJECTED
-            return "rejected"

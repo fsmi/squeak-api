@@ -10,8 +10,7 @@ from strawberry.types import Info
 
 from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
-from .document import (Document, DocumentFilter, Examiner, Lecture,
-                       OralExamState, OralExamType)
+from .document import Document, DocumentFilter, Examiner, Lecture, OralExamType
 from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
                       Semester, UploadId)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
@@ -324,7 +323,7 @@ class DocumentUpload:
         """
     )
 
-    state: OralExamState
+    state: UploadState
     created: datetime.datetime
 
     @gql_field
@@ -343,13 +342,13 @@ class DocumentUpload:
         self,
         id: UploadId,
         tag: Optional[str],
-        state: OralExamState,
+        state: UploadState,
         created: datetime.datetime,
     ):
         assert (
             isinstance(id, UUID)
             and (not tag or isinstance(tag, str))
-            and isinstance(state, OralExamState)
+            and isinstance(state, UploadState)
             and isinstance(created, datetime.datetime)
         )
         self.id = id
@@ -362,7 +361,7 @@ class DocumentUpload:
         return DocumentUpload(
             UploadId(row.upload_id),
             row.user_identifier,
-            OralExamState.from_db_str(row.state),
+            UploadState.from_db_str(row.state),
             row.created,
         )
 
@@ -446,3 +445,32 @@ class UploadFilter:
             ),
             document_filter,
         )
+
+
+@gql_enum
+class UploadState(Enum):
+    PENDING = "PENDING"
+    """Document was uploaded by a student, but it is not checked yet."""
+
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+    @staticmethod
+    def from_db_str(val: str) -> UploadState:
+        if val == "pending":
+            return UploadState.PENDING
+        elif val == "approved":
+            return UploadState.APPROVED
+        elif val == "rejected":
+            return UploadState.REJECTED
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == UploadState.PENDING:
+            return "pending"
+        elif self == UploadState.APPROVED:
+            return "approved"
+        else:
+            assert self == UploadState.REJECTED
+            return "rejected"

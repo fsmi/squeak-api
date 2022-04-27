@@ -5,9 +5,9 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 
-from squeak_api import (OralExamState, OralExamType, OrderState, Rating,
-                        Semester, SemesterKind, SolutionType, WrittenExamState,
-                        WrittenExamType, database)
+from squeak_api import (OralExamType, OrderState, Rating, Semester,
+                        SemesterKind, SolutionType, UploadState,
+                        WrittenExamState, WrittenExamType, database)
 from squeak_api.document import DocumentType
 
 MAINTENANCE_DB = "dbname=postgres"
@@ -141,7 +141,7 @@ def create_upload(
     upload_id: UUID,
     document_id: UUID,
     deposit_id: Optional[UUID] = None,
-    state: OralExamState = OralExamState.PENDING,
+    state: UploadState = UploadState.PENDING,
     user_identifier: Optional[str] = None,
     created: datetime = datetime.now(),
 ):
@@ -221,19 +221,19 @@ def test_written_state_values():
         WrittenExamState.from_db_str("")
 
 
-def test_oral_state_values():
+def test_upload_state_values():
     db_string_to_enum = {
-        "pending": OralExamState.PENDING,
-        "approved": OralExamState.APPROVED,
-        "rejected": OralExamState.REJECTED,
+        "pending": UploadState.PENDING,
+        "approved": UploadState.APPROVED,
+        "rejected": UploadState.REJECTED,
     }
 
-    for val in db_string_to_enum.keys():
-        assert OralExamState.from_db_str(val) == db_string_to_enum[val]
+    for (val,) in _possible_enum_vals("upload_state"):
+        assert UploadState.from_db_str(val) == db_string_to_enum[val]
         assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
-        OralExamState.from_db_str("")
+        UploadState.from_db_str("")
 
 
 def test_solution_type_values():

@@ -12,11 +12,11 @@ import decimal
 from . import database
 from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
-                       OralExamCursor, OralExamState, OralExamType, Rating,
-                       SolutionType, WrittenExam, WrittenExamCursor,
-                       WrittenExamState, WrittenExamType)
+                       OralExamCursor, OralExamType, Rating, SolutionType,
+                       WrittenExam, WrittenExamCursor, WrittenExamState,
+                       WrittenExamType)
 from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
-                    OrderState, UploadCursor)
+                    OrderState, UploadCursor, UploadState)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, Semester,
                       SemesterKind, UploadId, Url)
@@ -29,7 +29,7 @@ __all__ = [
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
     "DepositId", "UploadId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
-    "OralExamCursor", "OralExamState", "OralExamType",
+    "OralExamCursor", "UploadState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",
     "WrittenExamState", "WrittenExamType",
     "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
