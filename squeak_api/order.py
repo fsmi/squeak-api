@@ -482,3 +482,54 @@ class UploadState(Enum):
         else:
             assert self == UploadState.REJECTED
             return "rejected"
+
+
+@gql_enum
+class RequestState(Enum):
+    """States from requesting to publicing a written exam."""
+
+    NEW = "NEW"
+    """Exam will or has taken place."""
+
+    REQUESTED = "REQUESTED"
+    """Document was requested from the examiner."""
+
+    TODO = "TODO"
+    """
+    The exam was received, but it is not layouted yet.
+    The original might still be public anyway.
+    """
+
+    DONE = "DONE"
+    """Exam is layouted and publicly available."""
+
+    REJECTED = "REJECTED"
+    """The examiner doesn't want to provide the exam."""
+
+    @staticmethod
+    def from_db_str(val: str) -> RequestState:
+        if val == "new":
+            return RequestState.NEW
+        elif val == "requested":
+            return RequestState.REQUESTED
+        elif val == "todo":
+            return RequestState.TODO
+        elif val == "done":
+            return RequestState.DONE
+        elif val == "rejected":
+            return RequestState.REJECTED
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
+    def to_db_str(self) -> str:
+        if self == RequestState.NEW:
+            return "new"
+        elif self == RequestState.REQUESTED:
+            return "requested"
+        elif self == RequestState.TODO:
+            return "todo"
+        elif self == RequestState.DONE:
+            return "done"
+        else:
+            assert self == RequestState.REJECTED
+            return "rejected"

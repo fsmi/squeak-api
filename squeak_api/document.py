@@ -567,57 +567,6 @@ class SolutionType(Enum):
             return "none"
 
 
-@gql_enum
-class WrittenExamState(Enum):
-    """States from requesting to publicing a written exam."""
-
-    NEW = "NEW"
-    """Exam will or has taken place."""
-
-    REQUESTED = "REQUESTED"
-    """Document was requested from the examiner."""
-
-    TODO = "TODO"
-    """
-    The exam was received, but it is not layouted yet.
-    The original might still be public anyway.
-    """
-
-    DONE = "DONE"
-    """Exam is layouted and publicly available."""
-
-    REJECTED = "REJECTED"
-    """The examiner doesn't want to provide the exam."""
-
-    @staticmethod
-    def from_db_str(val: str) -> WrittenExamState:
-        if val == "new":
-            return WrittenExamState.NEW
-        elif val == "requested":
-            return WrittenExamState.REQUESTED
-        elif val == "todo":
-            return WrittenExamState.TODO
-        elif val == "done":
-            return WrittenExamState.DONE
-        elif val == "rejected":
-            return WrittenExamState.REJECTED
-        else:
-            raise ValueError(f"Invalid value: {val}")
-
-    def to_db_str(self) -> str:
-        if self == WrittenExamState.NEW:
-            return "new"
-        elif self == WrittenExamState.REQUESTED:
-            return "requested"
-        elif self == WrittenExamState.TODO:
-            return "todo"
-        elif self == WrittenExamState.DONE:
-            return "done"
-        else:
-            assert self == WrittenExamState.REJECTED
-            return "rejected"
-
-
 # ORAL EXAMS
 
 @gql_type

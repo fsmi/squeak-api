@@ -13,10 +13,9 @@ from . import database
 from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
                        OralExamCursor, OralExamType, Rating, SolutionType,
-                       WrittenExam, WrittenExamCursor, WrittenExamState,
-                       WrittenExamType)
+                       WrittenExam, WrittenExamCursor, WrittenExamType)
 from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
-                    OrderState, UploadCursor, UploadState)
+                    OrderState, RequestState, UploadCursor, UploadState)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, Semester,
                       SemesterKind, UploadId, Url)
@@ -31,7 +30,7 @@ __all__ = [
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
     "OralExamCursor", "UploadState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",
-    "WrittenExamState", "WrittenExamType",
+    "RequestState", "WrittenExamType",
     "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
     "DocumentUpload", "UploadCursor"
 ]
