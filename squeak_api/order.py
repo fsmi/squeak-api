@@ -402,6 +402,7 @@ class UploadFilter:
     tag_is_present: Optional[bool]
     """Whether the tag is null."""
 
+    state: Optional[List[UploadState]]
     createdBefore: Optional[datetime.datetime]
     createdAfter: Optional[datetime.datetime]
     document: Optional[DocumentFilter]
@@ -411,12 +412,14 @@ class UploadFilter:
         self,
         tag: Optional[str] = None,
         tag_is_present: Optional[bool] = None,
+        state: Optional[List[UploadState]] = None,
         createdBefore: Optional[datetime.datetime] = None,
         createdAfter: Optional[datetime.datetime] = None,
         document: Optional[DocumentFilter] = None,
     ):
         self.tag = tag
         self.tag_is_present = tag_is_present
+        self.state = state
         self.createdBefore = createdBefore
         self.createdAfter = createdAfter
         self.document = document
@@ -432,6 +435,11 @@ class UploadFilter:
                 uploads_unified.c.user_identifier != None,  # noqa: E711
                 self.tag_is_present,
                 FilterOperator.EQUAL,
+            ),
+            inListClause(
+                uploads_unified.c.state,
+                self.state,
+                UploadState.to_db_str,
             ),
             comparisonClause(
                 uploads_unified.c.created,

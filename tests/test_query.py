@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from squeak_api import Cursor, CursorKind, Money, OrderState, database
+from squeak_api import (Cursor, CursorKind, Money, OrderState, UploadState,
+                        database)
 from squeak_api.config import RoundingMode
 from squeak_api.context import (GQLContext, Permission, UserContext,
                                 create_context)
@@ -177,11 +178,17 @@ def setup_data():
                 create_upload(
                     UPLOAD_1,
                     DOCUMENT_1,
+                    state=UploadState.REJECTED,
                     created=_future(days=1),
                     deposit_id=DEPOSIT_0,
                 ),
                 # explicit tag/user_identifier
-                create_upload(UPLOAD_2, DOCUMENT_2, user_identifier="abc"),
+                create_upload(
+                    UPLOAD_2,
+                    DOCUMENT_2,
+                    state=UploadState.APPROVED,
+                    user_identifier="abc",
+                ),
             ],
         )
         con.execute(
@@ -929,6 +936,7 @@ def _upload_filter_query(
                 results {{
                     id
                     tag
+                    state
                     created
                 }}
                 cursor
@@ -980,6 +988,14 @@ def test_uploads():
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_0)}
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query("{state: [PENDING, APPROVED]}")
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_2)}
     ]
     assert u_cursor["cursor"] is None
 
