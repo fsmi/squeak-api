@@ -25,3 +25,11 @@ CREATE TYPE upload_state AS ENUM (
 	'approved',
 	'rejected'
 );
+
+CREATE TYPE request_state AS ENUM (
+	'new',
+	'requested',
+	'todo',
+	'done',
+	'rejected'
+);

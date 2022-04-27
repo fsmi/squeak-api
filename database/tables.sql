@@ -138,6 +138,14 @@ CREATE CONSTRAINT TRIGGER upload_insert
 	EXECUTE FUNCTION upload_has_file();
 
 
+CREATE TABLE IF NOT EXISTS exam_requests (
+	request_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	document_id uuid REFERENCES documents NOT NULL UNIQUE,
+	state request_state DEFAULT 'new' NOT NULL,
+	created timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	name varchar(255) NOT NULL UNIQUE

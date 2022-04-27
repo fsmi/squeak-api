@@ -213,7 +213,7 @@ def test_request_state_values():
         "rejected": RequestState.REJECTED,
     }
 
-    for val in db_string_to_enum.keys():
+    for (val,) in _possible_enum_vals("request_state"):
         assert RequestState.from_db_str(val) == db_string_to_enum[val]
         assert db_string_to_enum[val].to_db_str() == val
 

@@ -45,6 +45,7 @@ examiners = Table("examiners", _metadata)
 orders = Table("orders", _metadata)
 deposits = Table("deposits", _metadata)
 uploads = Table("uploads", _metadata)
+exam_requests = Table("exam_requests", _metadata)
 
 # relation tables
 deposit_lecture = Table("deposit_lecture", _metadata)

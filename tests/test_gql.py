@@ -16,6 +16,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         WrittenExamCursor, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
+from squeak_api.order import ExamRequest, RequestState
 from squeak_api.permission import Permission
 
 
@@ -649,6 +650,38 @@ def test_upload(tag):
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["upload"]
+    assert result == expected_data
+
+
+def test_exam_request():
+    request = ExamRequest(
+        uuid.uuid1(2, 2), RequestState.TODO, datetime.now()
+    )
+    query = """
+        {
+            request {
+                id
+                state
+                created
+            }
+        }
+        """
+    expected_data = {
+        "id":         to_data(request.id),
+        "state":      to_data(request.state),
+        "created":    to_data(request.created),
+    }
+
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def request(self) -> ExamRequest:
+            return request
+
+    schema = strawberry.Schema(query=Query, types=[])
+
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["request"]
     assert result == expected_data
 
 

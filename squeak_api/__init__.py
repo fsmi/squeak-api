@@ -17,8 +17,8 @@ from .document import (Document, Examiner, Faculty, Lecture, OralExam,
 from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
                     OrderState, RequestState, UploadCursor, UploadState)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
-                      FacultyId, LectureId, Money, OrderId, Semester,
-                      SemesterKind, UploadId, Url)
+                      FacultyId, LectureId, Money, OrderId, RequestId,
+                      Semester, SemesterKind, UploadId, Url)
 
 __version__ = "0.0"
 
@@ -26,7 +26,7 @@ __version__ = "0.0"
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
-    "DepositId", "UploadId",
+    "DepositId", "UploadId", "RequestId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
     "OralExamCursor", "UploadState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",

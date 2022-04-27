@@ -12,7 +12,7 @@ from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
 from .document import Document, DocumentFilter, Examiner, Lecture, OralExamType
 from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
-                      Semester, UploadId)
+                      RequestId, Semester, UploadId)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause)
 from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
@@ -491,6 +491,33 @@ class UploadState(Enum):
         else:
             assert self == UploadState.REJECTED
             return "rejected"
+
+
+@gql_type
+class ExamRequest:
+    """
+    A request for an exam (e.g. towards the examiner). Represents the
+    state of the request and the received document.
+    """
+
+    id: RequestId
+    state: RequestState
+    created: datetime.datetime
+
+    def __init__(
+        self,
+        id: RequestId,
+        state: RequestState,
+        created: datetime.datetime,
+    ):
+        assert (
+            isinstance(id, UUID)
+            and isinstance(state, RequestState)
+            and isinstance(created, datetime.datetime)
+        )
+        self.id = id
+        self.state = state
+        self.created = created
 
 
 @gql_enum

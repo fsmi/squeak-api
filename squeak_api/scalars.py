@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     OrderId = NewType("OrderId", UUID)
     DepositId = NewType("DepositId", UUID)
     UploadId = NewType("UploadId", UUID)
+    RequestId = NewType("RequestId", UUID)
     Url = NewType("Url", str)
 else:
     DocumentId = _define_uuid_scalar("DocumentId")
@@ -47,6 +48,7 @@ else:
     OrderId = _define_uuid_scalar("OrderId")
     DepositId = _define_uuid_scalar("DepositId")
     UploadId = _define_uuid_scalar("UploadId")
+    RequestId = _define_uuid_scalar("RequestId")
     Url = strawberry.scalar(
         NewType("Url", str),
         description="format: RFC 3986 URL",
