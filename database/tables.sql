@@ -20,8 +20,6 @@ CREATE TABLE IF NOT EXISTS documents (
 	CONSTRAINT public_requires_file CHECK (file_exists OR published_on IS NULL),
 	CONSTRAINT valid_document CHECK (
 		(document_type IN ('written', 'written_mock') AND
-			(data ? 'written_state' AND
-				data->'written_state' IN ('new', 'requested', 'todo', 'done', 'rejected')) AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
 		) OR
 		document_type IN ('oral', 'oral_reexam')

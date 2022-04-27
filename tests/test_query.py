@@ -126,7 +126,7 @@ def setup_data():
                     published_on=_future(days=2),
                     downloadable=True,
                     num_pages=4,
-                    data={"written_state": "todo", "solution": "official"},
+                    data={"solution": "official"},
                 ),
                 create_document(
                     DOCUMENT_3,
@@ -512,15 +512,6 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _document_filter_query("{writtenExamState: [REQUESTED, TODO]}")
-    d_cursor = result.data["documents"]
-    assert _restrict(d_cursor["results"], ["id"]) == [
-        {"id": to_data(DOCUMENT_1)},
-        {"id": to_data(DOCUMENT_2)},
-        {"id": to_data(DOCUMENT_3)},
-    ]
-    assert d_cursor["cursor"] is None
-
     result = _document_filter_query("{writtenSolutionType: [NONE]}")
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
@@ -532,11 +523,11 @@ def test_documents():
 
     result = _document_filter_query(
         "{documentType: [WRITTEN_EXAM, WRITTEN_MOCK]},"
-        "{writtenExamState: [TODO]}"
+        "{downloadable: false}"
     )
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
-        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_0)},
     ]
     assert d_cursor["cursor"] is None
 

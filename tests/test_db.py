@@ -104,7 +104,7 @@ def create_document(
     num_pages: int = 0,
     published_on: Optional[datetime] = datetime.now(),
     downloadable: bool = False,
-    data={"written_state": "done", "solution": "none"},
+    data={"solution": "none"},
 ):
     return {
         "document_id": id,

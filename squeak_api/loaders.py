@@ -17,7 +17,7 @@ from .database import (deposit_lecture, deposits, document_examiner,
                        lecture_alias, lectures, order_document, order_examiner,
                        order_lecture, uploads)
 from .document import (Document, OralExam, OralExamType, Rating, SolutionType,
-                       WrittenExam, WrittenExamState, WrittenExamType)
+                       WrittenExam, WrittenExamType)
 from .order import Deposit
 
 
@@ -104,7 +104,6 @@ def document_from_db_values(
             last_updated,
             WrittenExamType.from_db_str(document_type),
             SolutionType.from_db_str(data["solution"]),
-            WrittenExamState.from_db_str(data["written_state"]),
         )
     else:
         assert document_type in ["oral", "oral_reexam"]

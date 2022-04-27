@@ -196,10 +196,6 @@ class DocumentFilter:
     downloadable: Optional[bool]
     """Whether the file is publicly downloadable without permissions."""
 
-    # type-specific options
-    written_exam_state: Optional[List[WrittenExamState]]
-    """Applied to WrittenExams only."""
-
     written_solution_type: Optional[List[SolutionType]]
     """Applied to WrittenExams only."""
 
@@ -218,7 +214,6 @@ class DocumentFilter:
         examiners: Optional[List[ExaminerId]] = None,
         public: Optional[bool] = None,
         downloadable: Optional[bool] = None,
-        written_exam_state: Optional[List[WrittenExamState]] = None,
         written_solution_type: Optional[List[SolutionType]] = None,
     ):
         self.id = id
@@ -234,7 +229,6 @@ class DocumentFilter:
         self.examiners = examiners
         self.public = public
         self.downloadable = downloadable
-        self.written_exam_state = written_exam_state
         self.written_solution_type = written_solution_type
 
     def transform(self) -> Any:
@@ -299,14 +293,6 @@ class DocumentFilter:
                 documents.c.downloadable,
                 self.downloadable,
                 FilterOperator.EQUAL,
-            ),
-            withPrecondition(
-                is_written,
-                inListClause(
-                    documents.c.data["written_state"],
-                    self.written_exam_state,
-                    WrittenExamState.to_db_str,
-                ),
             ),
             withPrecondition(
                 is_written,
@@ -468,7 +454,6 @@ class WrittenExam(Document):
 
     written_type: WrittenExamType
     solution: SolutionType
-    state: WrittenExamState
 
     @gql_field
     def type(self) -> DocumentType:
@@ -489,7 +474,6 @@ class WrittenExam(Document):
         last_updated: datetime.datetime,
         written_type: WrittenExamType,
         solution: SolutionType,
-        state: WrittenExamState,
     ):
         super().__init__(
             id,
@@ -507,11 +491,9 @@ class WrittenExam(Document):
         assert (
             isinstance(written_type, WrittenExamType)
             and isinstance(solution, SolutionType)
-            and isinstance(state, WrittenExamState)
         )
         self.written_type = written_type
         self.solution = solution
-        self.state = state
 
     def __repr__(self) -> str:
         return (
@@ -521,7 +503,6 @@ class WrittenExam(Document):
             f"semester={self.semester}, "
             f"file_exists={self._file_exists}, "
             f"written_type={self.written_type.name}, "
-            f"state={self.state.name}, "
             ">"
         )
 

@@ -13,7 +13,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         OralExamCursor, OralExamType, Order, OrderCursor,
                         OrderState, Rating, Semester, SemesterKind,
                         SolutionType, UploadCursor, UploadState, WrittenExam,
-                        WrittenExamCursor, WrittenExamState, WrittenExamType)
+                        WrittenExamCursor, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
 from squeak_api.permission import Permission
@@ -254,7 +254,6 @@ def test_written_exam_response(
         last_updated=doc_updated,
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
-        state=WrittenExamState.DONE,
     )
     query = """
         {
@@ -273,7 +272,6 @@ def test_written_exam_response(
                 writtenType
                 type
                 solution
-                state
             }
         }
         """
@@ -294,7 +292,6 @@ def test_written_exam_response(
             DocumentType.from_written_type(written_exam.written_type)
         ),
         "solution":         to_data(written_exam.solution),
-        "state":            to_data(written_exam.state),
     }
 
     @strawberry.type
@@ -479,7 +476,6 @@ def test_written_exam_eq():
         last_updated=datetime.now(),
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
-        state=WrittenExamState.DONE,
     )
     document2 = copy.deepcopy(document)
     document2.public_comment = "A comment."
@@ -530,11 +526,10 @@ def test_written_exam_repr():
         last_updated=datetime.now(),
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
-        state=WrittenExamState.DONE,
     )
     assert repr(document) == (
         f"<WrittenExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file_exists=False, written_type=EXAM, state=DONE, >"
+        "file_exists=False, written_type=EXAM, >"
     )
 
 
