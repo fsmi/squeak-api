@@ -203,9 +203,6 @@ class DocumentFilter:
     written_solution_type: Optional[List[SolutionType]]
     """Applied to WrittenExams only."""
 
-    oral_exam_state: Optional[List[OralExamState]]
-    """Applied to OralExams only."""
-
     def __init__(
         self,
         id: Optional[DocumentId] = None,
@@ -223,7 +220,6 @@ class DocumentFilter:
         downloadable: Optional[bool] = None,
         written_exam_state: Optional[List[WrittenExamState]] = None,
         written_solution_type: Optional[List[SolutionType]] = None,
-        oral_exam_state: Optional[List[OralExamState]] = None,
     ):
         self.id = id
         self.faculty = faculty
@@ -240,11 +236,9 @@ class DocumentFilter:
         self.downloadable = downloadable
         self.written_exam_state = written_exam_state
         self.written_solution_type = written_solution_type
-        self.oral_exam_state = oral_exam_state
 
     def transform(self) -> Any:
         is_written = documents.c.document_type.in_(["written", "written_mock"])
-        is_oral = documents.c.document_type.in_(["oral", "oral_reexam"])
         return createFilter(
             comparisonClause(
                 documents.c.document_id,
@@ -320,14 +314,6 @@ class DocumentFilter:
                     documents.c.data["solution"],
                     self.written_solution_type,
                     SolutionType.to_db_str,
-                ),
-            ),
-            withPrecondition(
-                is_oral,
-                inListClause(
-                    documents.c.data["oral_state"],
-                    self.oral_exam_state,
-                    OralExamState.to_db_str,
                 ),
             ),
         )
@@ -668,7 +654,6 @@ class OralExam(Document):
         return DocumentType.from_oral_type(self.oral_type)
 
     oral_type: OralExamType
-    state: OralExamState
 
     def __init__(
         self,
@@ -684,7 +669,6 @@ class OralExam(Document):
         rating: Rating,
         last_updated: datetime.datetime,
         oral_type: OralExamType,
-        state: OralExamState,
     ):
         super().__init__(
             id,
@@ -699,11 +683,8 @@ class OralExam(Document):
             rating,
             last_updated,
         )
-        assert isinstance(oral_type, OralExamType) and isinstance(
-            state, OralExamState
-        )
+        assert isinstance(oral_type, OralExamType)
         self.oral_type = oral_type
-        self.state = state
 
     def __repr__(self) -> str:
         return (
@@ -713,7 +694,6 @@ class OralExam(Document):
             f"semester={self.semester}, "
             f"file_exists={self._file_exists}, "
             f"oral_type={self.oral_type.name}, "
-            f"state={self.state.name}, "
             ">"
         )
 

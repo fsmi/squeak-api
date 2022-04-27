@@ -437,6 +437,7 @@ class Query:
                 select(
                     uploads_unified.c.upload_id,
                     uploads_unified.c.user_identifier,
+                    uploads_unified.c.state,
                     uploads_unified.c.created,
                 )
                 .select_from(uploads_unified)
@@ -488,6 +489,7 @@ class Query:
                 select(
                     uploads_unified.c.upload_id,
                     uploads_unified.c.user_identifier,
+                    uploads_unified.c.state,
                     uploads_unified.c.created,
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY

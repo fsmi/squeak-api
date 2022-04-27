@@ -10,7 +10,8 @@ from strawberry.types import Info
 
 from .database import (deposit_lecture, deposits, order_examiner,
                        order_lecture, orders, uploads_unified)
-from .document import Document, DocumentFilter, Examiner, Lecture, OralExamType
+from .document import (Document, DocumentFilter, Examiner, Lecture,
+                       OralExamState, OralExamType)
 from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
                       Semester, UploadId)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
@@ -323,6 +324,7 @@ class DocumentUpload:
         """
     )
 
+    state: OralExamState
     created: datetime.datetime
 
     @gql_field
@@ -341,15 +343,18 @@ class DocumentUpload:
         self,
         id: UploadId,
         tag: Optional[str],
+        state: OralExamState,
         created: datetime.datetime,
     ):
         assert (
             isinstance(id, UUID)
             and (not tag or isinstance(tag, str))
+            and isinstance(state, OralExamState)
             and isinstance(created, datetime.datetime)
         )
         self.id = id
         self.tag = tag
+        self.state = state
         self.created = created
 
     @staticmethod
@@ -357,6 +362,7 @@ class DocumentUpload:
         return DocumentUpload(
             UploadId(row.upload_id),
             row.user_identifier,
+            OralExamState.from_db_str(row.state),
             row.created,
         )
 

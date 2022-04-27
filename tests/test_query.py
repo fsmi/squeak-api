@@ -115,7 +115,7 @@ def setup_data():
                     document_type="oral",
                     published_on=None,
                     num_pages=5,
-                    data={"oral_state": "pending"},
+                    data={},
                 ),
                 create_document(
                     DOCUMENT_2,
@@ -135,7 +135,7 @@ def setup_data():
                     published_on=None,
                     downloadable=True,
                     num_pages=7,
-                    data={"oral_state": "approved"},
+                    data={},
                 ),
             ],
         )
@@ -523,22 +523,13 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _document_filter_query("{oralExamState: [APPROVED]}")
-    d_cursor = result.data["documents"]
-    assert _restrict(d_cursor["results"], ["id"]) == [
-        {"id": to_data(DOCUMENT_0)},
-        {"id": to_data(DOCUMENT_2)},
-        {"id": to_data(DOCUMENT_3)},
-    ]
-    assert d_cursor["cursor"] is None
-
     result = _document_filter_query(
-        "{documentType: [ORAL_EXAM, ORAL_REEXAM]},"
-        "{oralExamState: [APPROVED]}"
+        "{documentType: [WRITTEN_EXAM, WRITTEN_MOCK]},"
+        "{writtenExamState: [TODO]}"
     )
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
-        {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_2)},
     ]
     assert d_cursor["cursor"] is None
 

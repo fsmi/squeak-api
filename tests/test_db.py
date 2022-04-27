@@ -141,6 +141,7 @@ def create_upload(
     upload_id: UUID,
     document_id: UUID,
     deposit_id: Optional[UUID] = None,
+    state: OralExamState = OralExamState.PENDING,
     user_identifier: Optional[str] = None,
     created: datetime = datetime.now(),
 ):
@@ -148,6 +149,7 @@ def create_upload(
         "upload_id": upload_id,
         "document_id": document_id,
         "deposit_id": deposit_id,
+        "state": state.to_db_str(),
         "user_identifier": user_identifier,
         "created": created,
     }

@@ -15,7 +15,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  faculties, lecture_alias, lectures,
                                  order_document, orders, uploads)
 from squeak_api.document import (Document, Examiner, Faculty, Lecture,
-                                 OralExam, WrittenExam)
+                                 OralExam, OralExamState, WrittenExam)
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_aliases_of_lecture,
                                 load_deposit_of_upload,
@@ -91,7 +91,7 @@ def setup_data():
                     DOCUMENT_2,
                     document_type="oral",
                     num_pages=10,
-                    data={"oral_state": "approved"},
+                    data={},
                 ),
             ],
         )
@@ -367,7 +367,9 @@ async def test_gql_query():
 
         @strawberry.field
         def upload(self) -> DocumentUpload:
-            return DocumentUpload(UPLOAD_1, None, datetime.now())
+            return DocumentUpload(
+                UPLOAD_1, None, OralExamState.PENDING, datetime.now()
+            )
 
     schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
     query = """

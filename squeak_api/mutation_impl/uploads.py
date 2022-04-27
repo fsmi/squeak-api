@@ -15,7 +15,6 @@ from squeak_api import cfg, database
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, insert_if_not_empty, uploads,
                                  uploads_unified)
-from squeak_api.document import OralExamState
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, map_error)
 from squeak_api.files.pdf import process_pdf
@@ -65,7 +64,7 @@ def create_upload(
                     "file_exists": True,
                     "num_pages": num_pages,
                     "published_on": None,
-                    "data": {"oral_state": OralExamState.PENDING.to_db_str()},
+                    "data": {},
                 }
             ).returning(documents.c.document_id)
             document_id = connection.execute(stmt).scalar_one()
@@ -214,9 +213,14 @@ def _read_upload_from_db(
     """
 
     stmt = (
-        select(uploads_unified.c.user_identifier, uploads_unified.c.created)
+        select(
+            uploads_unified.c.upload_id,
+            uploads_unified.c.user_identifier,
+            uploads_unified.c.state,
+            uploads_unified.c.created,
+        )
         .select_from(uploads_unified)
         .where(uploads_unified.c.upload_id == upload_id)
     )
     result = connection.execute(stmt).one()
-    return DocumentUpload(upload_id, result.user_identifier, result.created)
+    return DocumentUpload.from_db(result)

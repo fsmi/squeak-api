@@ -19,3 +19,9 @@ CREATE TYPE rating AS ENUM (
 	'excellent',
 	'needs_improvement'
 );
+
+CREATE TYPE upload_state AS ENUM (
+	'pending',
+	'approved',
+	'rejected'
+);

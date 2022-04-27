@@ -24,9 +24,7 @@ CREATE TABLE IF NOT EXISTS documents (
 				data->'written_state' IN ('new', 'requested', 'todo', 'done', 'rejected')) AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
 		) OR
-		(document_type IN ('oral', 'oral_reexam') AND
-			(data ? 'oral_state' AND data->'oral_state' IN ('pending', 'approved', 'rejected'))
-		)
+		document_type IN ('oral', 'oral_reexam')
 	)
 );
 
@@ -117,6 +115,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 	--     b) is identified by a non-empty string (user_identifier)
 	--     c) is anonymous (deposit_id and user_identifer are null)
 	deposit_id uuid REFERENCES deposits DEFAULT NULL,
+	state upload_state DEFAULT 'pending' NOT NULL,
 	user_identifier varchar(255),
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),

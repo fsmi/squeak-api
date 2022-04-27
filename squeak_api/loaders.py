@@ -16,9 +16,8 @@ from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, examiners, faculties,
                        lecture_alias, lectures, order_document, order_examiner,
                        order_lecture, uploads)
-from .document import (Document, OralExam, OralExamState, OralExamType, Rating,
-                       SolutionType, WrittenExam, WrittenExamState,
-                       WrittenExamType)
+from .document import (Document, OralExam, OralExamType, Rating, SolutionType,
+                       WrittenExam, WrittenExamState, WrittenExamType)
 from .order import Deposit
 
 
@@ -122,7 +121,6 @@ def document_from_db_values(
             rating_val,
             last_updated,
             OralExamType.from_db_str(document_type),
-            OralExamState.from_db_str(data["oral_state"]),
         )
 
 

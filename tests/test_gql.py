@@ -364,7 +364,6 @@ def test_oral_exam_response(
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
         oral_type=OralExamType.EXAM,
-        state=OralExamState.PENDING,
     )
     query = """
         {
@@ -382,7 +381,6 @@ def test_oral_exam_response(
                 lastUpdated
                 oralType
                 type
-                state
             }
         }
         """
@@ -402,7 +400,6 @@ def test_oral_exam_response(
         "type":             to_data(
             DocumentType.from_oral_type(oral_exam.oral_type)
         ),
-        "state":            to_data(oral_exam.state),
     }
 
     @strawberry.type
@@ -453,7 +450,6 @@ def test_oral_exam_eq():
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
         oral_type=OralExamType.EXAM,
-        state=OralExamState.PENDING,
     )
     document2 = copy.deepcopy(document)
     document2.public_comment = "A comment."
@@ -511,11 +507,10 @@ def test_oral_exam_repr():
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
         oral_type=OralExamType.EXAM,
-        state=OralExamState.PENDING,
     )
     assert repr(document) == (
         f"<OralExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file_exists=False, oral_type=EXAM, state=PENDING, >"
+        "file_exists=False, oral_type=EXAM, >"
     )
 
 
@@ -629,12 +624,15 @@ def test_deposit(tag, value):
     [("abc"), ("123"), (None)],
 )
 def test_upload(tag):
-    upload = DocumentUpload(uuid.uuid1(1, 1), tag, datetime.now())
+    upload = DocumentUpload(
+        uuid.uuid1(1, 1), tag, OralExamState.PENDING, datetime.now()
+    )
     query = """
         {
             upload {
                 id
                 tag
+                state
                 created
             }
         }
@@ -642,6 +640,7 @@ def test_upload(tag):
     expected_data = {
         "id":         to_data(upload.id),
         "tag":        to_data(upload.tag),
+        "state":      to_data(upload.state),
         "created":    to_data(upload.created),
     }
 

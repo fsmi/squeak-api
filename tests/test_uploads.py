@@ -93,16 +93,8 @@ def setup_data():
         con.execute(
             documents.insert(),
             [
-                create_document(
-                    DOCUMENT_0,
-                    "oral",
-                    data={"oral_state": "pending"},
-                ),
-                create_document(
-                    DOCUMENT_1,
-                    "oral",
-                    data={"oral_state": "pending"},
-                ),
+                create_document(DOCUMENT_0, "oral", data={}),
+                create_document(DOCUMENT_1, "oral", data={}),
             ],
         )
         con.execute(
