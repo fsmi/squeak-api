@@ -11,15 +11,16 @@ from squeak_api.config import RoundingMode
 from squeak_api.context import (GQLContext, Permission, UserContext,
                                 create_context)
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
-                                 document_lecture, documents, examiners,
-                                 faculties, lectures, order_document, orders,
-                                 uploads)
+                                 document_lecture, documents, exam_requests,
+                                 examiners, faculties, lectures,
+                                 order_document, orders, uploads)
+from squeak_api.order import RequestState
 from squeak_api.schema import schema
 from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
                                          createFilter, matchingClause)
 
 from .test_db import (create_deposit, create_document, create_lecture,
-                      create_upload, setup_db)
+                      create_request, create_upload, setup_db)
 from .test_gql import to_data
 from .utils.config import override_config
 
@@ -41,6 +42,9 @@ DEPOSIT_2 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
+REQUEST_0 = uuid.uuid4()
+REQUEST_1 = uuid.uuid4()
+REQUEST_2 = uuid.uuid4()
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -188,6 +192,21 @@ def setup_data():
                     DOCUMENT_2,
                     state=UploadState.APPROVED,
                     user_identifier="abc",
+                ),
+            ],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [
+                create_request(REQUEST_0, DOCUMENT_2, created=_future(days=2)),
+                create_request(
+                    REQUEST_1,
+                    DOCUMENT_1,
+                    state=RequestState.TODO,
+                    created=_future(days=1),
+                ),
+                create_request(
+                    REQUEST_2, DOCUMENT_0, state=RequestState.REJECTED
                 ),
             ],
         )
@@ -1041,6 +1060,49 @@ def test_uploads():
     # invalid cursor
     cursor.kind = CursorKind.ORDER
     result = _upload_filter_query("", cursor=f'"{cursor}"')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def test_exam_requests_by_id():
+    query = f"""
+        {{
+            examRequestsById(ids: ["{str(REQUEST_1)}",
+                "{str(uuid.uuid4())}",
+                "{str(REQUEST_2)}",
+                "{str(REQUEST_0)}"]) {{
+                id
+                state
+                created
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_REQUESTS_BY_ID)
+    ).data["examRequestsById"]
+
+    assert _restrict(result, ["id", "state"]) == [
+        {"id": to_data(REQUEST_1), "state": to_data(RequestState.TODO)},
+        None,
+        {"id": to_data(REQUEST_2), "state": to_data(RequestState.REJECTED)},
+        {"id": to_data(REQUEST_0), "state": to_data(RequestState.NEW)},
+    ]
+
+    result = schema.execute_sync(query, context_value=_context())
+    assert _permission_denied(result)
+
+    query = """
+        {
+            examRequestsById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_REQUESTS_BY_ID)
+    )
     assert result.data is None
     assert len(result.errors) > 0
 

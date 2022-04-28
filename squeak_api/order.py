@@ -523,6 +523,14 @@ class ExamRequest:
         self.state = state
         self.created = created
 
+    @staticmethod
+    def from_db(row: Any) -> ExamRequest:
+        return ExamRequest(
+            RequestId(row.request_id),
+            RequestState.from_db_str(row.state),
+            row.created,
+        )
+
 
 @gql_enum
 class RequestState(Enum):

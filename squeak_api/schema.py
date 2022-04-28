@@ -12,17 +12,17 @@ from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
 from .database import (InitializeDBSchema, deposit_lecture, deposits,
                        document_examiner, document_lecture, documents,
-                       examiners, lectures, order_examiner, order_lecture,
-                       orders, uploads_unified)
+                       exam_requests, examiners, lectures, order_examiner,
+                       order_lecture, orders, uploads_unified)
 from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
-                    Order, OrderCursor, OrderFilter, UploadCursor,
+                    ExamRequest, Order, OrderCursor, OrderFilter, UploadCursor,
                     UploadFilter)
 from .permission import Permission
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, Money,
-                      OrderId, UploadId)
+                      OrderId, RequestId, UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import ExplicitError, MaskErrors
@@ -535,6 +535,33 @@ class Query:
                 cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
 
         return UploadCursor(result, cursor)
+
+    @gql_field(perm=Permission.QUERY_REQUESTS_BY_ID)
+    def exam_requests_by_id(
+        self, ids: List[RequestId]
+    ) -> List[Optional[ExamRequest]]:
+        """
+        Returns the exam requests with the specified ids. If no request
+        with that id exists, the corresponding entry in the list is null.
+        """
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    exam_requests.c.request_id,
+                    exam_requests.c.state,
+                    exam_requests.c.created,
+                )
+                .select_from(exam_requests)
+                .where(exam_requests.c.request_id.in_(ids))
+            )
+            result = connection.execute(stmt)
+
+            mapping = {}
+            for row in result:
+                mapping[row.request_id] = ExamRequest.from_db(row)
+
+        return [mapping.get(id) for id in ids]
 
 
 schema = strawberry.Schema(
