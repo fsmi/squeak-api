@@ -8,13 +8,14 @@ from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
-               Lecture, LectureId, OrderId, UploadId)
+               Lecture, LectureId, OrderId, RequestId, UploadId)
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
-                      load_document_of_upload, load_documents_of_order,
-                      load_examiners_of_document, load_examiners_of_order,
-                      load_faculty_of_lecture, load_lectures_of_deposit,
-                      load_lectures_of_document, load_lectures_of_order)
+                      load_document_of_request, load_document_of_upload,
+                      load_documents_of_order, load_examiners_of_document,
+                      load_examiners_of_order, load_faculty_of_lecture,
+                      load_lectures_of_deposit, load_lectures_of_document,
+                      load_lectures_of_order)
 from .permission import Permission
 
 
@@ -50,6 +51,7 @@ class GQLContext:
     num_documents_and_pages_of_order: DataLoader[OrderId, Tuple[int, int]]
     lectures_of_deposit: DataLoader[DepositId, List[Lecture]]
     document_of_upload: DataLoader[UploadId, Document]
+    document_of_request: DataLoader[RequestId, Document]
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
 
 
@@ -66,6 +68,7 @@ def create_context(user: UserContext) -> GQLContext:
     )
     lectures_of_deposit = DataLoader(load_fn=load_lectures_of_deposit)
     document_of_upload = DataLoader(load_fn=load_document_of_upload)
+    document_of_request = DataLoader(load_fn=load_document_of_request)
     deposit_of_upload = DataLoader(load_fn=load_deposit_of_upload)
 
     # the faculty of a document is not stored separately
@@ -95,6 +98,7 @@ def create_context(user: UserContext) -> GQLContext:
         num_documents_and_pages_of_order,
         lectures_of_deposit,
         document_of_upload,
+        document_of_request,
         deposit_of_upload,
     )
 

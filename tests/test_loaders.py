@@ -11,14 +11,15 @@ from squeak_api import Money, database
 from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
-                                 document_lecture, documents, examiners,
-                                 faculties, lecture_alias, lectures,
+                                 document_lecture, documents, exam_requests,
+                                 examiners, faculties, lecture_alias, lectures,
                                  order_document, orders, uploads)
 from squeak_api.document import (Document, Examiner, Faculty, Lecture,
                                  OralExam, WrittenExam)
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_aliases_of_lecture,
                                 load_deposit_of_upload,
+                                load_document_of_request,
                                 load_document_of_upload,
                                 load_documents_of_order,
                                 load_examiners_of_document,
@@ -27,11 +28,11 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document,
                                 load_lectures_of_order)
-from squeak_api.order import (Deposit, DocumentUpload, Order, OrderState,
-                              UploadState)
+from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
+                              OrderState, RequestState, UploadState)
 
 from .test_db import (create_deposit, create_document, create_lecture,
-                      create_upload, setup_db)
+                      create_request, create_upload, setup_db)
 from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
@@ -50,6 +51,8 @@ DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
+REQUEST_0 = uuid.uuid4()
+REQUEST_1 = uuid.uuid4()
 ORDER_X = uuid.uuid4()
 
 
@@ -128,6 +131,13 @@ def setup_data():
             [
                 create_upload(UPLOAD_0, DOCUMENT_0),
                 create_upload(UPLOAD_1, DOCUMENT_2, DEPOSIT_0),
+            ],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [
+                create_request(REQUEST_0, DOCUMENT_1),
+                create_request(REQUEST_1, DOCUMENT_0),
             ],
         )
         con.execute(
@@ -338,6 +348,18 @@ async def test_load_document_of_upload():
 
 
 @pytest.mark.asyncio
+async def test_load_document_of_request():
+    document_list = await load_document_of_request([REQUEST_0, REQUEST_1])
+    assert len(document_list) == 2
+    assert document_list[0].id == DOCUMENT_1
+    assert document_list[1].id == DOCUMENT_0
+
+    document_list = await load_document_of_request([REQUEST_0])
+    assert len(document_list) == 1
+    assert document_list[0].id == DOCUMENT_1
+
+
+@pytest.mark.asyncio
 async def test_load_deposit_of_upload():
     deposit_list = await load_deposit_of_upload([UPLOAD_0, UPLOAD_1])
     assert len(deposit_list) == 2
@@ -371,6 +393,10 @@ async def test_gql_query():
             return DocumentUpload(
                 UPLOAD_1, None, UploadState.PENDING, datetime.now()
             )
+
+        @strawberry.field
+        def request(self) -> ExamRequest:
+            return ExamRequest(REQUEST_0, RequestState.NEW, datetime.now())
 
     schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
     query = """
@@ -416,6 +442,11 @@ async def test_gql_query():
                     id
                 }
             }
+            request {
+                document {
+                    id
+                }
+            }
         }
         """
 
@@ -456,4 +487,7 @@ async def test_gql_query():
         assert result["upload"] == {
             "document": {"id": str(DOCUMENT_2)},
             "deposit": {"id": str(DEPOSIT_0)},
+        }
+        assert result["request"] == {
+            "document": {"id": str(DOCUMENT_1)},
         }

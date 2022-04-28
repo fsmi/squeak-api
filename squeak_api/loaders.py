@@ -11,11 +11,12 @@ from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
-               Lecture, LectureId, OrderId, Semester, UploadId, database)
+               Lecture, LectureId, OrderId, RequestId, Semester, UploadId,
+               database)
 from .database import (deposit_lecture, deposits, document_examiner,
-                       document_lecture, documents, examiners, faculties,
-                       lecture_alias, lectures, order_document, order_examiner,
-                       order_lecture, uploads)
+                       document_lecture, documents, exam_requests, examiners,
+                       faculties, lecture_alias, lectures, order_document,
+                       order_examiner, order_lecture, uploads)
 from .document import (Document, OralExam, OralExamType, Rating, SolutionType,
                        WrittenExam, WrittenExamType)
 from .order import Deposit
@@ -192,6 +193,50 @@ async def _load_examiners(
     return [mapping[id] for id in keys]
 
 
+async def _load_associated_document(
+    keys: Sequence[UUID], main_table: Table, id_column: str
+) -> List[Document]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                main_table.c[id_column],
+                documents.c.document_id,
+                documents.c.exam_date,
+                documents.c.semester,
+                documents.c.public_comment,
+                documents.c.internal_comment,
+                documents.c.document_type,
+                documents.c.file_exists,
+                documents.c.num_pages,
+                documents.c.published_on,
+                documents.c.downloadable,
+                documents.c.rating,
+                documents.c.last_updated,
+                documents.c.data,
+            )
+            .select_from(
+                main_table.join(
+                    documents,
+                    main_table.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(main_table.c[id_column].in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (
+            u_id, d_id, date, semester, p_comm, i_comm, d_type, f_exists,
+            n_pages, p_on, downloadable, rating, l_updated, data
+        ) in result:
+            mapping[u_id] = document_from_db_values(
+                d_id, date, semester, p_comm, i_comm, d_type, f_exists,
+                n_pages, p_on, downloadable, rating, l_updated, data
+            )
+
+    return [mapping[id] for id in keys]
+
+
 async def load_lectures_of_document(
     keys: List[DocumentId],
 ) -> List[List[Lecture]]:
@@ -326,45 +371,11 @@ async def load_lectures_of_deposit(
 
 
 async def load_document_of_upload(keys: List[UploadId]) -> List[Document]:
-    with database.connect() as connection:
-        stmt = (
-            select(
-                uploads.c.upload_id,
-                documents.c.document_id,
-                documents.c.exam_date,
-                documents.c.semester,
-                documents.c.public_comment,
-                documents.c.internal_comment,
-                documents.c.document_type,
-                documents.c.file_exists,
-                documents.c.num_pages,
-                documents.c.published_on,
-                documents.c.downloadable,
-                documents.c.rating,
-                documents.c.last_updated,
-                documents.c.data,
-            )
-            .select_from(
-                uploads.join(
-                    documents,
-                    uploads.c.document_id == documents.c.document_id,
-                )
-            )
-            .where(uploads.c.upload_id.in_(keys))
-        )
-        result = connection.execute(stmt)
+    return await _load_associated_document(keys, uploads, "upload_id")
 
-        mapping = {}
-        for (
-            u_id, d_id, date, semester, p_comm, i_comm, d_type, f_exists,
-            n_pages, p_on, downloadable, rating, l_updated, data
-        ) in result:
-            mapping[u_id] = document_from_db_values(
-                d_id, date, semester, p_comm, i_comm, d_type, f_exists,
-                n_pages, p_on, downloadable, rating, l_updated, data
-            )
 
-    return [mapping[id] for id in keys]
+async def load_document_of_request(keys: List[RequestId]) -> List[Document]:
+    return await _load_associated_document(keys, exam_requests, "request_id")
 
 
 async def load_deposit_of_upload(

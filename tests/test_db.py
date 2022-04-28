@@ -155,6 +155,20 @@ def create_upload(
     }
 
 
+def create_request(
+    request_id: UUID,
+    document_id: UUID,
+    state: RequestState = RequestState.NEW,
+    created: datetime = datetime.now(),
+):
+    return {
+        "request_id": request_id,
+        "document_id": document_id,
+        "state": state.to_db_str(),
+        "created": created,
+    }
+
+
 def _possible_enum_vals(enum_name: str):
     with database.connect() as con:
         return con.execute(

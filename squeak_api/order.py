@@ -504,6 +504,10 @@ class ExamRequest:
     state: RequestState
     created: datetime.datetime
 
+    @gql_field
+    async def document(self, info: Info[GQLContext, Any]) -> Document:
+        return await info.context.document_of_request.load(self.id)
+
     def __init__(
         self,
         id: RequestId,
