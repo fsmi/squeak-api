@@ -8,8 +8,8 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from .database import (deposit_lecture, deposits, order_examiner,
-                       order_lecture, orders, uploads_unified)
+from .database import (deposit_lecture, deposits, exam_requests,
+                       order_examiner, order_lecture, orders, uploads_unified)
 from .document import Document, DocumentFilter, Examiner, Lecture, OralExamType
 from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
                       RequestId, Semester, UploadId)
@@ -529,6 +529,72 @@ class ExamRequest:
             RequestId(row.request_id),
             RequestState.from_db_str(row.state),
             row.created,
+        )
+
+
+@gql_type
+class ExamRequestCursor:
+    results: List[ExamRequest]
+    cursor: Optional[Cursor]
+
+    def __init__(
+        self, results: List[ExamRequest], cursor: Optional[Cursor]
+    ):
+        assert not cursor or isinstance(cursor, Cursor)
+        self.results = results
+        self.cursor = cursor
+
+
+@gql_input
+class ExamRequestFilter:
+    """
+    Defines a filter for exam requests. Exactly one of the fields must be
+    present. It is possible to filter by document data via the according
+    field.
+    """
+
+    state: Optional[List[RequestState]]
+    createdBefore: Optional[datetime.datetime]
+    createdAfter: Optional[datetime.datetime]
+    document: Optional[DocumentFilter] = gql_field(
+        """
+        Applies the filter to the associated document of the exam request.
+        """
+    )
+
+    def __init__(
+        self,
+        state: Optional[List[RequestState]] = None,
+        createdBefore: Optional[datetime.datetime] = None,
+        createdAfter: Optional[datetime.datetime] = None,
+        document: Optional[DocumentFilter] = None,
+    ):
+        self.state = state
+        self.createdBefore = createdBefore
+        self.createdAfter = createdAfter
+        self.document = document
+
+    def transform(self) -> Any:
+        document_filter = None
+        if self.document is not None:
+            document_filter = FilterClause(self.document.transform())
+        return createFilter(
+            inListClause(
+                exam_requests.c.state,
+                self.state,
+                RequestState.to_db_str,
+            ),
+            comparisonClause(
+                exam_requests.c.created,
+                self.createdBefore,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                exam_requests.c.created,
+                self.createdAfter,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            document_filter,
         )
 
 

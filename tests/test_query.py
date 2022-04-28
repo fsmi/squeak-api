@@ -1107,6 +1107,115 @@ def test_exam_requests_by_id():
     assert len(result.errors) > 0
 
 
+def _request_filter_query(
+    filter: str,
+    count: int = 10,
+    cursor="null",
+    permission=Permission.QUERY_REQUESTS,
+):
+    query = f"""
+        {{
+            examRequests(cursor: {cursor}, filters: [{filter}],
+                         count: {count}) {{
+                results {{
+                    id
+                    state
+                    created
+                }}
+                cursor
+            }}
+        }}
+        """
+    return schema.execute_sync(query, context_value=_context(permission))
+
+
+def test_exam_requests():
+    future = _future(days=5)
+
+    result = _request_filter_query(
+        f'{{createdBefore: "{future.isoformat()}"}}'
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_1)},
+        {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == []
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query(
+        f'{{state: [TODO]}}, {{createdBefore: "{future.isoformat()}"}}'
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_1)}
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query("{state: [NEW, REJECTED]}")
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query(f'{{document: {{id: "{DOCUMENT_0}"}}}}')
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_2)}
+    ]
+    assert r_cursor["cursor"] is None
+
+    # permission
+    result = _request_filter_query("{ }", permission=None)
+    assert _permission_denied(result)
+
+    # error cases
+    result = _request_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _request_filter_query(
+        f'{{createdAfter: "{future.isoformat()}", state: [NEW]}}'
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    result = _request_filter_query(
+        f'{{state: [NEW], document: {{id: "{DOCUMENT_0}"}}}}'
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _request_filter_query("", count=1)
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)}
+    ]
+    assert r_cursor["cursor"] is not None
+    cursor = Cursor.parse(r_cursor["cursor"])
+    result = _request_filter_query("", cursor=f'"{cursor}"')
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_1)},
+        {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
+    # invalid cursor
+    cursor.kind = CursorKind.ORDER
+    result = _request_filter_query("", cursor=f'"{cursor}"')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
 def _deposit_query_for_filter(filter: Any):
     list = []
     stmt = deposits.select().where(filter)

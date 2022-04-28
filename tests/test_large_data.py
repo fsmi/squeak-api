@@ -7,14 +7,14 @@ from sqlalchemy.sql.expression import select
 from squeak_api import Cursor, database
 from squeak_api.context import UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
-                                 document_lecture, documents, examiners,
-                                 faculties, lectures, order_document, orders,
-                                 uploads)
+                                 document_lecture, documents, exam_requests,
+                                 examiners, faculties, lectures,
+                                 order_document, orders, uploads)
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 
 from .test_db import (create_deposit, create_document, create_lecture,
-                      create_upload, setup_db)
+                      create_request, create_upload, setup_db)
 
 FACULTY = uuid.uuid4()
 LECTURE = uuid.uuid4()
@@ -23,6 +23,7 @@ DOCUMENT = uuid.uuid4()
 ORDER = uuid.uuid4()
 DEPOSIT = uuid.uuid4()
 UPLOAD = uuid.uuid4()
+REQUEST = uuid.uuid4()
 
 NUM_ENTRIES = 300
 
@@ -110,6 +111,17 @@ def setup_data():
             uploads.insert(),
             [
                 create_upload(uuid.uuid4(), _document_ids[i])
+                for i in range(0, NUM_ENTRIES)
+            ],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [create_request(REQUEST, DOCUMENT)],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [
+                create_request(uuid.uuid4(), _document_ids[i])
                 for i in range(0, NUM_ENTRIES)
             ],
         )
@@ -229,6 +241,24 @@ def test_uploads_pagination():
 
     result = _filter_query("uploads", cursor=f'"{cursor}"', count=50)
     d_cursor = result.data["uploads"]
+    result_list_2 = d_cursor["results"]
+    assert len(result_list_2) == 50
+    assert d_cursor["cursor"] is not None
+
+    for el in result_list_2:
+        assert el not in result_list_1
+
+
+def test_exam_requests_pagination():
+    result = _filter_query("examRequests", count=300)
+    d_cursor = result.data["examRequests"]
+    result_list_1 = d_cursor["results"]
+    assert len(result_list_1) == 100
+    assert d_cursor["cursor"] is not None
+    cursor = Cursor.parse(d_cursor["cursor"])
+
+    result = _filter_query("examRequests", cursor=f'"{cursor}"', count=50)
+    d_cursor = result.data["examRequests"]
     result_list_2 = d_cursor["results"]
     assert len(result_list_2) == 50
     assert d_cursor["cursor"] is not None

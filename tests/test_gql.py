@@ -16,7 +16,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         WrittenExamCursor, WrittenExamType)
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
-from squeak_api.order import ExamRequest, RequestState
+from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
 
 
@@ -696,6 +696,8 @@ def test_exam_request():
         ("depositCursor", CursorKind.DEPOSIT, True),
         ("uploadCursor", CursorKind.UPLOAD, False),
         ("uploadCursor", CursorKind.UPLOAD, True),
+        ("requestCursor", CursorKind.REQUEST, False),
+        ("requestCursor", CursorKind.REQUEST, True),
     ],
 )
 def test_cursor_types(field_name, cursor_kind, use_none):
@@ -742,6 +744,10 @@ def test_cursor_types(field_name, cursor_kind, use_none):
         @strawberry.field
         def upload_cursor(self) -> UploadCursor:
             return UploadCursor([], cursor)
+
+        @strawberry.field
+        def request_cursor(self) -> ExamRequestCursor:
+            return ExamRequestCursor([], cursor)
 
     schema = strawberry.Schema(query=Query)
 

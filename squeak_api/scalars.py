@@ -210,6 +210,7 @@ class CursorKind(Enum):
     DOCUMENT = "document"
     ORDER = "order"
     UPLOAD = "upload"
+    REQUEST = "request"
     DEPOSIT = "deposit"
 
 

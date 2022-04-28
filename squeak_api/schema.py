@@ -18,8 +18,8 @@ from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
                        OralExam, WrittenExam)
 from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
-                    ExamRequest, Order, OrderCursor, OrderFilter, UploadCursor,
-                    UploadFilter)
+                    ExamRequest, ExamRequestCursor, ExamRequestFilter, Order,
+                    OrderCursor, OrderFilter, UploadCursor, UploadFilter)
 from .permission import Permission
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, Money,
                       OrderId, RequestId, UploadId)
@@ -562,6 +562,90 @@ class Query:
                 mapping[row.request_id] = ExamRequest.from_db(row)
 
         return [mapping.get(id) for id in ids]
+
+    @gql_field(perm=Permission.QUERY_REQUESTS)
+    def exam_requests(
+        self,
+        filters: List[ExamRequestFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> ExamRequestCursor:
+        """
+        Returns all exam requests that satisfy every specified filter in the
+        given list. The returned exam requests are sorted by time of creation
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        # never return more than 100, but add lookahead of 1 for pagination
+        limit = min(count, 100) + 1
+        clauses = [f.transform() for f in filters]
+
+        if cursor is not None:
+            clauses.append(
+                _elementsAfterCursorClause(
+                    cursor,
+                    CursorKind.REQUEST,
+                    exam_requests.c.created,
+                    exam_requests.c.request_id,
+                )
+            )
+        condition = conjunction(clauses)
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    exam_requests.c.request_id,
+                    exam_requests.c.state,
+                    exam_requests.c.created,
+                )
+                # columns for DISTINCT ON must correspond to ORDER BY
+                .distinct(
+                    exam_requests.c.created, exam_requests.c.request_id
+                )
+                .select_from(
+                    exam_requests.join(
+                        documents,
+                        exam_requests.c.document_id
+                        == documents.c.document_id,
+                    )
+                    .join(
+                        document_lecture,
+                        documents.c.document_id
+                        == document_lecture.c.document_id,
+                    )
+                    .join(
+                        document_examiner,
+                        documents.c.document_id
+                        == document_examiner.c.document_id,
+                    )
+                    .join(
+                        lectures,
+                        document_lecture.c.lecture_id == lectures.c.lecture_id,
+                    )
+                )
+                .where(condition)
+                .order_by(
+                    desc(exam_requests.c.created),
+                    exam_requests.c.request_id,
+                )
+                .limit(limit)
+            )
+            cursor = None
+            result = [
+                ExamRequest.from_db(row) for row in connection.execute(stmt)
+            ]
+            if len(result) == limit:
+                # we need to paginate the result, using the last row as cursor
+                last = result[-1]
+                result = result[:-1]
+                cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
+
+        return ExamRequestCursor(result, cursor)
 
 
 schema = strawberry.Schema(
