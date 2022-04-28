@@ -115,17 +115,21 @@ class OrderFilter:
     Exactly one of the fields must be present.
     """
 
-    tag: Optional[str]
-    """Any order where the tag matches the given pattern."""
+    tag: Optional[str] = gql_field(
+        """Any order where the tag matches the given pattern."""
+    )
 
-    tag_is_present: Optional[bool]
-    """Whether the tag is null."""
+    tag_is_present: Optional[bool] = gql_field(
+        """Whether the tag is null."""
+    )
 
-    lectures: Optional[List[LectureId]]
-    """Any order where one of its lectures is in this list."""
+    lectures: Optional[List[LectureId]] = gql_field(
+        """Any order where one of its lectures is in this list."""
+    )
 
-    examiners: Optional[List[ExaminerId]]
-    """Any order where one of its examiners is in this list."""
+    examiners: Optional[List[ExaminerId]] = gql_field(
+        """Any order where one of its examiners is in this list."""
+    )
 
     state: Optional[List[OrderState]]
     createdBefore: Optional[datetime.datetime]
@@ -263,11 +267,13 @@ class DepositFilter:
     Exactly one of the fields must be present.
     """
 
-    tag: Optional[str]
-    """Any deposit where the tag matches the given pattern."""
+    tag: Optional[str] = gql_field(
+        """Any deposit where the tag matches the given pattern."""
+    )
 
-    lectures: Optional[List[LectureId]]
-    """Any deposit where one of its lectures is in this list."""
+    lectures: Optional[List[LectureId]] = gql_field(
+        """Any deposit where one of its lectures is in this list."""
+    )
 
     createdBefore: Optional[datetime.datetime]
     createdAfter: Optional[datetime.datetime]
@@ -396,17 +402,20 @@ class UploadFilter:
     It is possible to filter by document data via the according field.
     """
 
-    tag: Optional[str]
-    """Any upload where the tag matches the given pattern."""
+    tag: Optional[str] = gql_field(
+        """Any upload where the tag matches the given pattern."""
+    )
 
-    tag_is_present: Optional[bool]
-    """Whether the tag is null."""
+    tag_is_present: Optional[bool] = gql_field(
+        """Whether the tag is null."""
+    )
 
     state: Optional[List[UploadState]]
     createdBefore: Optional[datetime.datetime]
     createdAfter: Optional[datetime.datetime]
-    document: Optional[DocumentFilter]
-    """Applies the filter to the associated document of the upload."""
+    document: Optional[DocumentFilter] = gql_field(
+        """Applies the filter to the associated document of the upload."""
+    )
 
     def __init__(
         self,

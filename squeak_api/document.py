@@ -184,20 +184,25 @@ class DocumentFilter:
     published_after: Optional[datetime.date]
     document_type: Optional[List[DocumentType]]
 
-    lectures: Optional[List[LectureId]]
-    """Any document where one of its lectures is in this list."""
+    lectures: Optional[List[LectureId]] = gql_field(
+        """Any document where one of its lectures is in this list."""
+    )
 
-    examiners: Optional[List[ExaminerId]]
-    """Any document where one of its examiners is in this list."""
+    examiners: Optional[List[ExaminerId]] = gql_field(
+        """Any document where one of its examiners is in this list."""
+    )
 
-    public: Optional[bool]
-    """Whether the document is publicly visible."""
+    public: Optional[bool] = gql_field(
+        """Whether the document is publicly visible."""
+    )
 
-    downloadable: Optional[bool]
-    """Whether the file is publicly downloadable without permissions."""
+    downloadable: Optional[bool] = gql_field(
+        """Whether the file is publicly downloadable without permissions."""
+    )
 
-    written_solution_type: Optional[List[SolutionType]]
-    """Applied to WrittenExams only."""
+    written_solution_type: Optional[List[SolutionType]] = gql_field(
+        """Applied to WrittenExams only."""
+    )
 
     def __init__(
         self,
