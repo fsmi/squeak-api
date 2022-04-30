@@ -190,9 +190,9 @@ def setup_data():
 
 @pytest.mark.asyncio
 async def test_load_lectures_of_document():
-    gbi = Lecture(LECTURE_0, "GBI", "")
-    algo = Lecture(LECTURE_1, "Algo", "")
-    la = Lecture(LECTURE_2, "LA", "")
+    gbi = Lecture(LECTURE_0, "GBI", True, "")
+    algo = Lecture(LECTURE_1, "Algo", True, "")
+    la = Lecture(LECTURE_2, "LA", True, "")
 
     lecture_list = await load_lectures_of_document(
         [DOCUMENT_0, DOCUMENT_1, DOCUMENT_2]
@@ -257,9 +257,9 @@ async def test_load_faculty_of_lecture():
 
 @pytest.mark.asyncio
 async def test_load_lectures_of_order():
-    gbi = Lecture(LECTURE_0, "GBI", "")
-    algo = Lecture(LECTURE_1, "Algo", "")
-    la = Lecture(LECTURE_2, "LA", "")
+    gbi = Lecture(LECTURE_0, "GBI", True, "")
+    algo = Lecture(LECTURE_1, "Algo", True, "")
+    la = Lecture(LECTURE_2, "LA", True, "")
 
     lecture_list = await load_lectures_of_order([ORDER_1, ORDER_0])
     assert len(lecture_list) == 2
@@ -294,9 +294,9 @@ async def test_load_examiners_of_order():
 
 @pytest.mark.asyncio
 async def test_load_lectures_of_deposit():
-    gbi = Lecture(LECTURE_0, "GBI", "")
-    algo = Lecture(LECTURE_1, "Algo", "")
-    la = Lecture(LECTURE_2, "LA", "")
+    gbi = Lecture(LECTURE_0, "GBI", True, "")
+    algo = Lecture(LECTURE_1, "Algo", True, "")
+    la = Lecture(LECTURE_2, "LA", True, "")
 
     lecture_list = await load_lectures_of_deposit([DEPOSIT_0, DEPOSIT_1])
     assert len(lecture_list) == 2

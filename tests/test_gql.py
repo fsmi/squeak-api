@@ -95,8 +95,11 @@ def test_semester_repr():
 
 def test_lecture_repr():
     id = LectureId(uuid.uuid1(0, 0))
-    lecture = Lecture(id, "LA", None)
-    assert repr(lecture) == f"<Lecture: id={id}, display_name=LA>"
+    lecture = Lecture(id, "LA", True, None)
+    assert (
+        repr(lecture)
+        == f"<Lecture: id={id}, display_name=LA, validated=True>"
+    )
 
 
 def test_serialize_money():

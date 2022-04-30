@@ -39,15 +39,19 @@ def _into_tuples(
 def _lecture_list(
     l_ids: List[UUID],
     l_names: List[str],
+    l_validated: List[bool],
     l_comments: List[str],
 ) -> List[Lecture]:
     return [
         Lecture(
             LectureId(l_id),
             l_name,
+            valid,
             comment,
         )
-        for l_id, (l_name, comment) in _into_tuples(l_ids, l_names, l_comments)
+        for l_id, (l_name, valid, comment) in _into_tuples(
+            l_ids, l_names, l_validated, l_comments
+        )
     ]
 
 
@@ -138,6 +142,9 @@ async def _load_lectures(
                     lectures.c.name,
                 ),
                 func.array_agg(
+                    lectures.c.validated,
+                ),
+                func.array_agg(
                     lectures.c.comment,
                 ),
             )
@@ -153,8 +160,10 @@ async def _load_lectures(
         result = connection.execute(stmt)
 
         mapping = {}
-        for d_id, l_ids, l_names, l_comments in result:
-            current_lectures = _lecture_list(l_ids, l_names, l_comments)
+        for d_id, l_ids, l_names, l_validated, l_comments in result:
+            current_lectures = _lecture_list(
+                l_ids, l_names, l_validated, l_comments
+            )
             mapping[d_id] = current_lectures
 
     return [mapping[id] for id in keys]

@@ -375,6 +375,7 @@ class Lecture:
 
     id: LectureId
     display_name: str
+    validated: bool
     comment: Optional[str]
 
     @gql_field
@@ -389,19 +390,25 @@ class Lecture:
         self,
         id: LectureId,
         display_name: str,
+        validated: bool,
         comment: Optional[str],
     ):
         assert (
             isinstance(id, UUID)
             and isinstance(display_name, str)
+            and isinstance(validated, bool)
             and (not comment or isinstance(comment, str))
         )
         self.id = id
         self.display_name = display_name
+        self.validated = validated
         self.comment = comment
 
     def __repr__(self) -> str:
-        return f"<Lecture: id={self.id}, display_name={self.display_name}>"
+        return (
+            f"<Lecture: id={self.id}, display_name={self.display_name}, "
+            f"validated={self.validated}>"
+        )
 
 
 @gql_type

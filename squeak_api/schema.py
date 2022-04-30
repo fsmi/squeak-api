@@ -80,12 +80,15 @@ class Query:
 
         with database.connect() as connection:
             stmt = select(
-                lectures.c.lecture_id, lectures.c.name, lectures.c.comment
+                lectures.c.lecture_id,
+                lectures.c.name,
+                lectures.c.validated,
+                lectures.c.comment,
             ).select_from(lectures)
             result = connection.execute(stmt)
             return [
-                Lecture(LectureId(id), name, comment)
-                for id, name, comment in result
+                Lecture(LectureId(id), name, validated, comment)
+                for id, name, validated, comment in result
             ]
 
     @gql_field

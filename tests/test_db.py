@@ -84,10 +84,13 @@ def setup_db(cls=None, *, dbname, initialize_schema=True):
     return wrap(cls)
 
 
-def create_lecture(id: UUID, name: str, faculty_id: UUID, comment: str = ""):
+def create_lecture(
+    id: UUID, name: str, faculty_id: UUID, validated=True, comment: str = ""
+):
     return {
         "lecture_id": id,
         "name": name,
+        "validated": validated,
         "comment": comment,
         "faculty_id": faculty_id,
     }

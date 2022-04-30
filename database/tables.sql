@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS lectures (
 	lecture_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	name varchar(255) NOT NULL UNIQUE,
 	comment text DEFAULT '' NOT NULL,
+	validated boolean DEFAULT false NOT NULL,
 	faculty_id uuid REFERENCES faculties NOT NULL
 );
 
