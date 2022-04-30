@@ -75,8 +75,11 @@ class Query:
         return Config()
 
     @gql_field
-    def lectures(self) -> List[Lecture]:
-        """Returns a list of all available lectures."""
+    def lectures(self, validated: Optional[bool] = True) -> List[Lecture]:
+        """
+        Returns a list of all available lectures. It is possible to filter for
+        lectures that are (not) validated. With null, no filter is applied.
+        """
 
         with database.connect() as connection:
             stmt = select(
@@ -85,12 +88,19 @@ class Query:
                 lectures.c.validated,
                 lectures.c.comment,
             ).select_from(lectures)
+
+            if validated is not None:
+                stmt = stmt.where(lectures.c.validated == validated)
             result = connection.execute(stmt)
             return [Lecture.from_db(row) for row in result]
 
     @gql_field
-    def examiners(self) -> List[Examiner]:
-        """Returns a list of all available examiners."""
+    def examiners(self, validated: Optional[bool] = True) -> List[Examiner]:
+        """
+        Returns a list of all available examiners. It is possible to filter
+        for examiners that are (not) validated. With null, no filter is
+        applied.
+        """
 
         with database.connect() as connection:
             stmt = select(
@@ -100,6 +110,9 @@ class Query:
                 examiners.c.prename,
                 examiners.c.institute,
             ).select_from(examiners)
+
+            if validated is not None:
+                stmt = stmt.where(examiners.c.validated == validated)
             result = connection.execute(stmt)
             return [Examiner.from_db(row) for row in result]
 

@@ -28,8 +28,10 @@ FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
+LECTURE_2 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+EXAMINER_2 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
@@ -95,6 +97,9 @@ def setup_data():
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
                 create_lecture(LECTURE_1, "LA", FACULTY_1, comment="xyz"),
+                create_lecture(
+                    LECTURE_2, "HM III", FACULTY_0, validated=False
+                ),
             ],
         )
         con.execute(
@@ -102,6 +107,7 @@ def setup_data():
             [
                 create_examiner(EXAMINER_0, "Prof. X", institute="IT"),
                 create_examiner(EXAMINER_1, "Y", prename="Dr."),
+                create_examiner(EXAMINER_2, "Mr. X", validated=False),
             ],
         )
         con.execute(
@@ -270,6 +276,19 @@ def test_lectures():
         result, ["id", "comment"]
     )
 
+    query = """{ lectures(validated: null) { id } }"""
+    result = schema.execute_sync(query).data["lectures"]
+    assert len(result) == 3
+    assert (
+        {"id": str(LECTURE_0)} in result
+        and {"id": str(LECTURE_1)} in result
+        and {"id": str(LECTURE_2)} in result
+    )
+
+    query = """{ lectures(validated: false) { id } }"""
+    result = schema.execute_sync(query).data["lectures"]
+    assert result == [{"id": str(LECTURE_2)}]
+
 
 def test_examiners():
     query = """
@@ -299,6 +318,19 @@ def test_examiners():
         "institute": None,
         "displayName": "Dr. Y",
     } in _restrict(result, ["id", "institute", "displayName"])
+
+    query = """{ examiners(validated: null) { id } }"""
+    result = schema.execute_sync(query).data["examiners"]
+    assert len(result) == 3
+    assert (
+        {"id": str(EXAMINER_0)} in result
+        and {"id": str(EXAMINER_1)} in result
+        and {"id": str(EXAMINER_2)} in result
+    )
+
+    query = """{ examiners(validated: false) { id } }"""
+    result = schema.execute_sync(query).data["examiners"]
+    assert result == [{"id": str(EXAMINER_2)}]
 
 
 def _price_query(
