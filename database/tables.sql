@@ -43,6 +43,18 @@ CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 		) AND NOT NEW.file_exists THEN
 			RAISE EXCEPTION '[upload_file_deleted] Tried to delete file of document with id %, although it is an upload.', NEW.document_id;
 		END IF;
+		IF NEW.published_on IS NOT NULL
+			AND EXISTS (SELECT FROM document_lecture
+						JOIN lectures ON document_lecture.lecture_id = lectures.lecture_id
+						WHERE document_id = NEW.document_id AND NOT lectures.validated) THEN
+			RAISE EXCEPTION '[lecture_not_validated] Tried to make document with id % public, but has a non-validated lecture.', NEW.document_id;
+		END IF;
+		IF NEW.published_on IS NOT NULL
+			AND EXISTS (SELECT FROM document_examiner
+						JOIN examiners ON document_examiner.examiner_id = examiners.examiner_id
+						WHERE document_id = NEW.document_id AND NOT examiners.validated) THEN
+			RAISE EXCEPTION '[examiner_not_validated] Tried to make document with id % public, but has a non-validated examiner.', NEW.document_id;
+		END IF;
 		RETURN NEW;
 	END;
 $$ LANGUAGE plpgsql;
@@ -153,6 +165,17 @@ CREATE TABLE IF NOT EXISTS faculties (
 );
 
 
+CREATE OR REPLACE FUNCTION do_not_invalidate() RETURNS trigger AS $$
+	BEGIN
+		IF OLD.validated AND NOT NEW.validated THEN
+			RAISE EXCEPTION '[invalidated] Lectures or examiners can not be invalidated.';
+			-- Note: Otherwise we would need to check that the invalidated lecture/examiner
+			-- does not belong to any public document.
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
 CREATE TABLE IF NOT EXISTS lectures (
 	lecture_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	name varchar(255) NOT NULL UNIQUE,
@@ -161,6 +184,10 @@ CREATE TABLE IF NOT EXISTS lectures (
 	faculty_id uuid REFERENCES faculties NOT NULL,
 	CONSTRAINT non_empty_name CHECK (name != '')
 );
+
+CREATE CONSTRAINT TRIGGER lectures_invalidate
+	AFTER UPDATE ON lectures FOR EACH ROW
+	EXECUTE FUNCTION do_not_invalidate();
 
 
 CREATE TABLE IF NOT EXISTS examiners (
@@ -172,6 +199,10 @@ CREATE TABLE IF NOT EXISTS examiners (
 	UNIQUE(name, prename, institute),
 	CONSTRAINT non_empty_name CHECK (name != '')
 );
+
+CREATE CONSTRAINT TRIGGER examiners_invalidate
+	AFTER UPDATE ON examiners FOR EACH ROW
+	EXECUTE FUNCTION do_not_invalidate();
 
 
 CREATE TABLE IF NOT EXISTS deposit_lecture (
@@ -225,6 +256,27 @@ CREATE CONSTRAINT TRIGGER document_lecture_delete
 	FOR EACH ROW
 	EXECUTE FUNCTION document_deleted_or_has_lecture();
 
+CREATE OR REPLACE FUNCTION lecture_is_validated() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM documents
+			WHERE documents.document_id = NEW.document_id AND documents.published_on IS NOT NULL
+		) AND EXISTS (
+			SELECT FROM lectures
+			WHERE lectures.lecture_id = NEW.lecture_id AND NOT lectures.validated
+		)
+		THEN
+			RAISE EXCEPTION '[lecture_not_validated] Tried to add non-validated lecture % to public document %.', NEW.lecture_id, NEW.document_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER document_lecture_insert
+	AFTER INSERT OR UPDATE ON document_lecture INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION lecture_is_validated();
+
 
 CREATE TABLE IF NOT EXISTS document_examiner (
 	document_id uuid REFERENCES documents,
@@ -250,6 +302,27 @@ CREATE CONSTRAINT TRIGGER document_examiner_delete
 	AFTER DELETE ON document_examiner INITIALLY DEFERRED
 	FOR EACH ROW
 	EXECUTE FUNCTION document_deleted_or_has_examiner();
+
+CREATE OR REPLACE FUNCTION examiner_is_validated() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM documents
+			WHERE documents.document_id = NEW.document_id AND documents.published_on IS NOT NULL
+		) AND EXISTS (
+			SELECT FROM examiners
+			WHERE examiners.examiner_id = NEW.examiner_id AND NOT examiners.validated
+		)
+		THEN
+			RAISE EXCEPTION '[examiner_not_validated] Tried to add non-validated examiner % to public document %.', NEW.examiner_id, NEW.document_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER document_examiner_insert
+	AFTER INSERT OR UPDATE ON document_examiner INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION examiner_is_validated();
 
 
 CREATE TABLE IF NOT EXISTS lecture_alias (
