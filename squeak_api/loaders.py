@@ -20,6 +20,7 @@ from .database import (deposit_lecture, deposits, document_examiner,
 from .document import (Document, OralExam, OralExamType, Rating, SolutionType,
                        WrittenExam, WrittenExamType)
 from .order import Deposit
+from .utils.general import none_if_empty
 
 
 def _into_tuples(
@@ -56,18 +57,24 @@ def _lecture_list(
 
 
 def _examiner_list(
-    ids: List[UUID], names: List[str], validated: List[bool]
+    ids: List[UUID],
+    names: List[str],
+    validated: List[bool],
+    prenames: List[str],
+    institutes: List[str],
 ) -> List[Examiner]:
     return [
-        Examiner(ExaminerId(id), name, valid)
-        for id, (name, valid) in _into_tuples(ids, names, validated)
+        Examiner(
+            ExaminerId(id),
+            name,
+            valid,
+            none_if_empty(prename),
+            none_if_empty(institute),
+        )
+        for id, (name, valid, prename, institute) in _into_tuples(
+            ids, names, validated, prenames, institutes
+        )
     ]
-
-
-def _none_if_empty(val: str) -> Optional[str]:
-    if val == "":
-        return None
-    return val
 
 
 def document_from_db_values(
@@ -86,8 +93,8 @@ def document_from_db_values(
     data: Dict[str, str],
 ) -> Document:
     semester_val = Semester.from_db_str(semester)
-    public_comment_val = _none_if_empty(public_comment)
-    internal_comment_val = _none_if_empty(internal_comment)
+    public_comment_val = none_if_empty(public_comment)
+    internal_comment_val = none_if_empty(internal_comment)
     num_pages_val = None
     if num_pages > 0:
         num_pages_val = num_pages
@@ -187,6 +194,12 @@ async def _load_examiners(
                 func.array_agg(
                     examiners.c.validated,
                 ),
+                func.array_agg(
+                    examiners.c.prename,
+                ),
+                func.array_agg(
+                    examiners.c.institute,
+                ),
             )
             .select_from(
                 id_to_examiners.join(
@@ -200,8 +213,12 @@ async def _load_examiners(
         result = connection.execute(stmt)
 
         mapping = {}
-        for d_id, e_ids, e_names, e_validated in result:
-            current_examiners = _examiner_list(e_ids, e_names, e_validated)
+        for (
+            d_id, e_ids, e_names, e_validated, e_prenames, e_institutes
+        ) in result:
+            current_examiners = _examiner_list(
+                e_ids, e_names, e_validated, e_prenames, e_institutes
+            )
             mapping[d_id] = current_examiners
 
     return [mapping[id] for id in keys]

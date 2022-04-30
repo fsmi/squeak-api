@@ -100,8 +100,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                create_examiner(EXAMINER_0, "Prof. X"),
-                create_examiner(EXAMINER_1, "Dr. Y"),
+                create_examiner(EXAMINER_0, "Prof. X", institute="IT"),
+                create_examiner(EXAMINER_1, "Y", prename="Dr."),
             ],
         )
         con.execute(
@@ -272,7 +272,10 @@ def test_examiners():
         {
             examiners {
                 id
+                name
                 displayName
+                prename
+                institute
             }
         }
         """
@@ -282,8 +285,16 @@ def test_examiners():
     ]
 
     assert len(result) == 2
-    assert {"id": str(EXAMINER_0)} in _restrict(result, ["id"])
-    assert {"id": str(EXAMINER_1)} in _restrict(result, ["id"])
+    assert {
+        "id": str(EXAMINER_0),
+        "prename": None,
+        "displayName": "Prof. X (IT)",
+    } in _restrict(result, ["id", "prename", "displayName"])
+    assert {
+        "id": str(EXAMINER_1),
+        "institute": None,
+        "displayName": "Dr. Y",
+    } in _restrict(result, ["id", "institute", "displayName"])
 
 
 def _price_query(

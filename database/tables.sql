@@ -163,8 +163,11 @@ CREATE TABLE IF NOT EXISTS lectures (
 
 CREATE TABLE IF NOT EXISTS examiners (
 	examiner_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	name varchar(255) NOT NULL UNIQUE,
-	validated boolean DEFAULT false NOT NULL
+	name varchar(255) NOT NULL,
+	prename varchar(255) DEFAULT '' NOT NULL,
+	institute varchar(255) DEFAULT '' NOT NULL,
+	validated boolean DEFAULT false NOT NULL,
+	UNIQUE(name, prename, institute)
 );
 
 

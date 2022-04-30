@@ -7,7 +7,7 @@ from strawberry.types.info import Info
 
 from squeak_api.mutation import Mutation
 
-from . import ExaminerId, LectureId, cfg, database
+from . import LectureId, cfg, database
 from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
 from .database import (InitializeDBSchema, deposit_lecture, deposits,
@@ -100,12 +100,11 @@ class Query:
                 examiners.c.examiner_id,
                 examiners.c.name,
                 examiners.c.validated,
+                examiners.c.prename,
+                examiners.c.institute,
             ).select_from(examiners)
             result = connection.execute(stmt)
-            return [
-                Examiner(ExaminerId(id), name, validated)
-                for id, name, validated in result
-            ]
+            return [Examiner.from_db(row) for row in result]
 
     @gql_field(perm=Permission.QUERY_PRICE)
     def price(

@@ -17,6 +17,7 @@ from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
 from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
                                inListClause, withPrecondition)
+from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
                                     gql_interface, gql_type)
 
@@ -414,23 +415,53 @@ class Lecture:
 @gql_type
 class Examiner:
     id: ExaminerId
-    display_name: str
+    name: str
     validated: bool
+    prename: Optional[str]
+    institute: Optional[str]
+
+    @gql_field
+    def display_name(self) -> str:
+        """Combines prename, surname and institute (if available)."""
+
+        prename = ""
+        if self.prename:
+            prename = f"{self.prename} "
+        institute = ""
+        if self.institute:
+            institute = f" ({self.institute})"
+        return prename + self.name + institute
 
     def __init__(
         self,
         id: ExaminerId,
-        display_name: str,
+        name: str,
         validated: bool,
+        prename: Optional[str] = None,
+        institute: Optional[str] = None,
     ):
         assert (
             isinstance(id, UUID)
-            and isinstance(display_name, str)
+            and isinstance(name, str)
             and isinstance(validated, bool)
+            and (not prename or isinstance(prename, str))
+            and (not institute or isinstance(institute, str))
         )
         self.id = id
-        self.display_name = display_name
+        self.name = name
         self.validated = validated
+        self.prename = prename
+        self.institute = institute
+
+    @staticmethod
+    def from_db(row: Any) -> Examiner:
+        return Examiner(
+            ExaminerId(row.examiner_id),
+            row.name,
+            row.validated,
+            none_if_empty(row.prename),
+            none_if_empty(row.institute),
+        )
 
 
 @gql_enum

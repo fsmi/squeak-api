@@ -3,12 +3,18 @@
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Optional
 
 
 def check_value_non_empty(value: str, section: str, key: str) -> None:
     if not value:
         raise ValueError(f"[{section}] {key}: must not be empty.")
+
+
+def none_if_empty(val: str) -> Optional[str]:
+    if val == "":
+        return None
+    return val
 
 
 @contextmanager

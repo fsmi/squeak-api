@@ -97,12 +97,14 @@ def create_lecture(
 
 
 def create_examiner(
-    id: UUID, name: str, validated=True
+    id: UUID, name: str, validated=True, prename="", institute=""
 ):
     return {
         "examiner_id": id,
         "name": name,
         "validated": validated,
+        "prename": prename,
+        "institute": institute,
     }
 
 
