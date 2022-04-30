@@ -10,7 +10,8 @@ from squeak_api.database import (document_examiner, document_lecture,
 from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
-from tests.test_db import create_document, create_lecture, setup_db
+from tests.test_db import (create_document, create_examiner, create_lecture,
+                           setup_db)
 
 from .schematest import schema
 
@@ -73,8 +74,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": EXAMINER_0, "name": "Prof. X"},
-                {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+                create_examiner(EXAMINER_0, "Prof. X"),
+                create_examiner(EXAMINER_1, "Dr. Y"),
             ],
         )
         con.execute(

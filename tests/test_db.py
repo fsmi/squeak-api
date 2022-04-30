@@ -96,6 +96,16 @@ def create_lecture(
     }
 
 
+def create_examiner(
+    id: UUID, name: str, validated=True
+):
+    return {
+        "examiner_id": id,
+        "name": name,
+        "validated": validated,
+    }
+
+
 def create_document(
     id: UUID,
     document_type: str = "written",

@@ -55,10 +55,12 @@ def _lecture_list(
     ]
 
 
-def _examiner_list(ids: List[UUID], names: List[str]) -> List[Examiner]:
+def _examiner_list(
+    ids: List[UUID], names: List[str], validated: List[bool]
+) -> List[Examiner]:
     return [
-        Examiner(ExaminerId(id), name)
-        for id, (name,) in _into_tuples(ids, names)
+        Examiner(ExaminerId(id), name, valid)
+        for id, (name, valid) in _into_tuples(ids, names, validated)
     ]
 
 
@@ -182,6 +184,9 @@ async def _load_examiners(
                 func.array_agg(
                     examiners.c.name,
                 ),
+                func.array_agg(
+                    examiners.c.validated,
+                ),
             )
             .select_from(
                 id_to_examiners.join(
@@ -195,8 +200,8 @@ async def _load_examiners(
         result = connection.execute(stmt)
 
         mapping = {}
-        for d_id, e_ids, e_names in result:
-            current_examiners = _examiner_list(e_ids, e_names)
+        for d_id, e_ids, e_names, e_validated in result:
+            current_examiners = _examiner_list(e_ids, e_names, e_validated)
             mapping[d_id] = current_examiners
 
     return [mapping[id] for id in keys]

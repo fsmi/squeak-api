@@ -415,15 +415,22 @@ class Lecture:
 class Examiner:
     id: ExaminerId
     display_name: str
+    validated: bool
 
     def __init__(
         self,
         id: ExaminerId,
         display_name: str,
+        validated: bool,
     ):
-        assert isinstance(id, UUID) and isinstance(display_name, str)
+        assert (
+            isinstance(id, UUID)
+            and isinstance(display_name, str)
+            and isinstance(validated, bool)
+        )
         self.id = id
         self.display_name = display_name
+        self.validated = validated
 
 
 @gql_enum

@@ -97,10 +97,15 @@ class Query:
 
         with database.connect() as connection:
             stmt = select(
-                examiners.c.examiner_id, examiners.c.name
+                examiners.c.examiner_id,
+                examiners.c.name,
+                examiners.c.validated,
             ).select_from(examiners)
             result = connection.execute(stmt)
-            return [Examiner(ExaminerId(id), name) for id, name in result]
+            return [
+                Examiner(ExaminerId(id), name, validated)
+                for id, name, validated in result
+            ]
 
     @gql_field(perm=Permission.QUERY_PRICE)
     def price(

@@ -13,8 +13,8 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
 from squeak_api.permission import Permission
 
 from .schematest import schema
-from .test_db import (create_deposit, create_document, create_lecture,
-                      create_request, create_upload, setup_db)
+from .test_db import (create_deposit, create_document, create_examiner,
+                      create_lecture, create_request, create_upload, setup_db)
 
 FACULTY = uuid.uuid4()
 LECTURE = uuid.uuid4()
@@ -57,12 +57,12 @@ def setup_data():
         )
         con.execute(
             examiners.insert(),
-            [{"examiner_id": EXAMINER, "name": "examiner"}],
+            [create_examiner(EXAMINER, "examiner")],
         )
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": uuid.uuid4(), "name": f"examiner{i}"}
+                create_examiner(uuid.uuid4(), f"examiner{i}")
                 for i in range(0, NUM_ENTRIES)
             ],
         )

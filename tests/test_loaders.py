@@ -31,8 +31,8 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
 
-from .test_db import (create_deposit, create_document, create_lecture,
-                      create_request, create_upload, setup_db)
+from .test_db import (create_deposit, create_document, create_examiner,
+                      create_lecture, create_request, create_upload, setup_db)
 from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
@@ -78,8 +78,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": EXAMINER_0, "name": "Prof. X"},
-                {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+                create_examiner(EXAMINER_0, "Prof. X"),
+                create_examiner(EXAMINER_1, "Dr. Y"),
             ],
         )
         con.execute(
@@ -209,8 +209,8 @@ async def test_load_lectures_of_document():
 
 @pytest.mark.asyncio
 async def test_load_examiners_of_document():
-    prof_x = Examiner(EXAMINER_0, "Prof. X")
-    dr_y = Examiner(EXAMINER_1, "Dr. Y")
+    prof_x = Examiner(EXAMINER_0, "Prof. X", True)
+    dr_y = Examiner(EXAMINER_1, "Dr. Y", True)
 
     examiner_list = await load_examiners_of_document(
         [DOCUMENT_0, DOCUMENT_1, DOCUMENT_2]
@@ -278,8 +278,8 @@ async def test_load_lectures_of_order():
 
 @pytest.mark.asyncio
 async def test_load_examiners_of_order():
-    prof_x = Examiner(EXAMINER_0, "Prof. X")
-    dr_y = Examiner(EXAMINER_1, "Dr. Y")
+    prof_x = Examiner(EXAMINER_0, "Prof. X", True)
+    dr_y = Examiner(EXAMINER_1, "Dr. Y", True)
 
     examiner_list = await load_examiners_of_order([ORDER_1, ORDER_0])
     assert len(examiner_list) == 2

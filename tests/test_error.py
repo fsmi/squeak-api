@@ -14,7 +14,8 @@ from squeak_api.error import (DatabaseErrorMapper, DataKind, GeneralError,
                               InvalidIdError, UserError, define_error,
                               map_error)
 from squeak_api.utils.mask_errors import ExplicitError
-from tests.test_db import create_document, create_lecture, setup_db
+from tests.test_db import (create_document, create_examiner, create_lecture,
+                           setup_db)
 
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
@@ -46,8 +47,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": EXAMINER_0, "name": "Prof. X"},
-                {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+                create_examiner(EXAMINER_0, "Prof. X"),
+                create_examiner(EXAMINER_1, "Dr. Y"),
             ],
         )
         con.execute(documents.insert(), [create_document(DOCUMENT_0)])

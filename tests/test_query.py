@@ -19,8 +19,8 @@ from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
                                          createFilter, matchingClause)
 
 from .schematest import schema
-from .test_db import (create_deposit, create_document, create_lecture,
-                      create_request, create_upload, setup_db)
+from .test_db import (create_deposit, create_document, create_examiner,
+                      create_lecture, create_request, create_upload, setup_db)
 from .test_gql import to_data
 from .utils.config import override_config
 
@@ -100,8 +100,8 @@ def setup_data():
         con.execute(
             examiners.insert(),
             [
-                {"examiner_id": EXAMINER_0, "name": "Prof. X"},
-                {"examiner_id": EXAMINER_1, "name": "Dr. Y"},
+                create_examiner(EXAMINER_0, "Prof. X"),
+                create_examiner(EXAMINER_1, "Dr. Y"),
             ],
         )
         con.execute(
