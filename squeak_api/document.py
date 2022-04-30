@@ -411,6 +411,15 @@ class Lecture:
             f"validated={self.validated}>"
         )
 
+    @staticmethod
+    def from_db(row: Any) -> Lecture:
+        return Lecture(
+            LectureId(row.lecture_id),
+            row.name,
+            row.validated,
+            none_if_empty(row.comment),
+        )
+
 
 @gql_type
 class Examiner:

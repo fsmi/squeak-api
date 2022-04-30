@@ -48,7 +48,7 @@ def _lecture_list(
             LectureId(l_id),
             l_name,
             valid,
-            comment,
+            none_if_empty(comment),
         )
         for l_id, (l_name, valid, comment) in _into_tuples(
             l_ids, l_names, l_validated, l_comments

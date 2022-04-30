@@ -94,7 +94,7 @@ def setup_data():
             lectures.insert(),
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
-                create_lecture(LECTURE_1, "LA", FACULTY_1),
+                create_lecture(LECTURE_1, "LA", FACULTY_1, comment="xyz"),
             ],
         )
         con.execute(
@@ -263,8 +263,12 @@ def test_lectures():
     ]
 
     assert len(result) == 2
-    assert {"id": str(LECTURE_0)} in _restrict(result, ["id"])
-    assert {"id": str(LECTURE_1)} in _restrict(result, ["id"])
+    assert {"id": str(LECTURE_0), "comment": None} in _restrict(
+        result, ["id", "comment"]
+    )
+    assert {"id": str(LECTURE_1), "comment": "xyz"} in _restrict(
+        result, ["id", "comment"]
+    )
 
 
 def test_examiners():
