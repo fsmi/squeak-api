@@ -148,7 +148,8 @@ CREATE TABLE IF NOT EXISTS exam_requests (
 
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	name varchar(255) NOT NULL UNIQUE
+	name varchar(255) NOT NULL UNIQUE,
+	CONSTRAINT non_empty_name CHECK (name != '')
 );
 
 
@@ -157,7 +158,8 @@ CREATE TABLE IF NOT EXISTS lectures (
 	name varchar(255) NOT NULL UNIQUE,
 	comment text DEFAULT '' NOT NULL,
 	validated boolean DEFAULT false NOT NULL,
-	faculty_id uuid REFERENCES faculties NOT NULL
+	faculty_id uuid REFERENCES faculties NOT NULL,
+	CONSTRAINT non_empty_name CHECK (name != '')
 );
 
 
@@ -167,7 +169,8 @@ CREATE TABLE IF NOT EXISTS examiners (
 	prename varchar(255) DEFAULT '' NOT NULL,
 	institute varchar(255) DEFAULT '' NOT NULL,
 	validated boolean DEFAULT false NOT NULL,
-	UNIQUE(name, prename, institute)
+	UNIQUE(name, prename, institute),
+	CONSTRAINT non_empty_name CHECK (name != '')
 );
 
 
