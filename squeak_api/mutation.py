@@ -14,7 +14,8 @@ from .document import Lecture, LectureInput
 from .mutation_impl import core_data, orders, uploads
 from .order import DocumentUpload, Order, UploadInput
 from .permission import Permission
-from .scalars import DepositId, DocumentId, FacultyId, OrderId, UploadId
+from .scalars import (DepositId, DocumentId, FacultyId, LectureId, OrderId,
+                      UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -80,6 +81,18 @@ class Mutation:
         Returns the created lecture or an according error.
         """
         return core_data.create_lecture(data, validated)
+
+    @gql_mutation(perm=Permission.UPDATE_DATA)
+    def update_lecture(
+        self, lecture_id: LectureId, data: LectureInput
+    ) -> LectureResult:
+        """
+        Updates the data of the specified, already existing, lecture. The
+        data is subject to the same restrictions as if creating a new lecture.
+
+        Returns the updated lecture or an according error.
+        """
+        return core_data.update_lecture(lecture_id, data)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(

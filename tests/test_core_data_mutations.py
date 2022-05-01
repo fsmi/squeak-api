@@ -16,6 +16,7 @@ LECTURE_0 = uuid.uuid4()
 
 _lecture_result = """
     ... on Lecture {
+        id
         displayName
         aliases
         comment
@@ -146,5 +147,66 @@ async def test_create_lecture():
     assert error["invalidId"] == str(faculty_id)
 
     response = await _lecture_query("Grundbegriffe")
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+
+async def _update_lecture_query(l_id, name, comment=None, f_id=FACULTY_0):
+    comment_str = "null"
+    if comment:
+        comment_str = f'"{comment}"'
+    query = f"""
+        mutation {{
+            updateLecture(lectureId: "{l_id}",
+                data: {{
+                    name: "{name}",
+                    faculty: "{f_id}",
+                    comment: {comment_str},
+                }}) {{
+                    {_lecture_result}
+                }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_lecture():
+    id = (await _lecture_query("Tmp Lecture")).data["createLecture"]["id"]
+
+    response = await _update_lecture_query(id, "new name")
+    result = response.data["updateLecture"]
+    assert result["displayName"] == "new name"
+    assert result["aliases"] == []
+    assert result["comment"] is None
+    assert result["validated"] is True
+
+    response = await _update_lecture_query(id, "third name", "comment")
+    result = response.data["updateLecture"]
+    assert result["displayName"] == "third name"
+    assert result["comment"] == "comment"
+
+    response = await _update_lecture_query(id, "")
+    error = response.data["updateLecture"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _update_lecture_query(id, "Grundbegriffe")
+    error = response.data["updateLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    random_id = uuid.uuid4()
+    response = await _update_lecture_query(id, "lec a", f_id=random_id)
+    error = response.data["updateLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "FACULTY"
+    assert error["invalidId"] == str(random_id)
+
+    response = await _update_lecture_query(random_id, "lec a")
+    error = response.data["updateLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "LECTURE"
+    assert error["invalidId"] == str(random_id)
+
+    response = await _lecture_query("third name")
     error = response.data["createLecture"]
     assert error["errorCode"] == "DUPLICATE_NAME"
