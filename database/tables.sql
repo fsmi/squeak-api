@@ -344,7 +344,8 @@ CREATE CONSTRAINT TRIGGER document_examiner_insert
 CREATE TABLE IF NOT EXISTS lecture_alias (
 	lecture_id uuid REFERENCES lectures,
 	alias varchar(255) UNIQUE,
-	PRIMARY KEY (lecture_id, alias)
+	PRIMARY KEY (lecture_id, alias),
+	CONSTRAINT non_empty_alias CHECK (alias != '')
 );
 
 CREATE CONSTRAINT TRIGGER lecture_alias_insert

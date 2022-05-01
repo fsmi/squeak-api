@@ -234,8 +234,13 @@ _mapper.foreign_key_mapping_by_column_and_id(
 
 _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 
+_mapper.primary_key_mapping_by_table(
+    "lecture_alias", GeneralError("DUPLICATE_NAME")
+)
+
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
 _mapper.constraint_mapping("non_empty_name", GeneralError("EMPTY_NAME"))
+_mapper.constraint_mapping("non_empty_alias", GeneralError("EMPTY_NAME"))
 
 # The messages of the custom exceptions in our database include a string
 # identifier that can be used to map it to an error

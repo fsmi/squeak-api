@@ -210,3 +210,60 @@ async def test_update_lecture():
     response = await _lecture_query("third name")
     error = response.data["createLecture"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+
+async def _update_aliases_query(l_id, aliases, remove_existing=False):
+    aliases_str = ", ".join([f'"{alias}"' for alias in aliases])
+    query = f"""
+        mutation {{
+            updateLectureAliases(lectureId: "{l_id}", aliases: [{aliases_str}],
+                removeExisting: {str(remove_existing).lower()}) {{
+                    {_lecture_result}
+                }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_aliases():
+    id = (await _lecture_query("Tmp")).data["createLecture"]["id"]
+
+    response = await _update_aliases_query(id, ["alias1"])
+    result = response.data["updateLectureAliases"]
+    assert result["aliases"] == ["alias1"]
+
+    response = await _update_aliases_query(id, [])
+    result = response.data["updateLectureAliases"]
+    assert result["aliases"] == ["alias1"]
+
+    response = await _update_aliases_query(
+        id, ["alias1"], remove_existing=True
+    )
+    result = response.data["updateLectureAliases"]
+    assert result["aliases"] == ["alias1"]
+
+    response = await _update_aliases_query(id, [""])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _update_aliases_query(id, ["GBI"])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _update_aliases_query(
+        id, ["A", "A"], remove_existing=True
+    )
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _update_aliases_query(id, ["alias1"])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    random_id = uuid.uuid4()
+    response = await _update_aliases_query(random_id, [])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "LECTURE"
+    assert error["invalidId"] == str(random_id)

@@ -5,10 +5,13 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
+from typing import List
+
+from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import database
-from squeak_api.database import lectures
+from squeak_api.database import insert_if_not_empty, lecture_alias, lectures
 from squeak_api.document import Lecture, LectureInput
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, map_error
 from squeak_api.scalars import LectureId
@@ -54,6 +57,48 @@ def update_lecture(
                 lectures.c.name,
                 lectures.c.validated,
                 lectures.c.comment,
+            )
+            result = Lecture.from_db(connection.execute(stmt).one())
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.LECTURE, lecture_id)
+            return map_error(e, lecture_errors, {NoResultFound: invalid_id})
+
+
+def update_lecture_aliases(
+    lecture_id: LectureId,
+    aliases: List[str],
+    remove_existing: bool,
+) -> Lecture | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            if remove_existing:
+                connection.execute(
+                    lecture_alias.delete(
+                        lecture_alias.c.lecture_id == lecture_id
+                    )
+                )
+
+            insert_if_not_empty(
+                connection,
+                lecture_alias,
+                [
+                    {"lecture_id": lecture_id, "alias": alias}
+                    for alias in aliases
+                ],
+            )
+            stmt = (
+                select(
+                    lectures.c.lecture_id,
+                    lectures.c.name,
+                    lectures.c.validated,
+                    lectures.c.comment,
+                )
+                .select_from(lectures)
+                .where(lectures.c.lecture_id == lecture_id)
             )
             result = Lecture.from_db(connection.execute(stmt).one())
             connection.commit()

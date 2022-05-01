@@ -94,6 +94,25 @@ class Mutation:
         """
         return core_data.update_lecture(lecture_id, data)
 
+    @gql_mutation(perm=Permission.UPDATE_DATA)
+    def update_lecture_aliases(
+        self,
+        lecture_id: LectureId,
+        aliases: List[str],
+        remove_existing: bool = False,
+    ) -> LectureResult:
+        """
+        Updates the aliases of the specified, already existing, lecture. Per
+        default, the new aliases are added to the existing aliases.
+        Alternatively, the existing aliases can be removed. Aliases must
+        be different from each other and from already existing lectures.
+
+        Returns the updated lecture or an according error.
+        """
+        return core_data.update_lecture_aliases(
+            lecture_id, aliases, remove_existing
+        )
+
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(
         self, tag: Optional[str], data: UploadInput, file: Upload
