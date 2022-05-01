@@ -189,6 +189,22 @@ CREATE CONSTRAINT TRIGGER lectures_invalidate
 	AFTER UPDATE ON lectures FOR EACH ROW
 	EXECUTE FUNCTION do_not_invalidate();
 
+CREATE OR REPLACE FUNCTION no_duplicate_name() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM lectures JOIN lecture_alias ON lectures.name = lecture_alias.alias
+		) THEN
+			RAISE EXCEPTION '[duplicate_lecture_name] Name collision between lecture and alias.';
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER lectures_insert
+	AFTER INSERT OR UPDATE ON lectures INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION no_duplicate_name();
+
 
 CREATE TABLE IF NOT EXISTS examiners (
 	examiner_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
@@ -330,6 +346,11 @@ CREATE TABLE IF NOT EXISTS lecture_alias (
 	alias varchar(255) UNIQUE,
 	PRIMARY KEY (lecture_id, alias)
 );
+
+CREATE CONSTRAINT TRIGGER lecture_alias_insert
+	AFTER INSERT OR UPDATE ON lecture_alias INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION no_duplicate_name();
 
 
 CREATE TABLE IF NOT EXISTS order_document (
