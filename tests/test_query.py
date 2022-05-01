@@ -253,6 +253,22 @@ def setup_data():
         con.commit()
 
 
+def test_faculties():
+    query = """
+        {
+            faculties {
+                id
+                displayName
+            }
+        }
+        """
+
+    result = schema.execute_sync(query).data["faculties"]
+    assert len(result) == 2
+    assert {"id": str(FACULTY_0)} in _restrict(result, ["id"])
+    assert {"id": str(FACULTY_1)} in _restrict(result, ["id"])
+
+
 def test_lectures():
     query = """
         {

@@ -12,10 +12,10 @@ from .config import CurrencyConfig, PriceConfig
 from .context import GQLContext
 from .database import (InitializeDBSchema, deposit_lecture, deposits,
                        document_examiner, document_lecture, documents,
-                       exam_requests, examiners, lectures, order_examiner,
-                       order_lecture, orders, uploads_unified)
-from .document import (DocumentCursor, DocumentFilter, Examiner, Lecture,
-                       OralExam, WrittenExam)
+                       exam_requests, examiners, faculties, lectures,
+                       order_examiner, order_lecture, orders, uploads_unified)
+from .document import (DocumentCursor, DocumentFilter, Examiner, Faculty,
+                       Lecture, OralExam, WrittenExam)
 from .loaders import document_from_db_values
 from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
                     ExamRequest, ExamRequestCursor, ExamRequestFilter, Order,
@@ -73,6 +73,18 @@ class Query:
     @gql_field
     def config(self) -> Config:
         return Config()
+
+    @gql_field
+    def faculties(self) -> List[Faculty]:
+        """Returns a list of all available faculties."""
+
+        with database.connect() as connection:
+            stmt = select(
+                faculties.c.faculty_id, faculties.c.name
+            ).select_from(faculties)
+
+            result = connection.execute(stmt)
+            return [Faculty.from_db(row) for row in result]
 
     @gql_field
     def lectures(self, validated: Optional[bool] = True) -> List[Lecture]:

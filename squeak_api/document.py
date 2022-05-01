@@ -364,6 +364,10 @@ class Faculty:
         self.id = id
         self.display_name = display_name
 
+    @staticmethod
+    def from_db(row: Any) -> Faculty:
+        return Faculty(FacultyId(row.faculty_id), row.name)
+
 
 @gql_type
 class Lecture:
