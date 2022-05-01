@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 from abc import abstractmethod
 from enum import Enum
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from uuid import UUID
 
 from strawberry.types import Info
@@ -423,6 +423,30 @@ class Lecture:
             row.validated,
             none_if_empty(row.comment),
         )
+
+
+@gql_input
+class LectureInput:
+    name: str
+    faculty: FacultyId
+    comment: Optional[str]
+
+    def __init__(
+        self,
+        name: str,
+        faculty: FacultyId,
+        comment: Optional[str] = None,
+    ):
+        self.name = name
+        self.faculty = faculty
+        self.comment = comment
+
+    def to_db(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "faculty_id": self.faculty,
+            "comment": self.comment or "",
+        }
 
 
 @gql_type

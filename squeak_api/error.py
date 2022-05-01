@@ -110,6 +110,7 @@ class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
 
     DOCUMENT = "DOCUMENT"
+    FACULTY = "FACULTY"
     LECTURE = "LECTURE"
     EXAMINER = "EXAMINER"
     ORDER = "ORDER"
@@ -153,6 +154,11 @@ define_error(
     "Empty tag (user identifier): at least one character required",
 )
 define_error(
+    "EMPTY_NAME",
+    GeneralError,
+    "Name for lecture or examiner may not be empty",
+)
+define_error(
     "NO_LECTURE_PROVIDED",
     GeneralError,
     "No lecture provided for the given document",
@@ -166,6 +172,11 @@ define_error(
     "NO_DOCUMENT_PROVIDED",
     GeneralError,
     "No document provided for the given order",
+)
+define_error(
+    "DUPLICATE_NAME",
+    GeneralError,
+    "Name (or alias) for lecture or examiner already exists",
 )
 
 define_error(
@@ -217,8 +228,14 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.foreign_key_mapping_by_column_and_id(
     "order_id", lambda id: InvalidIdError(DataKind.ORDER, id)
 )
+_mapper.foreign_key_mapping_by_column_and_id(
+    "faculty_id", lambda id: InvalidIdError(DataKind.FACULTY, id)
+)
+
+_mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
+_mapper.constraint_mapping("non_empty_name", GeneralError("EMPTY_NAME"))
 
 # The messages of the custom exceptions in our database include a string
 # identifier that can be used to map it to an error
@@ -233,6 +250,9 @@ _mapper.exception_mapping(
 )
 _mapper.exception_mapping(
     "[order_document_deleted]", GeneralError("NO_DOCUMENT_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[duplicate_lecture_name]", GeneralError("DUPLICATE_NAME")
 )
 
 _mapper.string_size_mapping(lambda num: StringTooLargeError(num))

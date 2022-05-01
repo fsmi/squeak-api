@@ -10,14 +10,19 @@ from typing import Any, List, Optional
 import strawberry
 from strawberry.file_uploads import Upload
 
-from .mutation_impl import orders, uploads
+from .document import Lecture, LectureInput
+from .mutation_impl import core_data, orders, uploads
 from .order import DocumentUpload, Order, UploadInput
 from .permission import Permission
-from .scalars import DepositId, DocumentId, OrderId, UploadId
+from .scalars import DepositId, DocumentId, FacultyId, OrderId, UploadId
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
 # thus we need 'Any'
+LectureResult: Any = strawberry.union(
+    "LectureResult",
+    types=(Lecture,) + core_data.lecture_errors,
+)
 UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
@@ -46,6 +51,36 @@ UpdateOrderResult: Any = strawberry.union(
 
 @gql_type
 class Mutation:
+    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA)
+    def create_unvalidated_lecture(
+        self, name: str, faculty: FacultyId
+    ) -> LectureResult:
+        """
+        Creates a new lecture that is not yet validated. A valid faculty id
+        must be provided. The name may not be empty and must be different
+        to already existing lectures.
+
+        Returns the created lecture or an according error.
+
+        Note: This endpoint is more restricted, but can be used with less
+        permissions than "create_lecture".
+        """
+        return core_data.create_lecture(
+            LectureInput(name, faculty), validated=False
+        )
+
+    @gql_mutation(perm=Permission.CREATE_DATA)
+    def create_lecture(
+        self, data: LectureInput, validated: bool = True
+    ) -> LectureResult:
+        """
+        Creates a new lecture. A valid faculty id must be provided. The name
+        may not be empty and must be different to already existing lectures.
+
+        Returns the created lecture or an according error.
+        """
+        return core_data.create_lecture(data, validated)
+
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(
         self, tag: Optional[str], data: UploadInput, file: Upload

@@ -1,0 +1,150 @@
+import uuid
+
+import pytest
+
+from squeak_api import database
+from squeak_api.context import (GQLContext, Permission, UserContext,
+                                create_context)
+from squeak_api.database import faculties, lecture_alias, lectures
+from squeak_api.schema import schema
+
+from .test_db import create_lecture, setup_db
+
+FACULTY_0 = uuid.uuid4()
+LECTURE_0 = uuid.uuid4()
+
+
+_lecture_result = """
+    ... on Lecture {
+        displayName
+        aliases
+        comment
+        validated
+    }
+    ... on InvalidIdError {
+        errorCode
+        dataKind
+        invalidId
+    }
+    ... on Error {
+        errorCode
+    }
+"""
+
+
+def _context() -> GQLContext:
+    all_permissions = [p for p in Permission.__members__.values()]
+    return create_context(UserContext(all_permissions))
+
+
+@pytest.fixture(scope="module", autouse=True)
+@setup_db(dbname="test_core_data_mutations")
+def setup_data():
+    with database.connect() as con:
+        con.execute(
+            faculties.insert(),
+            [{"faculty_id": FACULTY_0, "name": "Info"}],
+        )
+        con.execute(
+            lectures.insert(),
+            [create_lecture(LECTURE_0, "GBI", FACULTY_0)],
+        )
+        con.execute(
+            lecture_alias.insert(),
+            [{"lecture_id": LECTURE_0, "alias": "Grundbegriffe"}],
+        )
+        con.commit()
+
+
+async def _unvalidated_lecture_query(name, f_id=FACULTY_0):
+    query = f"""
+        mutation {{
+            createUnvalidatedLecture(name: "{name}", faculty: "{f_id}") {{
+                {_lecture_result}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_create_unvalidated_lecture():
+    response = await _unvalidated_lecture_query("lecture x")
+    result = response.data["createUnvalidatedLecture"]
+    assert result["displayName"] == "lecture x"
+    assert result["aliases"] == []
+    assert result["comment"] is None
+    assert result["validated"] is False
+
+    response = await _unvalidated_lecture_query("")
+    error = response.data["createUnvalidatedLecture"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _unvalidated_lecture_query("GBI")
+    error = response.data["createUnvalidatedLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    faculty_id = uuid.uuid4()
+    response = await _unvalidated_lecture_query("lecture y", faculty_id)
+    error = response.data["createUnvalidatedLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "FACULTY"
+    assert error["invalidId"] == str(faculty_id)
+
+    response = await _unvalidated_lecture_query("Grundbegriffe")
+    error = response.data["createUnvalidatedLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+
+async def _lecture_query(name, comment=None, f_id=FACULTY_0, validated=True):
+    comment_str = "null"
+    if comment:
+        comment_str = f'"{comment}"'
+    query = f"""
+        mutation {{
+            createLecture(data: {{
+                name: "{name}",
+                faculty: "{f_id}",
+                comment: {comment_str},
+            }}, validated: {str(validated).lower()}) {{
+                {_lecture_result}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_create_lecture():
+    response = await _lecture_query("Lec x")
+    result = response.data["createLecture"]
+    assert result["displayName"] == "Lec x"
+    assert result["aliases"] == []
+    assert result["comment"] is None
+    assert result["validated"] is True
+
+    response = await _lecture_query("Lec y", "comment", validated=False)
+    result = response.data["createLecture"]
+    assert result["displayName"] == "Lec y"
+    assert result["aliases"] == []
+    assert result["comment"] == "comment"
+    assert result["validated"] is False
+
+    response = await _lecture_query("")
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _lecture_query("GBI")
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    faculty_id = uuid.uuid4()
+    response = await _lecture_query("Lec z", f_id=faculty_id)
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "FACULTY"
+    assert error["invalidId"] == str(faculty_id)
+
+    response = await _lecture_query("Grundbegriffe")
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
