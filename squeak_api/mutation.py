@@ -24,6 +24,10 @@ LectureResult: Any = strawberry.union(
     "LectureResult",
     types=(Lecture,) + core_data.lecture_errors,
 )
+ValidateLecture: Any = strawberry.union(
+    "ValidateLecture",
+    types=(Lecture,) + core_data.validate_errors,
+)
 UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
@@ -112,6 +116,18 @@ class Mutation:
         return core_data.update_lecture_aliases(
             lecture_id, aliases, remove_existing
         )
+
+    @gql_mutation(perm=Permission.VALIDATE_DATA)
+    def validate_lecture(self, lecture_id: LectureId) -> ValidateLecture:
+        """
+        Validates the specified, already existing, lecture. This is a no-op
+        if the lecture is already validated.
+
+        Returns the lecture or an error if the lecture does not exist.
+
+        Note: Validation can not be undone.
+        """
+        return core_data.validate_lecture(lecture_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(

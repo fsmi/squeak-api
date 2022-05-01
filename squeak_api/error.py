@@ -278,7 +278,7 @@ E4 = TypeVar("E4", bound=Error)
 @overload
 def map_error(
     e: Exception,
-    expected_type: Type[E1],
+    expected_type: Type[E1] | Tuple[Type[E1]],
     tmp_mapping: Dict[Type[Exception], Error] = {},
 ) -> E1:
     ...

@@ -267,3 +267,39 @@ async def test_update_aliases():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "LECTURE"
     assert error["invalidId"] == str(random_id)
+
+
+async def _validate_lecture_query(l_id):
+    query = f"""
+        mutation {{
+            validateLecture(lectureId: "{l_id}") {{
+                ... on Lecture {{ validated }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_validate_lecture():
+    id = (await _lecture_query("Unvalidated")).data["createLecture"]["id"]
+
+    response = await _validate_lecture_query(id)
+    result = response.data["validateLecture"]
+    assert result["validated"]
+
+    response = await _validate_lecture_query(id)
+    result = response.data["validateLecture"]
+    assert result["validated"]
+
+    random_id = uuid.uuid4()
+    response = await _validate_lecture_query(random_id)
+    error = response.data["validateLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "LECTURE"
+    assert error["invalidId"] == str(random_id)

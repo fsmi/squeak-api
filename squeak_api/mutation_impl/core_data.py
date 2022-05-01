@@ -18,6 +18,7 @@ from squeak_api.scalars import LectureId
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError)
+validate_errors = (InvalidIdError,)
 
 
 def create_lecture(
@@ -108,3 +109,24 @@ def update_lecture_aliases(
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.LECTURE, lecture_id)
             return map_error(e, lecture_errors, {NoResultFound: invalid_id})
+
+
+def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
+    with database.connect() as connection:
+        try:
+            stmt = lectures.update(
+                lectures.c.lecture_id == lecture_id,
+                values={"validated": True},
+            ).returning(
+                lectures.c.lecture_id,
+                lectures.c.name,
+                lectures.c.validated,
+                lectures.c.comment,
+            )
+            result = Lecture.from_db(connection.execute(stmt).one())
+            connection.commit()
+            return result
+
+        except NoResultFound:
+            connection.rollback()
+            return InvalidIdError(DataKind.LECTURE, lecture_id)
