@@ -73,6 +73,9 @@ class DatabaseErrorMapper:
     def unique_mapping_by_column(self, column: str, error: Error) -> None:
         self.unique_map.append((f"{column}_key", lambda _: error))
 
+    def primary_key_mapping_by_table(self, table: str, error: Error) -> None:
+        self.unique_map.append((f"{table}_pkey", lambda _: error))
+
     def constraint_mapping(self, constraint: str, error: Error) -> None:
         self.constraint_map.append((constraint, lambda _: error))
 

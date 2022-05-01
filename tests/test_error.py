@@ -168,6 +168,19 @@ def test_unique_violation():
         execute_and_map(mapper, documents.insert(create_document(DOCUMENT_0)))
 
 
+def test_primary_key_violation():
+    mapper = DatabaseErrorMapper()
+    mapper.primary_key_mapping_by_table("examiners", GeneralError("0"))
+
+    error = execute_and_map(
+        mapper, examiners.insert(create_examiner(EXAMINER_0, "test"))
+    )
+    assert error.error_code == "0"
+
+    with pytest.raises(UniqueViolation):
+        execute_and_map(mapper, documents.insert(create_document(DOCUMENT_0)))
+
+
 def test_check_violation():
     mapper = DatabaseErrorMapper()
     mapper.constraint_mapping("valid_document", GeneralError("0"))
