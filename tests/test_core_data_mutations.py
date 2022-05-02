@@ -489,3 +489,39 @@ async def test_update_examiner():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "EXAMINER"
     assert error["invalidId"] == str(random_id)
+
+
+async def _validate_examiner_query(e_id):
+    query = f"""
+        mutation {{
+            validateExaminer(examinerId: "{e_id}") {{
+                ... on Examiner {{ validated }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_validate_examiner():
+    id = (await _examiner_query("Unvalidated")).data["createExaminer"]["id"]
+
+    response = await _validate_examiner_query(id)
+    result = response.data["validateExaminer"]
+    assert result["validated"]
+
+    response = await _validate_examiner_query(id)
+    result = response.data["validateExaminer"]
+    assert result["validated"]
+
+    random_id = uuid.uuid4()
+    response = await _validate_examiner_query(random_id)
+    error = response.data["validateExaminer"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "EXAMINER"
+    assert error["invalidId"] == str(random_id)

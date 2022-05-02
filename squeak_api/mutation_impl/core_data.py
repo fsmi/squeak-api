@@ -188,3 +188,25 @@ def update_examiner(
             return map_error(
                 e, update_examiner_errors, {NoResultFound: invalid_id}
             )
+
+
+def validate_examiner(examiner_id: ExaminerId) -> Examiner | InvalidIdError:
+    with database.connect() as connection:
+        try:
+            stmt = examiners.update(
+                examiners.c.examiner_id == examiner_id,
+                values={"validated": True},
+            ).returning(
+                examiners.c.examiner_id,
+                examiners.c.name,
+                examiners.c.validated,
+                examiners.c.prename,
+                examiners.c.institute,
+            )
+            result = Examiner.from_db(connection.execute(stmt).one())
+            connection.commit()
+            return result
+
+        except NoResultFound:
+            connection.rollback()
+            return InvalidIdError(DataKind.EXAMINER, examiner_id)

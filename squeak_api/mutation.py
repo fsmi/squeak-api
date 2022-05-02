@@ -36,6 +36,10 @@ UpdateExaminerResult: Any = strawberry.union(
     "UpdateExaminerResult",
     types=(Examiner,) + core_data.update_examiner_errors,
 )
+ValidateExaminer: Any = strawberry.union(
+    "ValidateExaminer",
+    types=(Examiner,) + core_data.validate_errors,
+)
 UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
@@ -182,6 +186,18 @@ class Mutation:
         Returns the updated examiner or an according error.
         """
         return core_data.update_examiner(examiner_id, data)
+
+    @gql_mutation(perm=Permission.VALIDATE_DATA)
+    def validate_examiner(self, examiner_id: ExaminerId) -> ValidateExaminer:
+        """
+        Validates the specified, already existing, examiner. This is a no-op
+        if the examiner is already validated.
+
+        Returns the examiner or an error if the examiner does not exist.
+
+        Note: Validation can not be undone.
+        """
+        return core_data.validate_examiner(examiner_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(
