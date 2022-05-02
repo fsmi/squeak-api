@@ -233,6 +233,9 @@ _mapper.foreign_key_mapping_by_column_and_id(
 )
 
 _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
+_mapper.unique_mapping_by_column(
+    "name_prename_institute", GeneralError("DUPLICATE_NAME")
+)
 
 _mapper.primary_key_mapping_by_table(
     "lecture_alias", GeneralError("DUPLICATE_NAME")

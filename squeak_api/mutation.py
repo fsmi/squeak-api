@@ -10,7 +10,7 @@ from typing import Any, List, Optional
 import strawberry
 from strawberry.file_uploads import Upload
 
-from .document import Lecture, LectureInput
+from .document import Examiner, ExaminerInput, Lecture, LectureInput
 from .mutation_impl import core_data, orders, uploads
 from .order import DocumentUpload, Order, UploadInput
 from .permission import Permission
@@ -27,6 +27,10 @@ LectureResult: Any = strawberry.union(
 ValidateLecture: Any = strawberry.union(
     "ValidateLecture",
     types=(Lecture,) + core_data.validate_errors,
+)
+CreateExaminerResult: Any = strawberry.union(
+    "CreateExaminerResult",
+    types=(Examiner,) + core_data.create_examiner_errors,
 )
 UploadResult: Any = strawberry.union(
     "UploadResult",
@@ -128,6 +132,39 @@ class Mutation:
         Note: Validation can not be undone.
         """
         return core_data.validate_lecture(lecture_id)
+
+    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA)
+    def create_unvalidated_examiner(
+        self,
+        name: str,
+        prename: Optional[str] = None,
+        institute: Optional[str] = None,
+    ) -> CreateExaminerResult:
+        """
+        Creates a new examiner that is not yet validated. The name may not
+        be empty and the combination of prename, name and institute must be
+        unique.
+
+        Returns the created examiner or an according error.
+
+        Note: This endpoint is more restricted, but can be used with less
+        permissions than "create_examiner".
+        """
+        return core_data.create_examiner(
+            ExaminerInput(name, prename, institute), validated=False
+        )
+
+    @gql_mutation(perm=Permission.CREATE_DATA)
+    def create_examiner(
+        self, data: ExaminerInput, validated: bool = True
+    ) -> CreateExaminerResult:
+        """
+        Creates a new examiner. The name may not be empty and the combination
+        of prename, name and institute must be unique.
+
+        Returns the created examiner or an according error.
+        """
+        return core_data.create_examiner(data, validated)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(

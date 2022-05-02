@@ -11,13 +11,15 @@ from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import database
-from squeak_api.database import insert_if_not_empty, lecture_alias, lectures
-from squeak_api.document import Lecture, LectureInput
+from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
+                                 lectures)
+from squeak_api.document import Examiner, ExaminerInput, Lecture, LectureInput
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, map_error
 from squeak_api.scalars import LectureId
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError)
+create_examiner_errors = (GeneralError,)
 validate_errors = (InvalidIdError,)
 
 
@@ -130,3 +132,27 @@ def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
         except NoResultFound:
             connection.rollback()
             return InvalidIdError(DataKind.LECTURE, lecture_id)
+
+
+def create_examiner(
+    data: ExaminerInput,
+    validated: bool,
+) -> Examiner | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = examiners.insert(
+                dict(data.to_db(), validated=validated)
+            ).returning(
+                examiners.c.examiner_id,
+                examiners.c.name,
+                examiners.c.validated,
+                examiners.c.prename,
+                examiners.c.institute,
+            )
+            result = Examiner.from_db(connection.execute(stmt).one())
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            return map_error(e, create_examiner_errors)

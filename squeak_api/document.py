@@ -501,6 +501,30 @@ class Examiner:
         )
 
 
+@gql_input
+class ExaminerInput:
+    name: str
+    prename: Optional[str]
+    institute: Optional[str]
+
+    def __init__(
+        self,
+        name: str,
+        prename: Optional[str] = None,
+        institute: Optional[str] = None,
+    ):
+        self.name = name
+        self.prename = prename
+        self.institute = institute
+
+    def to_db(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "prename": self.prename or "",
+            "institute": self.institute or "",
+        }
+
+
 @gql_enum
 class Rating(Enum):
     """

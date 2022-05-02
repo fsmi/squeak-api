@@ -32,6 +32,20 @@ _lecture_result = """
     }
 """
 
+_examiner_result = """
+    ... on Examiner {
+        id
+        displayName
+        name
+        prename
+        institute
+        validated
+    }
+    ... on Error {
+        errorCode
+    }
+"""
+
 
 def _context() -> GQLContext:
     all_permissions = [p for p in Permission.__members__.values()]
@@ -303,3 +317,99 @@ async def test_validate_lecture():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "LECTURE"
     assert error["invalidId"] == str(random_id)
+
+
+async def _unvalidated_examiner_query(name, prename=None, institute=None):
+    prename_str = "null"
+    if prename:
+        prename_str = f'"{prename}"'
+    institute_str = "null"
+    if institute:
+        institute_str = f'"{institute}"'
+    query = f"""
+        mutation {{
+            createUnvalidatedExaminer(name: "{name}", prename: {prename_str},
+                                      institute: {institute_str}) {{
+                {_examiner_result}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_create_unvalidated_examiner():
+    response = await _unvalidated_examiner_query("examiner x")
+    result = response.data["createUnvalidatedExaminer"]
+    assert result["displayName"] == "examiner x"
+    assert result["prename"] is None
+    assert result["institute"] is None
+    assert result["validated"] is False
+
+    response = await _unvalidated_examiner_query("examiner x", institute="inf")
+    result = response.data["createUnvalidatedExaminer"]
+    assert result["displayName"] == "examiner x (inf)"
+    assert result["institute"] == "inf"
+
+    response = await _unvalidated_examiner_query("")
+    error = response.data["createUnvalidatedExaminer"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _unvalidated_examiner_query("examiner x")
+    error = response.data["createUnvalidatedExaminer"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _unvalidated_examiner_query("examiner x", institute="inf")
+    error = response.data["createUnvalidatedExaminer"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+
+async def _examiner_query(name, prename=None, institute=None, validated=True):
+    prename_str = "null"
+    if prename:
+        prename_str = f'"{prename}"'
+    institute_str = "null"
+    if institute:
+        institute_str = f'"{institute}"'
+    query = f"""
+        mutation {{
+            createExaminer(data: {{
+                name: "{name}",
+                prename: {prename_str},
+                institute: {institute_str},
+            }}, validated: {str(validated).lower()}) {{
+                {_examiner_result}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_create_examiner():
+    response = await _examiner_query("examiner y")
+    result = response.data["createExaminer"]
+    assert result["displayName"] == "examiner y"
+    assert result["prename"] is None
+    assert result["institute"] is None
+    assert result["validated"] is True
+
+    response = await _examiner_query(
+        "examiner y", prename="mr", validated=False
+    )
+    result = response.data["createExaminer"]
+    assert result["displayName"] == "mr examiner y"
+    assert result["prename"] == "mr"
+    assert result["validated"] is False
+
+    response = await _examiner_query("")
+    error = response.data["createExaminer"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _examiner_query("examiner y")
+    error = response.data["createExaminer"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _examiner_query("examiner y", prename="mr")
+    error = response.data["createExaminer"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
