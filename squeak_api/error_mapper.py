@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Callable, List, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 import psycopg2  # type: ignore[import]
 import sqlalchemy  # type: ignore[import]
 from psycopg2.errors import CheckViolation  # type: ignore[import]
 from psycopg2.errors import (ForeignKeyViolation, NotNullViolation,
-                             RaiseException, UniqueViolation)
+                             RaiseException, StringDataRightTruncation,
+                             UniqueViolation)
 
 from .utils.mask_errors import ExplicitError
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
 
 _UUID_REGEX = re.compile(r"([0-9a-f-]{36})")
+_PARANTHESED_INT_REGEX = re.compile(r"\(([0-9]+)\)")
 
 
 class DatabaseErrorMapper:
@@ -42,6 +44,7 @@ class DatabaseErrorMapper:
         self.unique_map: List[Tuple[str, Callable[[str], Error]]] = []
         self.constraint_map: List[Tuple[str, Callable[[str], Error]]] = []
         self.exception_map: List[Tuple[str, Callable[[str], Error]]] = []
+        self.string_size: Optional[Callable[[int], Error]] = None
 
     def not_null_mapping_by_table(self, table: str, error: Error) -> None:
         self.not_null_map.append(([table], lambda _: error))
@@ -76,6 +79,9 @@ class DatabaseErrorMapper:
     def exception_mapping(self, key: str, error: Error) -> None:
         self.exception_map.append((key, lambda _: error))
 
+    def string_size_mapping(self, error_fn: Callable[[int], Error]) -> None:
+        self.string_size = error_fn
+
     def map_error(self, db_error: sqlalchemy.exc.DatabaseError) -> Error:
         """
         Tries to map the database error to a specific user-facing error.
@@ -101,6 +107,12 @@ class DatabaseErrorMapper:
             return self._try_mapping(psycopg_error, self.constraint_map)
         elif isinstance(psycopg_error, RaiseException):
             return self._try_mapping(psycopg_error, self.exception_map)
+        elif isinstance(psycopg_error, StringDataRightTruncation):
+            if self.string_size is not None:
+                match = _PARANTHESED_INT_REGEX.search(str(psycopg_error))
+                if match:
+                    return self.string_size(int(match.groups()[0]))
+                raise ExplicitError("Could not map error (string size)")
         raise psycopg_error
 
     def _try_mapping(

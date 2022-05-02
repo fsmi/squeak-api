@@ -78,6 +78,19 @@ class InvalidIdError(Error):
 
 
 @gql_type
+class StringTooLargeError(Error):
+    """This error occurs if a provided string is longer than allowed."""
+
+    maximum_num_chars: int = gql_field(
+        """Maximum allowed number of chars for this input."""
+    )
+
+    def __init__(self, maximum_num_chars: int):
+        super().__init__("STRING_TOO_LARGE")
+        self.maximum_num_chars = maximum_num_chars
+
+
+@gql_type
 class FileTooLargeError(Error):
     """
     The uploaded file is too large and thus rejected by the server.
@@ -161,6 +174,11 @@ define_error(
     "The uploaded file exceeds the maximum allowed file size.",
 )
 define_error(
+    "STRING_TOO_LARGE",
+    StringTooLargeError,
+    "The input string is longer than allowed.",
+)
+define_error(
     "FILE_HANDLING",
     GeneralError,
     "Internal error during file handling. For example, "
@@ -199,6 +217,8 @@ _mapper.exception_mapping(
 _mapper.exception_mapping(
     "[document_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
 )
+
+_mapper.string_size_mapping(lambda num: StringTooLargeError(num))
 
 
 # The `map_error` function allows to specify the expected error types.

@@ -4,7 +4,8 @@ import pytest
 import sqlalchemy
 from psycopg2.errors import (CheckViolation, DatabaseError,
                              ForeignKeyViolation, NotNullViolation,
-                             RaiseException, UniqueViolation)
+                             RaiseException, StringDataRightTruncation,
+                             UniqueViolation)
 
 from squeak_api import database
 from squeak_api.database import (document_examiner, document_lecture,
@@ -192,6 +193,28 @@ def test_raise_exception():
     with pytest.raises(RaiseException):
         execute_and_map(
             mapper, documents.insert(create_document(uuid.uuid4()))
+        )
+
+
+def test_string_too_large():
+    mapper = DatabaseErrorMapper()
+    long_string = "".join(["x" for x in range(0, 1000)])
+    lec = create_lecture(LECTURE_0, long_string, FACULTY_0)
+
+    with pytest.raises(StringDataRightTruncation):
+        execute_and_map(mapper, lectures.insert(lec))
+
+    mapper.string_size_mapping(lambda _: GeneralError("0"))
+
+    error = execute_and_map(mapper, lectures.insert(lec))
+    assert error.error_code == "0"
+
+    with pytest.raises(ExplicitError):
+        # no int for the error is found
+        mapper.map_error(
+            sqlalchemy.exc.DatabaseError(
+                "", {}, StringDataRightTruncation("...")
+            )
         )
 
 
