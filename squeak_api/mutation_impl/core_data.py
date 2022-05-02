@@ -15,11 +15,15 @@ from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
                                  lectures)
 from squeak_api.document import Examiner, ExaminerInput, Lecture, LectureInput
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, map_error
-from squeak_api.scalars import LectureId
+from squeak_api.scalars import ExaminerId, LectureId
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError)
 create_examiner_errors = (GeneralError,)
+update_examiner_errors = (
+    InvalidIdError,
+    GeneralError,
+)
 validate_errors = (InvalidIdError,)
 
 
@@ -156,3 +160,31 @@ def create_examiner(
         except Exception as e:
             connection.rollback()
             return map_error(e, create_examiner_errors)
+
+
+def update_examiner(
+    examiner_id: ExaminerId,
+    data: ExaminerInput,
+) -> Examiner | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = examiners.update(
+                examiners.c.examiner_id == examiner_id,
+                values=data.to_db(),
+            ).returning(
+                examiners.c.examiner_id,
+                examiners.c.name,
+                examiners.c.validated,
+                examiners.c.prename,
+                examiners.c.institute,
+            )
+            result = Examiner.from_db(connection.execute(stmt).one())
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAMINER, examiner_id)
+            return map_error(
+                e, update_examiner_errors, {NoResultFound: invalid_id}
+            )

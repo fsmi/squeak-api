@@ -14,8 +14,8 @@ from .document import Examiner, ExaminerInput, Lecture, LectureInput
 from .mutation_impl import core_data, orders, uploads
 from .order import DocumentUpload, Order, UploadInput
 from .permission import Permission
-from .scalars import (DepositId, DocumentId, FacultyId, LectureId, OrderId,
-                      UploadId)
+from .scalars import (DepositId, DocumentId, ExaminerId, FacultyId, LectureId,
+                      OrderId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -31,6 +31,10 @@ ValidateLecture: Any = strawberry.union(
 CreateExaminerResult: Any = strawberry.union(
     "CreateExaminerResult",
     types=(Examiner,) + core_data.create_examiner_errors,
+)
+UpdateExaminerResult: Any = strawberry.union(
+    "UpdateExaminerResult",
+    types=(Examiner,) + core_data.update_examiner_errors,
 )
 UploadResult: Any = strawberry.union(
     "UploadResult",
@@ -165,6 +169,19 @@ class Mutation:
         Returns the created examiner or an according error.
         """
         return core_data.create_examiner(data, validated)
+
+    @gql_mutation(perm=Permission.UPDATE_DATA)
+    def update_examiner(
+        self, examiner_id: ExaminerId, data: ExaminerInput
+    ) -> UpdateExaminerResult:
+        """
+        Updates the data of the specified, already existing, examiner. The
+        data is subject to the same restrictions as if creating a new
+        examiner.
+
+        Returns the updated examiner or an according error.
+        """
+        return core_data.update_examiner(examiner_id, data)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(

@@ -5,13 +5,14 @@ import pytest
 from squeak_api import database
 from squeak_api.context import (GQLContext, Permission, UserContext,
                                 create_context)
-from squeak_api.database import faculties, lecture_alias, lectures
+from squeak_api.database import examiners, faculties, lecture_alias, lectures
 from squeak_api.schema import schema
 
-from .test_db import create_lecture, setup_db
+from .test_db import create_examiner, create_lecture, setup_db
 
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
+EXAMINER_0 = uuid.uuid4()
 
 
 _lecture_result = """
@@ -67,6 +68,10 @@ def setup_data():
         con.execute(
             lecture_alias.insert(),
             [{"lecture_id": LECTURE_0, "alias": "Grundbegriffe"}],
+        )
+        con.execute(
+            examiners.insert(),
+            [create_examiner(EXAMINER_0, "Worsch")],
         )
         con.commit()
 
@@ -413,3 +418,74 @@ async def test_create_examiner():
     response = await _examiner_query("examiner y", prename="mr")
     error = response.data["createExaminer"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+
+async def _update_examiner_query(e_id, name, prename=None, institute=None):
+    prename_str = "null"
+    if prename:
+        prename_str = f'"{prename}"'
+    institute_str = "null"
+    if institute:
+        institute_str = f'"{institute}"'
+    query = f"""
+        mutation {{
+            updateExaminer(examinerId: "{e_id}",
+                data: {{
+                    name: "{name}",
+                    prename: {prename_str},
+                    institute: {institute_str},
+                }}) {{
+                    ... on Examiner {{
+                        id
+                        displayName
+                        name
+                        prename
+                        institute
+                        validated
+                    }}
+                    ... on InvalidIdError {{
+                        errorCode
+                        dataKind
+                        invalidId
+                    }}
+                    ... on Error {{
+                        errorCode
+                    }}
+                }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_examiner():
+    id = (await _examiner_query("Tmp Examiner")).data["createExaminer"]["id"]
+
+    response = await _update_examiner_query(id, "new name")
+    result = response.data["updateExaminer"]
+    assert result["displayName"] == "new name"
+    assert result["name"] == "new name"
+    assert result["prename"] is None
+    assert result["institute"] is None
+    assert result["validated"] is True
+
+    response = await _update_examiner_query(
+        id, "surname", "prename", "institute"
+    )
+    result = response.data["updateExaminer"]
+    assert result["displayName"] == "prename surname (institute)"
+
+    response = await _update_examiner_query(id, "")
+    error = response.data["updateExaminer"]
+    assert error["errorCode"] == "EMPTY_NAME"
+
+    response = await _update_examiner_query(id, "Worsch")
+    error = response.data["updateExaminer"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
+    random_id = uuid.uuid4()
+    response = await _update_examiner_query(random_id, "ex x")
+    error = response.data["updateExaminer"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "EXAMINER"
+    assert error["invalidId"] == str(random_id)
