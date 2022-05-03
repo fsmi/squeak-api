@@ -40,6 +40,8 @@ UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
 
+long_string = "".join(["x" for x in range(0, 1000)])
+
 
 def _future(**kwargs: int) -> datetime.datetime:
     return datetime.datetime.now() + datetime.timedelta(**kwargs)
@@ -590,6 +592,11 @@ def test_orders():
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
 
+    result = _order_filter_query(f'{{tag: "{long_string}"}}')
+    o_cursor = result.data["orders"]
+    assert _restrict(o_cursor["results"], ["id"]) == []
+    assert o_cursor["cursor"] is None
+
     result = _order_filter_query('{tag: ""}, {tag: "a"}')
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
@@ -764,6 +771,11 @@ def test_deposits():
     ]
     assert d_cursor["cursor"] is None
 
+    result = _deposit_filter_query(f'{{tag: "{long_string}"}}')
+    d_cursor = result.data["deposits"]
+    assert _restrict(d_cursor["results"], ["id"]) == []
+    assert d_cursor["cursor"] is None
+
     result = _deposit_filter_query('{tag: "c"}, {tag: "t"}')
     d_cursor = result.data["deposits"]
     assert _restrict(d_cursor["results"], ["id"]) == [
@@ -921,6 +933,11 @@ def test_uploads():
     assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_2)}
     ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query(f'{{tag: "{long_string}"}}')
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == []
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query("{tagIsPresent: false}")
