@@ -18,7 +18,7 @@ from squeak_api.database import (Table, document_examiner, document_lecture,
                                  uploads_unified)
 from squeak_api.document import OralExamState
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
-                              InvalidIdError, map_error)
+                              InvalidIdError, StringTooLargeError, map_error)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.order import DocumentUpload, UploadInput
 from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
@@ -27,7 +27,14 @@ from squeak_api.utils.general import new_tmp_path
 
 # define possible errors
 upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
-update_assignment_errors = (InvalidIdError, GeneralError)
+upload_with_tag_errors = (
+    InvalidIdError,
+    FileTooLargeError,
+    StringTooLargeError,
+    GeneralError,
+)
+update_deposit_errors = (InvalidIdError, GeneralError)
+update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 
 def create_upload(
@@ -35,7 +42,8 @@ def create_upload(
     deposit: Optional[DepositId],
     data: UploadInput,
     file: Upload,
-) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
+) -> (DocumentUpload | InvalidIdError
+      | FileTooLargeError | StringTooLargeError | GeneralError):
     """
     Note: Using an ASGI server, the runtime type for the Upload scalar is
     `starlette.datastructures.UploadFile` (link_). It has a member `file` which
@@ -80,7 +88,7 @@ def create_upload(
         except Exception as e:
             connection.rollback()
             _cleanup_document(document_id)
-            return map_error(e, upload_errors)
+            return map_error(e, upload_with_tag_errors)
 
 
 def update_upload_data(
@@ -139,7 +147,7 @@ def update_upload_data(
 
 def update_upload_assignment(
     upload_id: UploadId, tag: Optional[str], deposit: Optional[DepositId]
-) -> DocumentUpload | InvalidIdError | GeneralError:
+) -> DocumentUpload | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = uploads.update(
@@ -155,7 +163,7 @@ def update_upload_assignment(
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(
-                e, update_assignment_errors, {NoResultFound: invalid_id}
+                e, update_tag_errors, {NoResultFound: invalid_id}
             )
 
 

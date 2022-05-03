@@ -41,6 +41,8 @@ DEPOSIT_0 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 
+long_string = "".join(["x" for x in range(0, 1000)])
+
 
 class GraphQLWithContext(GraphQL):
     def __init__(self, schema: Schema, user_context: UserContext):
@@ -206,6 +208,10 @@ def upload_query_by_tag(
                     errorCode
                     maximumFileSize
                 }}
+                ... on StringTooLargeError {{
+                    errorCode
+                    maximumNumChars
+                }}
                 ... on Error {{
                     errorCode
                 }}
@@ -301,6 +307,19 @@ def test_invalid_file(graphql_client):
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "PDF_PROCESSING"
+        _assert_no_file_saved()
+
+
+def test_string_size_exceeded(graphql_client):
+    with setup_config():
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], tag=long_string
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "STRING_TOO_LARGE"
+        assert (
+            error["maximumNumChars"] >= 100 and error["maximumNumChars"] < 1000
+        )
         _assert_no_file_saved()
 
 
@@ -710,6 +729,12 @@ def test_update_tag(graphql_client):
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = update_tag_query(
+            graphql_client, UPLOAD_0, f'"{long_string}"'
+        )
+        error = response.data["updateUploadTag"]
+        assert error["errorCode"] == "STRING_TOO_LARGE"
 
 
 def test_update_deposit(graphql_client):

@@ -22,9 +22,17 @@ UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
 )
-UpdateUploadAssignmentResult: Any = strawberry.union(
-    "UpdateUploadAssignmentResult",
-    types=(DocumentUpload,) + uploads.update_assignment_errors,
+UploadWithTagResult: Any = strawberry.union(
+    "UploadWithTagResult",
+    types=(DocumentUpload,) + uploads.upload_with_tag_errors,
+)
+UpdateUploadDepositResult: Any = strawberry.union(
+    "UpdateUploadDepositResult",
+    types=(DocumentUpload,) + uploads.update_deposit_errors,
+)
+UpdateUploadTagResult: Any = strawberry.union(
+    "UpdateUploadTagResult",
+    types=(DocumentUpload,) + uploads.update_tag_errors,
 )
 
 
@@ -33,7 +41,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(
         self, tag: Optional[str], data: UploadInput, file: Upload
-    ) -> UploadResult:
+    ) -> UploadWithTagResult:
         """
         Creates a new document upload that uses the specified tag for
         assigning the upload to a deposit. If no tag is provided, an anonymous
@@ -90,7 +98,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_UPLOADS)
     def update_upload_tag(
         self, id: UploadId, tag: Optional[str]
-    ) -> UpdateUploadAssignmentResult:
+    ) -> UpdateUploadTagResult:
         """
         Reassigns the specified, already existing, upload by providing a new
         tag. If the tag is null, the upload is set to anonymous.
@@ -102,7 +110,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_UPLOADS)
     def update_upload_deposit(
         self, id: UploadId, deposit: DepositId
-    ) -> UpdateUploadAssignmentResult:
+    ) -> UpdateUploadDepositResult:
         """
         Reassigns the specified, already existing, upload by providing a new
         associated deposit.
