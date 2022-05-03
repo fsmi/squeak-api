@@ -67,6 +67,17 @@ def test_config_negative_minor():
         ])
 
 
+def test_config_negative_or_zero_rounding_target():
+    cfg = Config()
+    with pytest.raises(ValueError, match=re.escape(
+        "[pricing] rounding-target must be positive"
+    )):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/rounding_target_zero.cfg",
+        ])
+
+
 def test_query():
     with override_config({
         "pricing.currency.code": "USD",

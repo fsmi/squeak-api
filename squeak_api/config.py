@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import TYPE_CHECKING, Iterable, Union, cast
+from typing import Iterable, Union, cast
 
 from .files import FileHandler
 from .scalars import Money
@@ -188,18 +188,28 @@ class PriceConfig:
     )
 
     rounding_mode: RoundingMode
-    rounding_target: Money
+    rounding_target: Money = gql_field(
+        """We round to a multiple of this value."""
+    )
 
-    if TYPE_CHECKING:
-        def __init__(
-            self,
-            per_order: Money,
-            per_document: Money,
-            per_page: Money,
-            per_oral_exam_deposit: Money,
-            rounding_mode: RoundingMode,
-            rounding_target: Money,
-        ): ...
+    def __init__(
+        self,
+        per_order: Money,
+        per_document: Money,
+        per_page: Money,
+        per_oral_exam_deposit: Money,
+        rounding_mode: RoundingMode,
+        rounding_target: Money,
+    ):
+        if rounding_target.value <= 0:
+            raise ValueError("[pricing] rounding-target must be positive")
+
+        self.per_order = per_order
+        self.per_document = per_document
+        self.per_page = per_page
+        self.per_oral_exam_deposit = per_oral_exam_deposit
+        self.rounding_mode = rounding_mode
+        self.rounding_target = rounding_target
 
 
 @dataclass
