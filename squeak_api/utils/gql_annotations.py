@@ -6,8 +6,8 @@ and allow to include docstrings in the generated graphql schema.
 import inspect
 from copy import deepcopy
 from enum import EnumMeta
-from typing import (TYPE_CHECKING, Any, Callable, Optional, TypeVar, Union,
-                    overload)
+from typing import (TYPE_CHECKING, Any, Callable, List, Optional, TypeVar,
+                    Union, overload)
 
 import strawberry
 from strawberry.field import StrawberryField
@@ -196,7 +196,7 @@ def _field_or_mutation(
         strawberry_decorator = strawberry.mutation
 
     permissions = []
-    directives = []
+    directives: List[Any] = []
     if perm is not None:
         msg = f"Access denied. Required permission: {perm.value}"
 

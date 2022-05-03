@@ -2,7 +2,7 @@
 from enum import Enum
 
 import strawberry
-from strawberry.schema_directive import Location, StrawberrySchemaDirective
+from strawberry.schema_directive import Location
 
 
 class Permission(Enum):
@@ -34,8 +34,10 @@ class Permission(Enum):
 @strawberry.schema_directive(
     locations=[Location.FIELD_DEFINITION], name="access"
 )
-class Access(StrawberrySchemaDirective):
+class Access:
     """Directive that represents the required permission for a field."""
+
+    permission: Permission
 
     def __init__(self, permission: Permission) -> None:
         self.permission = permission
