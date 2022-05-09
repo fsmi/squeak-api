@@ -209,7 +209,9 @@ class Mutation:
         assigning the upload to a deposit. If no tag is provided, an anonymous
         upload is created. The document is initialized with the provided data
         and file. In the data, at least one lecture and at least one examiner
-        must be provided. The file must be a valid PDF.
+        must be provided. The file must be a valid PDF. Further, the server
+        might restrict which document types are allowed for uploads (see
+        config.documents).
 
         Returns the created upload or an according error.
 
@@ -227,7 +229,9 @@ class Mutation:
         Creates a new document upload that is assigned to the specified
         deposit. The document is initialized with the provided data and file.
         In the data, at least one lecture and at least one examiner must be
-        provided. The file must be a valid PDF.
+        provided. The file must be a valid PDF. Further, the server might
+        restrict which document types are allowed for uploads (see
+        config.documents).
 
         Returns the created upload or an according error.
 

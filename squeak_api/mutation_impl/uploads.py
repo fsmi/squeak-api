@@ -15,9 +15,10 @@ from squeak_api import cfg, database
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, insert_if_not_empty, uploads,
                                  uploads_unified)
-from squeak_api.document import RestrictedDocumentInput
+from squeak_api.document import DocumentType, RestrictedDocumentInput
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
-                              InvalidIdError, StringTooLargeError, map_error)
+                              InvalidIdError, StringTooLargeError, UserError,
+                              map_error)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import DocumentUpload
@@ -55,6 +56,7 @@ def create_upload(
     with database.connect() as connection, new_tmp_path() as filepath:
         document_id = None
         try:
+            _check_type_is_valid_for_upload(data.type)
             num_pages = process_pdf(file.file, filepath)
 
             stmt = documents.insert(
@@ -97,6 +99,7 @@ def update_upload_data(
         document_id = None
         try:
             if data is not None:
+                _check_type_is_valid_for_upload(data.type)
                 stmt = documents.update(
                     _is_associated_document(upload_id),
                     values=data.to_db(),
@@ -185,6 +188,11 @@ def _insert_document_lectures_and_examiners(
             for e_id in examiners
         ],
     )
+
+
+def _check_type_is_valid_for_upload(type: DocumentType) -> None:
+    if type not in cfg.documents.allowed_upload_types:
+        raise UserError(GeneralError("INVALID_TYPE_FOR_UPLOAD"))
 
 
 def _is_associated_document(upload_id: UploadId) -> Any:

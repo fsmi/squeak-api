@@ -201,6 +201,12 @@ define_error(
     "the server might be out of disk space.",
 )
 
+define_error(
+    "INVALID_TYPE_FOR_UPLOAD",
+    GeneralError,
+    "The provided document type is not allowed for uploads.",
+)
+
 
 # define error mapping
 

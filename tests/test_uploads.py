@@ -15,12 +15,14 @@ from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures, uploads)
+from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_examiner,
                            create_lecture, create_upload, setup_db)
+from tests.utils.config import override_config
 
 from .schematest import schema
 
@@ -322,6 +324,24 @@ def test_invalid_id(graphql_client):
         _assert_no_file_saved()
 
 
+def test_invalid_type(graphql_client):
+    with setup_config(), override_config({
+        "documents.allowed_upload_types": [DocumentType.ORAL_REEXAM],
+    }):
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_EXAM"
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_TYPE_FOR_UPLOAD"
+        _assert_no_file_saved()
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_REEXAM",
+        )
+        result = response.data["createUploadForTag"]
+        assert result["document"]["type"] == "ORAL_REEXAM"
+
+
 def test_invalid_file(graphql_client):
     with setup_config():
         response = upload_query_by_tag(
@@ -596,6 +616,13 @@ def test_update_data_basic(graphql_client):
         assert document["id"] == str(DOCUMENT_1)
         path = cfg.files.file_handler._path(document["id"])
         assert os.path.exists(path)
+
+        with override_config({"documents.allowed_upload_types": []}):
+            response = update_data_query(
+                graphql_client, UPLOAD_0, [LECTURE_0], [EXAMINER_0]
+            )
+            error = response.data["updateUploadData"]
+            assert error["errorCode"] == "INVALID_TYPE_FOR_UPLOAD"
 
 
 def test_update_data_missing_id(graphql_client):
