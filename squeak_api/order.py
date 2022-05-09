@@ -316,6 +316,9 @@ class DepositFilter:
 class DocumentUpload:
     """
     A document that is uploaded by a user (e.g. a transcript of an oral exam).
+    The quality of uploads should be checked before accepting them, which is
+    represented by the "state" field that allows to either accept or reject an
+    upload.
 
     Note: It is guaranteed that the associated document of an upload always
     has a non-null file (assuming the correct permissions).
@@ -496,8 +499,11 @@ class UploadState(Enum):
 @gql_type
 class ExamRequest:
     """
-    A request for an exam (e.g. towards the examiner). Represents the
-    state of the request and the received document.
+    A request for an exam (e.g. towards the examiner). The state is used to
+    track the progress from the initial request until publication.
+
+    Contains the requested document. Depending on the state of the request,
+    the file of the document might be null.
     """
 
     id: RequestId

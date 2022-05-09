@@ -148,7 +148,7 @@ class Query:
         list. The returned documents are sorted by exam date (recent first).
 
         Filters that are specific to the type of the document (e.g.
-        writtenExamState) don't affect documents of another type.
+        writtenSolutionType) don't affect documents of another type.
 
         The endpoint is paginated, i.e. it returns at most 100 results at once.
         If there are more values available, the result contains a cursor object

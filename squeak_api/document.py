@@ -349,6 +349,8 @@ class DocumentType(Enum):
 
 @gql_type
 class Faculty:
+    """Represents the faculty where a lecture is located."""
+
     id: FacultyId
     display_name: str
 
@@ -451,9 +453,7 @@ class WrittenExam(Document):
     """
     An exam that is written by the students.
 
-    As old exams are requested from the lecturers, we use the state
-    to track the progress from request to publication. Further, there
-    is not always an official solution of the exam available, which is
+    There is not always an official solution of the exam available, which is
     represented by the "solution" field.
     """
 
@@ -579,9 +579,7 @@ class OralExam(Document):
     """
     An oral exam.
 
-    Transcripts of oral exams are written by students and thus the quality
-    needs to be checked before accepting the transcript, which is represented
-    by the "state" field.
+    Usually, this is a transcript written from memory by a student.
     """
 
     @gql_field
