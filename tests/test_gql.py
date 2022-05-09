@@ -271,7 +271,7 @@ def test_written_exam_response(
                 rating
                 lastUpdated
                 writtenType
-                commonType
+                type
                 solution
                 state
             }
@@ -290,7 +290,7 @@ def test_written_exam_response(
         "rating":           to_data(written_exam.rating),
         "lastUpdated":      to_data(written_exam.last_updated),
         "writtenType":      to_data(written_exam.written_type),
-        "commonType":       to_data(
+        "type":             to_data(
             DocumentType.from_written_type(written_exam.written_type)
         ),
         "solution":         to_data(written_exam.solution),
@@ -381,7 +381,7 @@ def test_oral_exam_response(
                 rating
                 lastUpdated
                 oralType
-                commonType
+                type
                 state
             }
         }
@@ -399,7 +399,7 @@ def test_oral_exam_response(
         "rating":           to_data(oral_exam.rating),
         "lastUpdated":      to_data(oral_exam.last_updated),
         "oralType":         to_data(oral_exam.oral_type),
-        "commonType":       to_data(
+        "type":             to_data(
             DocumentType.from_oral_type(oral_exam.oral_type)
         ),
         "state":            to_data(oral_exam.state),

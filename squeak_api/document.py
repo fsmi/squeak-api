@@ -47,7 +47,7 @@ class Document:
 
     @gql_field
     @abstractmethod
-    def common_type(self) -> DocumentType:
+    def type(self) -> DocumentType:
         pass
 
     @gql_field
@@ -485,7 +485,7 @@ class WrittenExam(Document):
     state: WrittenExamState
 
     @gql_field
-    def common_type(self) -> DocumentType:
+    def type(self) -> DocumentType:
         return DocumentType.from_written_type(self.written_type)
 
     def __init__(
@@ -664,7 +664,7 @@ class OralExam(Document):
     """
 
     @gql_field
-    def common_type(self) -> DocumentType:
+    def type(self) -> DocumentType:
         return DocumentType.from_oral_type(self.oral_type)
 
     oral_type: OralExamType

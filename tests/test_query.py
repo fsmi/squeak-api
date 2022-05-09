@@ -372,7 +372,7 @@ def _document_filter_query(
                     downloadable
                     rating
                     lastUpdated
-                    commonType
+                    type
                     file
                 }}
                 cursor
