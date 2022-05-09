@@ -304,7 +304,11 @@ def test_document_type_combined_values():
     }
 
     for val in db_string_to_enum.keys():
+        assert DocumentType.from_db_str(val) == db_string_to_enum[val]
         assert db_string_to_enum[val].to_db_str() == val
+
+    with pytest.raises(ValueError):
+        DocumentType.from_db_str("")
 
 
 def test_semester_format():

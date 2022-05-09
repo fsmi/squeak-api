@@ -491,6 +491,19 @@ class DocumentType(Enum):
             assert type == OralExamType.REEXAM
             return DocumentType.ORAL_REEXAM
 
+    @staticmethod
+    def from_db_str(val: str) -> DocumentType:
+        if val == "written":
+            return DocumentType.WRITTEN_EXAM
+        elif val == "written_mock":
+            return DocumentType.WRITTEN_MOCK
+        elif val == "oral":
+            return DocumentType.ORAL_EXAM
+        elif val == "oral_reexam":
+            return DocumentType.ORAL_REEXAM
+        else:
+            raise ValueError(f"Invalid value: {val}")
+
     def to_db_str(self) -> str:
         if self == DocumentType.WRITTEN_EXAM:
             return "written"

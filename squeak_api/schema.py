@@ -8,7 +8,7 @@ from strawberry.types.info import Info
 from squeak_api.mutation import Mutation
 
 from . import cfg, database
-from .config import CurrencyConfig, PriceConfig
+from .config import CurrencyConfig, DocumentsConfig, PriceConfig
 from .context import GQLContext
 from .database import (InitializeDBSchema, deposit_lecture, deposits,
                        document_examiner, document_lecture, documents,
@@ -65,6 +65,10 @@ class Config:
     @gql_field
     def price(self) -> PriceConfig:
         return cfg.pricing.price
+
+    @gql_field
+    def documents(self) -> DocumentsConfig:
+        return cfg.documents
 
 
 @gql_type

@@ -43,6 +43,24 @@ def test_missing_dsn_in_config():
         cfg.initialize("squeak_api", "tests/config/secret_key.cfg")
 
 
+def test_invalid_upload_types_in_config():
+    """
+    Invalid syntax for allowed upload types
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[documents] allowed-upload-types"),
+    ):
+        cfg.initialize(
+            "squeak_api",
+            [
+                "tests/config/minimal.cfg",
+                "tests/config/invalid_upload_types.cfg",
+            ],
+        )
+
+
 def test_no_config():
     """
     A config file that doesn't exist is not an error

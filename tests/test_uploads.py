@@ -157,11 +157,17 @@ def test_simple_request(graphql_client):
             query {
                 config {
                     siteName
+                    documents {
+                        allowedUploadTypes
+                    }
                 }
             }
         """
-        result = graphql_client.query(query)
-        assert result.data["config"]["siteName"] == "Squeak"
+        result = graphql_client.query(query).data["config"]
+        assert result["siteName"] == "Squeak"
+        assert len(result["documents"]["allowedUploadTypes"]) == len(
+            cfg.documents.allowed_upload_types
+        )
 
 
 def upload_query_by_tag(

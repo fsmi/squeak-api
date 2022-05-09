@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import decimal
+import json
 from configparser import ConfigParser
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import Iterable, Union, cast
+from typing import Iterable, List, Union, cast
 
+from .document import DocumentType
 from .files import FileHandler
 from .scalars import Money
 from .utils.general import check_value_non_empty
@@ -56,6 +58,7 @@ class Config:
     general: GeneralConfig
     database: DatabaseConfig
     pricing: PricingConfig
+    documents: DocumentsConfig
     files: FilesConfig
 
     def __init__(self) -> None:
@@ -86,6 +89,7 @@ class Config:
         general = GeneralConfig._parse(cfg)
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)
+        documents = DocumentsConfig._parse(cfg)
         files = FilesConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
@@ -93,6 +97,7 @@ class Config:
         self.general = general
         self.database = database
         self.pricing = pricing
+        self.documents = documents
         self.files = files
         self._init = True
 
@@ -231,6 +236,35 @@ class PriceConfig:
         self.per_oral_exam_deposit = per_oral_exam_deposit
         self.rounding_mode = rounding_mode
         self.rounding_target = rounding_target
+
+
+@gql_type
+class DocumentsConfig:
+    allowed_upload_types: List[DocumentType] = gql_field(
+        """Document types that are allowed for uploads."""
+    )
+
+    def __init__(
+        self,
+        allowed_upload_types: List[DocumentType],
+    ):
+        self.allowed_upload_types = allowed_upload_types
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> DocumentsConfig:
+        s = cfg["documents"]
+        upload_types_input = s["allowed-upload-types"]
+        try:
+            str_list = json.loads(upload_types_input)
+            allowed_upload_types = [DocumentType[val] for val in str_list]
+            return DocumentsConfig(allowed_upload_types)
+
+        except Exception as e:
+            print(e)
+            raise ValueError(
+                '[documents] allowed-upload-types must have the shape '
+                '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
+                )
 
 
 @dataclass
