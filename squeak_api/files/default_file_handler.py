@@ -2,10 +2,11 @@ import shutil
 from pathlib import Path
 from typing import BinaryIO, Dict
 
-from squeak_api.config import FileHandler
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.general import check_value_non_empty
 from squeak_api.utils.typing import StrPath
+
+from . import FileHandler
 
 
 class DefaultFileHandler(FileHandler):
