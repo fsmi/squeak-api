@@ -480,13 +480,13 @@ class WrittenExam(Document):
     represented by the "solution" field.
     """
 
-    type: WrittenExamType
+    written_type: WrittenExamType
     solution: SolutionType
     state: WrittenExamState
 
     @gql_field
     def common_type(self) -> DocumentType:
-        return DocumentType.from_written_type(self.type)
+        return DocumentType.from_written_type(self.written_type)
 
     def __init__(
         self,
@@ -501,7 +501,7 @@ class WrittenExam(Document):
         downloadable: bool,
         rating: Rating,
         last_updated: datetime.datetime,
-        type: WrittenExamType,
+        written_type: WrittenExamType,
         solution: SolutionType,
         state: WrittenExamState,
     ):
@@ -519,11 +519,11 @@ class WrittenExam(Document):
             last_updated,
         )
         assert (
-            isinstance(type, WrittenExamType)
+            isinstance(written_type, WrittenExamType)
             and isinstance(solution, SolutionType)
             and isinstance(state, WrittenExamState)
         )
-        self.type = type
+        self.written_type = written_type
         self.solution = solution
         self.state = state
 
@@ -534,7 +534,7 @@ class WrittenExam(Document):
             f"date={self.date}, "
             f"semester={self.semester}, "
             f"file_exists={self._file_exists}, "
-            f"type={self.type.name}, "
+            f"written_type={self.written_type.name}, "
             f"state={self.state.name}, "
             ">"
         )
@@ -665,9 +665,9 @@ class OralExam(Document):
 
     @gql_field
     def common_type(self) -> DocumentType:
-        return DocumentType.from_oral_type(self.type)
+        return DocumentType.from_oral_type(self.oral_type)
 
-    type: OralExamType
+    oral_type: OralExamType
     state: OralExamState
 
     def __init__(
@@ -683,7 +683,7 @@ class OralExam(Document):
         downloadable: bool,
         rating: Rating,
         last_updated: datetime.datetime,
-        type: OralExamType,
+        oral_type: OralExamType,
         state: OralExamState,
     ):
         super().__init__(
@@ -699,10 +699,10 @@ class OralExam(Document):
             rating,
             last_updated,
         )
-        assert isinstance(type, OralExamType) and isinstance(
+        assert isinstance(oral_type, OralExamType) and isinstance(
             state, OralExamState
         )
-        self.type = type
+        self.oral_type = oral_type
         self.state = state
 
     def __repr__(self) -> str:
@@ -712,7 +712,7 @@ class OralExam(Document):
             f"date={self.date}, "
             f"semester={self.semester}, "
             f"file_exists={self._file_exists}, "
-            f"type={self.type.name}, "
+            f"oral_type={self.oral_type.name}, "
             f"state={self.state.name}, "
             ">"
         )

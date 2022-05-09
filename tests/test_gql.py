@@ -252,7 +252,7 @@ def test_written_exam_response(
         downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
-        type=WrittenExamType.EXAM,
+        written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
         state=WrittenExamState.DONE,
     )
@@ -270,7 +270,7 @@ def test_written_exam_response(
                 downloadable
                 rating
                 lastUpdated
-                type
+                writtenType
                 commonType
                 solution
                 state
@@ -289,9 +289,9 @@ def test_written_exam_response(
         "downloadable":     to_data(written_exam.downloadable),
         "rating":           to_data(written_exam.rating),
         "lastUpdated":      to_data(written_exam.last_updated),
-        "type":             to_data(written_exam.type),
+        "writtenType":      to_data(written_exam.written_type),
         "commonType":       to_data(
-            DocumentType.from_written_type(written_exam.type)
+            DocumentType.from_written_type(written_exam.written_type)
         ),
         "solution":         to_data(written_exam.solution),
         "state":            to_data(written_exam.state),
@@ -363,7 +363,7 @@ def test_oral_exam_response(
         downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
-        type=OralExamType.EXAM,
+        oral_type=OralExamType.EXAM,
         state=OralExamState.PENDING,
     )
     query = """
@@ -380,7 +380,7 @@ def test_oral_exam_response(
                 downloadable
                 rating
                 lastUpdated
-                type
+                oralType
                 commonType
                 state
             }
@@ -398,9 +398,9 @@ def test_oral_exam_response(
         "downloadable":     to_data(oral_exam.downloadable),
         "rating":           to_data(oral_exam.rating),
         "lastUpdated":      to_data(oral_exam.last_updated),
-        "type":             to_data(oral_exam.type),
+        "oralType":         to_data(oral_exam.oral_type),
         "commonType":       to_data(
-            DocumentType.from_oral_type(oral_exam.type)
+            DocumentType.from_oral_type(oral_exam.oral_type)
         ),
         "state":            to_data(oral_exam.state),
     }
@@ -452,7 +452,7 @@ def test_oral_exam_eq():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
-        type=OralExamType.EXAM,
+        oral_type=OralExamType.EXAM,
         state=OralExamState.PENDING,
     )
     document2 = copy.deepcopy(document)
@@ -481,7 +481,7 @@ def test_written_exam_eq():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
-        type=WrittenExamType.EXAM,
+        written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
         state=WrittenExamState.DONE,
     )
@@ -510,12 +510,12 @@ def test_oral_exam_repr():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
-        type=OralExamType.EXAM,
+        oral_type=OralExamType.EXAM,
         state=OralExamState.PENDING,
     )
     assert repr(document) == (
         f"<OralExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file_exists=False, type=EXAM, state=PENDING, >"
+        "file_exists=False, oral_type=EXAM, state=PENDING, >"
     )
 
 
@@ -533,13 +533,13 @@ def test_written_exam_repr():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
-        type=WrittenExamType.EXAM,
+        written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
         state=WrittenExamState.DONE,
     )
     assert repr(document) == (
         f"<WrittenExam: id={id}, date=2000-01-01, semester=SS 2021, "
-        "file_exists=False, type=EXAM, state=DONE, >"
+        "file_exists=False, written_type=EXAM, state=DONE, >"
     )
 
 
