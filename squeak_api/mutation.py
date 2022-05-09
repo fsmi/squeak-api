@@ -10,9 +10,10 @@ from typing import Any, List, Optional
 import strawberry
 from strawberry.file_uploads import Upload
 
-from .document import Examiner, ExaminerInput, Lecture, LectureInput
+from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
+                       RestrictedDocumentInput)
 from .mutation_impl import core_data, orders, uploads
-from .order import DocumentUpload, Order, UploadInput
+from .order import DocumentUpload, Order
 from .permission import Permission
 from .scalars import (DepositId, DocumentId, ExaminerId, FacultyId, LectureId,
                       OrderId, UploadId)
@@ -201,7 +202,7 @@ class Mutation:
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_tag(
-        self, tag: Optional[str], data: UploadInput, file: Upload
+        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload
     ) -> UploadWithTagResult:
         """
         Creates a new document upload that uses the specified tag for
@@ -214,14 +215,13 @@ class Mutation:
 
         This endpoint only allows to specify a restricted subset of the
         available attributes of a document, while the remainder is set by
-        the server as fitting for a newly created upload. Currently, only the
-        creation of oral exams (and not written exams) is supported.
+        the server as fitting for a newly created upload.
         """
         return uploads.create_upload(tag, None, data, file)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_deposit(
-        self, deposit: DepositId, data: UploadInput, file: Upload
+        self, deposit: DepositId, data: RestrictedDocumentInput, file: Upload
     ) -> UploadResult:
         """
         Creates a new document upload that is assigned to the specified
@@ -233,8 +233,7 @@ class Mutation:
 
         This endpoint only allows to specify a restricted subset of the
         available attributes of a document, while the remainder is set by
-        the server as fitting for a newly created upload. Currently, only the
-        creation of oral exams (and not written exams) is supported.
+        the server as fitting for a newly created upload.
         """
         return uploads.create_upload(None, deposit, data, file)
 
@@ -242,7 +241,7 @@ class Mutation:
     def update_upload_data(
         self,
         id: UploadId,
-        data: Optional[UploadInput] = None,
+        data: Optional[RestrictedDocumentInput] = None,
         file: Optional[Upload] = None,
     ) -> UploadResult:
         """

@@ -20,6 +20,7 @@ from .utils.db_filters import (FilterOperator, comparisonClause, createFilter,
 from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
                                     gql_interface, gql_type)
+from .utils.mask_errors import ExplicitError
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -394,6 +395,71 @@ class DocumentFilter:
         )
 
 
+@gql_input
+class RestrictedDocumentInput:
+    """
+    Input for creating documents with restricted permissions.
+    The writtenExamData field must be present if and only if the type is a
+    written exam.
+    """
+
+    date: datetime.date
+    semester: Semester
+    type: DocumentType
+    lectures: List[LectureId]
+    examiners: List[ExaminerId]
+
+    writtenExamData: Optional[WrittenExamData]
+
+    def to_db(self) -> Dict[str, Any]:
+        data = {}
+        if self.writtenExamData is not None:
+            data = {
+                "solution": self.writtenExamData.solution_type.to_db_str()
+            }
+        return {
+            "exam_date": self.date,
+            "semester": self.semester.to_db_str(),
+            "document_type": self.type.to_db_str(),
+            "data": data,
+        }
+
+    def __init__(
+        self,
+        date: datetime.date,
+        semester: Semester,
+        type: DocumentType,
+        lectures: List[LectureId],
+        examiners: List[ExaminerId],
+        writtenExamData: Optional[WrittenExamData] = None,
+    ) -> None:
+        if type.is_written() != (writtenExamData is not None):
+            raise ExplicitError(
+                "Invalid document data: writtenExamData must be present "
+                "exactly if the the type is a written exam."
+            )
+
+        self.date = date
+        self.semester = semester
+        self.type = type
+        self.lectures = lectures
+        self.examiners = examiners
+        self.writtenExamData = writtenExamData
+
+
+@gql_input
+class WrittenExamData:
+    """
+    Provides input data that is specific to written exams
+    (in addition to general document data).
+    """
+    # Note: We use a separate type instead of including "solutionType"
+    # directly in the input so that we have the possibility to add fields
+    # later on.
+
+    solution_type: SolutionType
+
+
 @gql_enum
 class DocumentType(Enum):
     """Union of possible values of WrittenExamType and OralExamType."""
@@ -402,6 +468,12 @@ class DocumentType(Enum):
     WRITTEN_MOCK = "WRITTEN_MOCK"
     ORAL_EXAM = "ORAL_EXAM"
     ORAL_REEXAM = "ORAL_REEXAM"
+
+    def is_written(self) -> bool:
+        return (
+            self == DocumentType.WRITTEN_EXAM
+            or self == DocumentType.WRITTEN_MOCK
+        )
 
     @staticmethod
     def from_written_type(type: WrittenExamType) -> DocumentType:

@@ -15,11 +15,12 @@ from squeak_api import cfg, database
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, insert_if_not_empty, uploads,
                                  uploads_unified)
+from squeak_api.document import RestrictedDocumentInput
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, map_error)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.mutation_impl.common import delete_by_id
-from squeak_api.order import DocumentUpload, UploadInput
+from squeak_api.order import DocumentUpload
 from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
                                 UploadId)
 from squeak_api.utils.general import new_tmp_path
@@ -39,7 +40,7 @@ update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 def create_upload(
     tag: Optional[str],
     deposit: Optional[DepositId],
-    data: UploadInput,
+    data: RestrictedDocumentInput,
     file: Upload,
 ) -> (DocumentUpload | InvalidIdError
       | FileTooLargeError | StringTooLargeError | GeneralError):
@@ -57,15 +58,12 @@ def create_upload(
             num_pages = process_pdf(file.file, filepath)
 
             stmt = documents.insert(
-                {
-                    "exam_date": data.date,
-                    "semester": data.semester.to_db_str(),
-                    "document_type": data.type.to_db_str(),
-                    "file_exists": True,
-                    "num_pages": num_pages,
-                    "published_on": None,
-                    "data": {},
-                }
+                dict(
+                    data.to_db(),
+                    file_exists=True,
+                    num_pages=num_pages,
+                    published_on=None,
+                )
             ).returning(documents.c.document_id)
             document_id = connection.execute(stmt).scalar_one()
             _insert_document_lectures_and_examiners(
@@ -92,7 +90,7 @@ def create_upload(
 
 def update_upload_data(
     upload_id: UploadId,
-    data: Optional[UploadInput],
+    data: Optional[RestrictedDocumentInput],
     file: Optional[Upload],
 ) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
     with database.connect() as connection, new_tmp_path() as filepath:
@@ -101,11 +99,7 @@ def update_upload_data(
             if data is not None:
                 stmt = documents.update(
                     _is_associated_document(upload_id),
-                    values={
-                        "exam_date": data.date,
-                        "semester": data.semester.to_db_str(),
-                        "document_type": data.type.to_db_str(),
-                    },
+                    values=data.to_db(),
                 ).returning(documents.c.document_id)
                 document_id = connection.execute(stmt).scalar_one()
                 delete_by_id(connection, document_id, "document_id",
@@ -161,9 +155,7 @@ def update_upload_assignment(
         except Exception as e:
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
-            return map_error(
-                e, update_tag_errors, {NoResultFound: invalid_id}
-            )
+            return map_error(e, update_tag_errors, {NoResultFound: invalid_id})
 
 
 def _cleanup_document(document_id: Optional[DocumentId]) -> None:

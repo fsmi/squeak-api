@@ -169,6 +169,8 @@ def upload_query_by_tag(
     lectures,
     examiners,
     tag="abc",
+    type="ORAL_EXAM",
+    written_exam_data="null",
     filepath=MINIMAL_PDF,
     asserts_errors=True,
 ):
@@ -180,9 +182,10 @@ def upload_query_by_tag(
             createUploadForTag(tag: "{tag}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                type: EXAM,
+                type: {type},
                 lectures: [{lecture_str}],
-                examiners: [{examiner_str}]
+                examiners: [{examiner_str}],
+                writtenExamData: {written_exam_data}
             }}, file: $file) {{
                 ... on DocumentUpload {{
                     tag
@@ -190,6 +193,7 @@ def upload_query_by_tag(
                         id
                         public
                         downloadable
+                        type
                     }}
                 }}
                 ... on InvalidIdError {{
@@ -233,8 +237,34 @@ def test_upload_basic(graphql_client):
         )
         result = response.data["createUploadForTag"]
         assert result["tag"] == "abc"
+        assert result["document"]["type"] == "ORAL_EXAM"
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False
+        path = cfg.files.file_handler._path(
+            result["document"]["id"]
+        )
+        assert os.path.exists(path)
+
+        response = upload_query_by_tag(
+            graphql_client,
+            [LECTURE_0],
+            [EXAMINER_0],
+            type="WRITTEN_EXAM",
+            asserts_errors=False,
+        )
+        [error] = response.errors
+        assert error["message"].startswith("Invalid document data")
+
+        response = upload_query_by_tag(
+            graphql_client,
+            [LECTURE_1],
+            [EXAMINER_1],
+            type="WRITTEN_EXAM",
+            written_exam_data="{solutionType: OFFICIAL}",
+        )
+        result = response.data["createUploadForTag"]
+        assert result["tag"] == "abc"
+        assert result["document"]["type"] == "WRITTEN_EXAM"
         path = cfg.files.file_handler._path(
             result["document"]["id"]
         )
@@ -342,7 +372,7 @@ def upload_query_by_deposit(
             createUploadForDeposit(deposit: "{deposit}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                type: EXAM,
+                type: ORAL_EXAM,
                 lectures: [{lecture_str}],
                 examiners: [{examiner_str}]
             }}, file: $file) {{
@@ -409,6 +439,7 @@ def _update_data_query(graphql_client, upload, data: str, filepath):
                         id
                         date
                         semester
+                        type
                         lectures {{
                             id
                         }}
@@ -448,7 +479,8 @@ def update_data_query(
     filepath=None,
     date="2022-01-01",
     semester="WS 2021",
-    type="EXAM",
+    type="ORAL_EXAM",
+    written_exam_data="null",
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -458,7 +490,8 @@ def update_data_query(
         semester: "{semester}",
         type: {type},
         lectures: [{lecture_str}],
-        examiners: [{examiner_str}]
+        examiners: [{examiner_str}],
+        writtenExamData: {written_exam_data}
     }}
     """
     return _update_data_query(graphql_client, upload, data, filepath)
@@ -516,7 +549,8 @@ def test_update_data_basic(graphql_client):
             [EXAMINER_1],
             date=date,
             semester=semester,
-            type="REEXAM",
+            type="WRITTEN_MOCK",
+            written_exam_data="{solutionType: NONE}",
         )
         result = response.data["updateUploadData"]
         document = result["document"]
@@ -524,6 +558,7 @@ def test_update_data_basic(graphql_client):
         assert document["id"] == str(DOCUMENT_0)
         assert document["date"] == date
         assert document["semester"] == semester
+        assert document["type"] == "WRITTEN_MOCK"
         assert document["lectures"] == [{"id": str(LECTURE_1)}]
         assert document["examiners"] == [{"id": str(EXAMINER_1)}]
         path = cfg.files.file_handler._path(document["id"])
@@ -540,6 +575,7 @@ def test_update_data_basic(graphql_client):
         document = result["document"]
         assert result["tag"] == "u0"
         assert document["id"] == str(DOCUMENT_0)
+        assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
         assert document["examiners"] == [{"id": str(EXAMINER_0)}]
         path = cfg.files.file_handler._path(document["id"])
