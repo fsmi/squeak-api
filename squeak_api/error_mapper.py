@@ -27,7 +27,7 @@ class DatabaseErrorMapper:
     """
     Attempts to map errors returned by the database to an according GQL error.
 
-    This is done by mathching the exact psycopg2 error type. Then, a list of
+    This is done by matching the exact psycopg2 error type. Then, a list of
     string patterns with associated errors is traversed and the error
     associated to the first matching pattern is returned. If there is no
     match, an exception is raised.
