@@ -42,20 +42,18 @@ The dependencies can be installed with pip:
 Next, we need to configure the test setup for the database as described in the according section.
 
 To start the server, a value for the secret key and dsn must be available in the configuration file.
-In :code:`squeak_api/defaults.cfg`, apply the changes
+For this, add a file :code:`squeak_api/config.cfg` with the following content:
 
 .. code::
 
-  - secret-key =
-  + secret-key = test
+  [general]
+  secret-key = test
 
-and
+  [database]
+  dsn = dbname=squeak_test
 
-.. code::
-
-  - dsn =
-  + dsn = dbname=squeak_test
-
+  [files]
+  file-path = .
 
 Now, a local test server can be started with the following command:
 
@@ -100,9 +98,6 @@ For all source code changes, please run the following command in the top-level d
 .. code::
 
   isort . && mypy . && flake8 . && make spell
-
-Note: :code:`isort` will probably output the warning "W0503: Deprecated config options were used: not_skip".
-This is intentional and doesn't need to be fixed.
 
 Furthermore, any commits submitted in a pull request should be logical units of functionality
 (this can be achieved e.g. by reorganising the commits with :code:`git rebase -i <base branch>`).
