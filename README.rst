@@ -2,6 +2,19 @@
 Squeak API
 ==========
 
+The Squeak backend mostly consists of a `GraphQL`_ API that is implemented in Python.
+While the authoritative code is Python, we provide a way to generate the API definition
+with full documentation from the code, using the GraphQL schema definition language.
+This is the recommended way to access information about the API endpoints.
+
+To generate the definition, install the required dependencies via
+:code:`pip3 install -r requirements.txt` and run the command :code:`make schema`.
+This will create a folder :code:`schema` with the according GraphQL files
+(entrypoints are :code:`schema.gql` and :code:`mutation.gql`).
+
+.. _GraphQL: https://graphql.org/
+
+
 Setup for Test Database
 =======================
 
