@@ -627,7 +627,7 @@ def test_deposit(tag, value):
 )
 def test_upload(tag):
     upload = DocumentUpload(
-        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now()
+        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now(), True
     )
     query = """
         {
@@ -636,14 +636,16 @@ def test_upload(tag):
                 tag
                 state
                 created
+                depositAvailable
             }
         }
         """
     expected_data = {
-        "id":         to_data(upload.id),
-        "tag":        to_data(upload.tag),
-        "state":      to_data(upload.state),
-        "created":    to_data(upload.created),
+        "id":               to_data(upload.id),
+        "tag":              to_data(upload.tag),
+        "state":            to_data(upload.state),
+        "created":          to_data(upload.created),
+        "depositAvailable": to_data(upload.deposit_available),
     }
 
     @strawberry.type

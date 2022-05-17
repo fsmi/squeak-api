@@ -164,6 +164,7 @@ def create_upload(
     state: UploadState = UploadState.PENDING,
     user_identifier: Optional[str] = None,
     created: datetime = datetime.now(),
+    deposit_available: bool = True,
 ):
     return {
         "upload_id": upload_id,
@@ -172,6 +173,7 @@ def create_upload(
         "state": state.to_db_str(),
         "user_identifier": user_identifier,
         "created": created,
+        "deposit_available": deposit_available,
     }
 
 

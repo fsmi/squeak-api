@@ -218,6 +218,7 @@ def setup_data():
                     DOCUMENT_2,
                     state=UploadState.APPROVED,
                     user_identifier="abc",
+                    deposit_available=False,
                 ),
             ],
         )
@@ -1173,6 +1174,13 @@ def test_uploads():
     assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_0)},
         {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)}
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query("{depositAvailable: false}")
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
         {"id": to_data(UPLOAD_2)}
     ]
     assert u_cursor["cursor"] is None

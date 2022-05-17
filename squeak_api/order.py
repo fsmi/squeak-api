@@ -210,6 +210,10 @@ class DocumentUpload:
     state: UploadState
     created: datetime.datetime
 
+    deposit_available: bool = gql_field(
+        """True if a deposit might be returned for this upload."""
+    )
+
     @gql_field
     async def deposit(self, info: Info[GQLContext, Any]) -> Optional[Deposit]:
         """The associated deposit, or null if none is specified."""
@@ -228,17 +232,20 @@ class DocumentUpload:
         tag: Optional[str],
         state: UploadState,
         created: datetime.datetime,
+        deposit_available: bool,
     ):
         assert (
             isinstance(id, UUID)
             and (not tag or isinstance(tag, str))
             and isinstance(state, UploadState)
             and isinstance(created, datetime.datetime)
+            and isinstance(deposit_available, bool)
         )
         self.id = id
         self.tag = tag
         self.state = state
         self.created = created
+        self.deposit_available = deposit_available
 
     @staticmethod
     def from_db(row: Any) -> DocumentUpload:
@@ -247,6 +254,7 @@ class DocumentUpload:
             row.user_identifier,
             UploadState.from_db_str(row.state),
             row.created,
+            row.deposit_available,
         )
 
 

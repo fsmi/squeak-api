@@ -204,6 +204,7 @@ def upload_query_by_tag(
             }}, file: $file) {{
                 ... on DocumentUpload {{
                     tag
+                    depositAvailable
                     document {{
                         id
                         public
@@ -252,6 +253,7 @@ def test_upload_basic(graphql_client):
         )
         result = response.data["createUploadForTag"]
         assert result["tag"] == "abc"
+        assert result["depositAvailable"] is True
         assert result["document"]["type"] == "ORAL_EXAM"
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False

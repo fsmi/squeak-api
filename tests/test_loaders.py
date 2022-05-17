@@ -423,7 +423,7 @@ async def test_gql_query():
         @strawberry.field
         def upload(self) -> DocumentUpload:
             return DocumentUpload(
-                UPLOAD_1, None, UploadState.PENDING, datetime.now()
+                UPLOAD_1, None, UploadState.PENDING, datetime.now(), True
             )
 
         @strawberry.field

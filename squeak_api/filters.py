@@ -341,6 +341,7 @@ class UploadFilter:
     state: Optional[List[UploadState]]
     created_before: Optional[datetime.datetime]
     created_after: Optional[datetime.datetime]
+    deposit_available: Optional[bool]
     document: Optional[DocumentFilter] = gql_field(
         """Applies the filter to the associated document of the upload."""
     )
@@ -352,6 +353,7 @@ class UploadFilter:
         state: Optional[List[UploadState]] = None,
         created_before: Optional[datetime.datetime] = None,
         created_after: Optional[datetime.datetime] = None,
+        deposit_available: Optional[bool] = None,
         document: Optional[DocumentFilter] = None,
     ):
         self.tag = tag
@@ -359,6 +361,7 @@ class UploadFilter:
         self.state = state
         self.created_before = created_before
         self.created_after = created_after
+        self.deposit_available = deposit_available
         self.document = document
 
     def transform(self) -> Any:
@@ -387,6 +390,11 @@ class UploadFilter:
                 uploads_unified.c.created,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
+            ),
+            comparisonClause(
+                uploads_unified.c.deposit_available,
+                self.deposit_available,
+                FilterOperator.EQUAL,
             ),
             document_filter,
         )

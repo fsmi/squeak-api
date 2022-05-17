@@ -474,6 +474,7 @@ class Query:
                     uploads_unified.c.user_identifier,
                     uploads_unified.c.state,
                     uploads_unified.c.created,
+                    uploads_unified.c.deposit_available,
                 )
                 .select_from(uploads_unified)
                 .where(uploads_unified.c.upload_id.in_(ids))
@@ -534,6 +535,7 @@ class Query:
                     uploads_unified.c.user_identifier,
                     uploads_unified.c.state,
                     uploads_unified.c.created,
+                    uploads_unified.c.deposit_available,
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
                 .distinct(
