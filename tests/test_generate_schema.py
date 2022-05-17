@@ -6,11 +6,11 @@ from tempfile import TemporaryDirectory
 import pytest
 import strawberry
 
-from squeak_api.schema import schema
 from squeak_api.utils.generate_sdl import _parse_schema, generate_sdl
 from squeak_api.utils.gql_annotations import gql_type
 
 from .generate_schema.query import schema as test_schema
+from .schematest import schema
 
 query = (
     'type Query {\n'

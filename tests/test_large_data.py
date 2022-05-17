@@ -11,8 +11,8 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  examiners, faculties, lectures,
                                  order_document, orders, uploads)
 from squeak_api.permission import Permission
-from squeak_api.schema import schema
 
+from .schematest import schema
 from .test_db import (create_deposit, create_document, create_lecture,
                       create_request, create_upload, setup_db)
 

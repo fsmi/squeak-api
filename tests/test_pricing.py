@@ -5,8 +5,8 @@ import pytest
 
 from squeak_api import Money, cfg
 from squeak_api.config import Config, RoundingMode
-from squeak_api.schema import schema
 
+from .schematest import schema
 from .utils.config import override_config
 
 

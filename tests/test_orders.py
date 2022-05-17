@@ -10,8 +10,9 @@ from squeak_api.database import (document_examiner, document_lecture,
 from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
-from squeak_api.schema import schema
 from tests.test_db import create_document, create_lecture, setup_db
+
+from .schematest import schema
 
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()

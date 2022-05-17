@@ -18,10 +18,11 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
-from squeak_api.schema import schema
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_lecture,
                            create_upload, setup_db)
+
+from .schematest import schema
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
