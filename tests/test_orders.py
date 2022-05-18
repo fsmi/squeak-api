@@ -112,6 +112,7 @@ def setup_data():
         con.commit()
 
 
+@pytest.mark.asyncio
 async def create_order_query(tag, documents):
     document_str = ", ".join([f'"{doc}"' for doc in documents])
 
@@ -125,6 +126,7 @@ async def create_order_query(tag, documents):
     return await schema.execute(query, context_value=_context())
 
 
+@pytest.mark.asyncio
 async def test_create_order_basic():
     response = await create_order_query('"abc"', [DOCUMENT_0])
     result = response.data["createOrder"]
@@ -141,6 +143,7 @@ async def test_create_order_basic():
     assert {"id": str(DOCUMENT_1)} in result["documents"]
 
 
+@pytest.mark.asyncio
 async def test_create_order_invalid_input():
     response = await create_order_query('""', [DOCUMENT_0])
     error = response.data["createOrder"]
@@ -156,6 +159,7 @@ async def test_create_order_invalid_input():
     assert error["errorCode"] == "NO_DOCUMENT_PROVIDED"
 
 
+@pytest.mark.asyncio
 async def test_create_order_invalid_id():
     new_id = uuid.uuid4()
     response = await create_order_query('"abc"', [new_id])
@@ -173,6 +177,7 @@ async def test_create_order_invalid_id():
     assert error["dataKind"] == DataKind.DOCUMENT.name
 
 
+@pytest.mark.asyncio
 async def update_order_query(order_id, documents):
     document_str = ", ".join([f'"{doc}"' for doc in documents])
 
@@ -187,6 +192,7 @@ async def update_order_query(order_id, documents):
     return await schema.execute(query, context_value=_context())
 
 
+@pytest.mark.asyncio
 async def test_update_order_basic():
     response = await update_order_query(ORDER_0, [DOCUMENT_1])
     result = response.data["updateOrderDocuments"]
@@ -199,6 +205,7 @@ async def test_update_order_basic():
     assert result["documents"] == [{"id": str(DOCUMENT_1)}]
 
 
+@pytest.mark.asyncio
 async def test_update_order_invalid():
     new_id = uuid.uuid4()
     response = await update_order_query(ORDER_0, [])
