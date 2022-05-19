@@ -110,7 +110,9 @@ For all source code changes, please run the following command in the top-level d
 
 .. code::
 
-  isort . && mypy . && flake8 . && make spell
+  make check
+
+If you receive an AssertionError from mypy, consider removing the :code:`.mypy_cache/` directory and running the command again.
 
 Furthermore, any commits submitted in a pull request should be logical units of functionality
 (this can be achieved e.g. by reorganising the commits with :code:`git rebase -i <base branch>`).

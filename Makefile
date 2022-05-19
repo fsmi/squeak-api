@@ -22,6 +22,10 @@ schema:
 spell:
 	codespell . -S "./.*" -S "./squeak_api/.*"
 
+.PHONY: check
+check:
+	isort . && mypy . && flake8 . && make spell
+
 .PHONY: clean
 clean:
 	# python cache files
