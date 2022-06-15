@@ -14,9 +14,8 @@ from .database import (InitializeDBSchema, deposit_lecture, deposits,
                        document_examiner, document_lecture, documents,
                        exam_requests, examiners, faculties, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
-from .document import (DocumentCursor, DocumentFilter, Examiner, Faculty,
-                       Lecture, OralExam, WrittenExam)
-from .loaders import document_from_db_values
+from .document import (Document, DocumentCursor, DocumentFilter, Examiner,
+                       Faculty, Lecture, OralExam, WrittenExam)
 from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
                     ExamRequest, ExamRequestCursor, ExamRequestFilter, Order,
                     OrderCursor, OrderFilter, UploadCursor, UploadFilter)
@@ -249,14 +248,7 @@ class Query:
             )
             cursor = None
             result = [
-                document_from_db_values(
-                    row.document_id, row.exam_date, row.semester,
-                    row.public_comment, row.internal_comment,
-                    row.document_type, row.file_exists, row.num_pages,
-                    row.published_on, row.downloadable,
-                    row.rating, row.last_updated, row.data,
-                )
-                for row in connection.execute(stmt)
+                Document.from_db(row) for row in connection.execute(stmt)
             ]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor

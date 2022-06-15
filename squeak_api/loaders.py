@@ -3,22 +3,19 @@ Defines functions for lazily loading data of requested fields.
 Each of these functions is used to create a DataLoader that can be
 used by the corresponding resolver functions.
 """
-import datetime
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Iterable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
-               Lecture, LectureId, OrderId, RequestId, Semester, UploadId,
-               database)
+               Lecture, LectureId, OrderId, RequestId, UploadId, database)
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, exam_requests, examiners,
                        faculties, lecture_alias, lectures, order_document,
                        order_examiner, order_lecture, uploads)
-from .document import (Document, OralExam, OralExamType, Rating, SolutionType,
-                       WrittenExam, WrittenExamType)
+from .document import Document, document_from_db_values
 from .order import Deposit
 from .utils.general import none_if_empty
 
@@ -75,66 +72,6 @@ def _examiner_list(
             ids, names, validated, prenames, institutes
         )
     ]
-
-
-def document_from_db_values(
-    id: UUID,
-    date: datetime.date,
-    semester: str,
-    public_comment: str,
-    internal_comment: str,
-    document_type: str,
-    file_exists: bool,
-    num_pages: int,
-    published_on: Optional[datetime.datetime],
-    downloadable: bool,
-    rating: str,
-    last_updated: datetime.datetime,
-    data: Dict[str, str],
-) -> Document:
-    semester_val = Semester.from_db_str(semester)
-    public_comment_val = none_if_empty(public_comment)
-    internal_comment_val = none_if_empty(internal_comment)
-    num_pages_val = None
-    if num_pages > 0:
-        num_pages_val = num_pages
-    published_on_val = None
-    if published_on:
-        published_on_val = published_on.date()
-    rating_val = Rating.from_db_str(rating)
-
-    if document_type in ["written", "written_mock"]:
-        return WrittenExam(
-            DocumentId(id),
-            date,
-            semester_val,
-            public_comment_val,
-            internal_comment_val,
-            file_exists,
-            num_pages_val,
-            published_on_val,
-            downloadable,
-            rating_val,
-            last_updated,
-            WrittenExamType.from_db_str(document_type),
-            SolutionType.from_db_str(data["solution"]),
-        )
-    else:
-        assert document_type in ["oral", "oral_reexam"]
-        return OralExam(
-            DocumentId(id),
-            date,
-            semester_val,
-            public_comment_val,
-            internal_comment_val,
-            file_exists,
-            num_pages_val,
-            published_on_val,
-            downloadable,
-            rating_val,
-            last_updated,
-            OralExamType.from_db_str(document_type),
-        )
 
 
 async def _load_lectures(

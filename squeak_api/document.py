@@ -154,6 +154,75 @@ class Document:
             return bool(self.id == other.id)
         return False
 
+    @staticmethod
+    def from_db(row: Any) -> Document:
+        return document_from_db_values(
+            row.document_id, row.exam_date, row.semester, row.public_comment,
+            row.internal_comment, row.document_type, row.file_exists,
+            row.num_pages, row.published_on, row.downloadable, row.rating,
+            row.last_updated, row.data,
+        )
+
+
+def document_from_db_values(
+    id: UUID,
+    date: datetime.date,
+    semester: str,
+    public_comment: str,
+    internal_comment: str,
+    document_type: str,
+    file_exists: bool,
+    num_pages: int,
+    published_on: Optional[datetime.datetime],
+    downloadable: bool,
+    rating: str,
+    last_updated: datetime.datetime,
+    data: Dict[str, str],
+) -> Document:
+    semester_val = Semester.from_db_str(semester)
+    public_comment_val = none_if_empty(public_comment)
+    internal_comment_val = none_if_empty(internal_comment)
+    num_pages_val = None
+    if num_pages > 0:
+        num_pages_val = num_pages
+    published_on_val = None
+    if published_on:
+        published_on_val = published_on.date()
+    rating_val = Rating.from_db_str(rating)
+
+    if document_type in ["written", "written_mock"]:
+        return WrittenExam(
+            DocumentId(id),
+            date,
+            semester_val,
+            public_comment_val,
+            internal_comment_val,
+            file_exists,
+            num_pages_val,
+            published_on_val,
+            downloadable,
+            rating_val,
+            last_updated,
+            WrittenExamType.from_db_str(document_type),
+            SolutionType.from_db_str(data["solution"]),
+        )
+    else:
+        assert document_type in ["oral", "oral_reexam"]
+        return OralExam(
+            DocumentId(id),
+            date,
+            semester_val,
+            public_comment_val,
+            internal_comment_val,
+            file_exists,
+            num_pages_val,
+            published_on_val,
+            downloadable,
+            rating_val,
+            last_updated,
+            OralExamType.from_db_str(document_type),
+        )
+
 
 @gql_type
 class DocumentCursor:
