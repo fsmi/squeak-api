@@ -110,6 +110,20 @@ class Document:
 
     last_updated: datetime.datetime
 
+    @gql_field
+    async def validated(self, info: Info[GQLContext, Any]) -> bool:
+        """
+        True if all associated lectures and examiners are validated. A
+        document must be validated before it can be published.
+        """
+
+        lectures = await info.context.lectures_of_document.load(self.id)
+        if not all(map(lambda lec: lec.validated, lectures)):
+            return False
+
+        examiners = await info.context.examiners_of_document.load(self.id)
+        return all(map(lambda ex: ex.validated, examiners))
+
     def __init__(
         self,
         id: DocumentId,

@@ -30,6 +30,7 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_lectures_of_order)
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
+from squeak_api.scalars import DocumentId
 
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_request, create_upload, setup_db)
@@ -71,7 +72,7 @@ def setup_data():
             lectures.insert(),
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
-                create_lecture(LECTURE_1, "Algo", FACULTY_0),
+                create_lecture(LECTURE_1, "Algo", FACULTY_0, False),
                 create_lecture(LECTURE_2, "LA", FACULTY_1),
             ],
         )
@@ -79,7 +80,7 @@ def setup_data():
             examiners.insert(),
             [
                 create_examiner(EXAMINER_0, "Prof. X"),
-                create_examiner(EXAMINER_1, "Dr. Y"),
+                create_examiner(EXAMINER_1, "Dr. Y", False),
             ],
         )
         con.execute(
@@ -96,6 +97,7 @@ def setup_data():
                     document_type="oral",
                     num_pages=10,
                     data={},
+                    published_on=None,
                 ),
             ],
         )
@@ -191,7 +193,7 @@ def setup_data():
 @pytest.mark.asyncio
 async def test_load_lectures_of_document():
     gbi = Lecture(LECTURE_0, "GBI", True, None)
-    algo = Lecture(LECTURE_1, "Algo", True, None)
+    algo = Lecture(LECTURE_1, "Algo", False, None)
     la = Lecture(LECTURE_2, "LA", True, None)
 
     lecture_list = await load_lectures_of_document(
@@ -210,7 +212,7 @@ async def test_load_lectures_of_document():
 @pytest.mark.asyncio
 async def test_load_examiners_of_document():
     prof_x = Examiner(EXAMINER_0, "Prof. X", True)
-    dr_y = Examiner(EXAMINER_1, "Dr. Y", True)
+    dr_y = Examiner(EXAMINER_1, "Dr. Y", False)
 
     examiner_list = await load_examiners_of_document(
         [DOCUMENT_0, DOCUMENT_1, DOCUMENT_2]
@@ -258,7 +260,7 @@ async def test_load_faculty_of_lecture():
 @pytest.mark.asyncio
 async def test_load_lectures_of_order():
     gbi = Lecture(LECTURE_0, "GBI", True, None)
-    algo = Lecture(LECTURE_1, "Algo", True, None)
+    algo = Lecture(LECTURE_1, "Algo", False, None)
     la = Lecture(LECTURE_2, "LA", True, None)
 
     lecture_list = await load_lectures_of_order([ORDER_1, ORDER_0])
@@ -279,7 +281,7 @@ async def test_load_lectures_of_order():
 @pytest.mark.asyncio
 async def test_load_examiners_of_order():
     prof_x = Examiner(EXAMINER_0, "Prof. X", True)
-    dr_y = Examiner(EXAMINER_1, "Dr. Y", True)
+    dr_y = Examiner(EXAMINER_1, "Dr. Y", False)
 
     examiner_list = await load_examiners_of_order([ORDER_1, ORDER_0])
     assert len(examiner_list) == 2
@@ -295,7 +297,7 @@ async def test_load_examiners_of_order():
 @pytest.mark.asyncio
 async def test_load_lectures_of_deposit():
     gbi = Lecture(LECTURE_0, "GBI", True, None)
-    algo = Lecture(LECTURE_1, "Algo", True, None)
+    algo = Lecture(LECTURE_1, "Algo", False, None)
     la = Lecture(LECTURE_2, "LA", True, None)
 
     lecture_list = await load_lectures_of_deposit([DEPOSIT_0, DEPOSIT_1])
@@ -372,6 +374,32 @@ async def test_load_deposit_of_upload():
 
 
 @pytest.mark.asyncio
+async def test_document_validated():
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        async def document(self, id: DocumentId) -> Document:
+            with database.connect() as con:
+                stmt = documents.select(documents.c.document_id == id)
+                row = con.execute(stmt).one()
+                return Document.from_db(row)
+
+    schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
+
+    async def query_validated(id: DocumentId) -> bool:
+        query = f"""{{ document(id: "{id}") {{ validated }} }}"""
+        return (
+            await schema.execute(
+                query, context_value=create_context(UserContext([]))
+            )
+        ).data["document"]["validated"]
+
+    assert await query_validated(DOCUMENT_0)
+    assert not await query_validated(DOCUMENT_1)
+    assert not await query_validated(DOCUMENT_2)
+
+
+@pytest.mark.asyncio
 async def test_gql_query():
     @strawberry.type
     class Query:
@@ -415,6 +443,7 @@ async def test_gql_query():
                 examiners {
                     id
                 }
+                validated
             }
             order {
                 documents {
@@ -473,6 +502,7 @@ async def test_gql_query():
                 }
             ],
             "examiners": [{"id": str(EXAMINER_0)}],
+            "validated": True,
         }
         assert result["order"] == {
             "documents": [{"id": str(DOCUMENT_0)}],
