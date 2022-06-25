@@ -226,6 +226,12 @@ define_error(
     "config -> documents -> allowedUploadTypes."
 )
 define_error(
+    "DEPOSIT_ALREADY_REFERENCED",
+    GeneralError,
+    "The deposit that was specified for the upload already belongs to another "
+    "upload.",
+)
+define_error(
     "INTERNAL_AUTHENTICATION",
     GeneralError,
     "Internal error during authentication. The authentication "
@@ -271,6 +277,9 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 _mapper.unique_mapping_by_column(
     "name_prename_institute", GeneralError("DUPLICATE_NAME")
+)
+_mapper.unique_mapping_by_column(
+    "deposit_id", GeneralError("DEPOSIT_ALREADY_REFERENCED")
 )
 
 _mapper.primary_key_mapping_by_table(

@@ -34,7 +34,7 @@ upload_with_tag_errors = (
     StringTooLargeError,
     GeneralError,
 )
-update_deposit_errors = (InvalidIdError,)
+update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 
@@ -54,7 +54,8 @@ def create_upload_for_tag(
 
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
-    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD"
+    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD",
+    "DEPOSIT_ALREADY_REFERENCED"
 ])
 def create_upload_for_deposit(
     deposit: DepositId,
@@ -182,10 +183,10 @@ def update_upload_tag(
     return _update_upload_assignment(upload_id, tag, None)
 
 
-@possible_errors(error_codes=["INVALID_ID"])
+@possible_errors(error_codes=["INVALID_ID", "DEPOSIT_ALREADY_REFERENCED"])
 def update_upload_deposit(
     upload_id: UploadId, deposit: DepositId
-) -> DocumentUpload | InvalidIdError:
+) -> DocumentUpload | InvalidIdError | GeneralError:
     # StringTooLargeError is not possible here, but this is rather hard
     # to type statically
     return _update_upload_assignment(

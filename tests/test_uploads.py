@@ -41,6 +41,7 @@ LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
+DEPOSIT_1 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 
@@ -101,7 +102,10 @@ def setup_data():
             ],
         )
         con.execute(
-            deposits.insert(), [create_deposit(DEPOSIT_0, None, "test_tag")]
+            deposits.insert(), [
+                create_deposit(DEPOSIT_0, None, "test_tag"),
+                create_deposit(DEPOSIT_1, None, "other_tag"),
+            ],
         )
         con.execute(
             uploads.insert(),
@@ -126,7 +130,10 @@ def setup_data():
         )
         con.execute(
             deposit_lecture.insert(),
-            [{"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0}],
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
+            ],
         )
         con.commit()
 
@@ -453,6 +460,12 @@ def test_by_deposit(graphql_client):
             result["document"]["id"]
         )
         assert os.path.exists(path)
+
+        response = upload_query_by_deposit(
+            graphql_client, [LECTURE_0], [EXAMINER_0], DEPOSIT_0
+        )
+        error = response.data["createUploadForDeposit"]
+        assert error["errorCode"] == "DEPOSIT_ALREADY_REFERENCED"
 
 
 def _update_data_query(graphql_client, upload, data: str, filepath):
@@ -802,16 +815,20 @@ def test_update_tag(graphql_client):
 def test_update_deposit(graphql_client):
     new_id = uuid.uuid4()
     with setup_config():
-        response = update_deposit_query(graphql_client, UPLOAD_0, DEPOSIT_0)
-        result = response.data["updateUploadDeposit"]
-        assert result["tag"] == "test_tag"
-        assert result["deposit"]["id"] == str(DEPOSIT_0)
-
-        response = update_deposit_query(graphql_client, new_id, DEPOSIT_0)
+        response = update_deposit_query(graphql_client, new_id, DEPOSIT_1)
         error = response.data["updateUploadDeposit"]
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = update_deposit_query(graphql_client, UPLOAD_0, DEPOSIT_1)
+        result = response.data["updateUploadDeposit"]
+        assert result["tag"] == "other_tag"
+        assert result["deposit"]["id"] == str(DEPOSIT_1)
+
+        response = update_deposit_query(graphql_client, UPLOAD_1, DEPOSIT_1)
+        error = response.data["updateUploadDeposit"]
+        assert error["errorCode"] == "DEPOSIT_ALREADY_REFERENCED"
 
         response = update_deposit_query(graphql_client, UPLOAD_0, new_id)
         error = response.data["updateUploadDeposit"]
