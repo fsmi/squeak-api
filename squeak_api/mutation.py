@@ -219,7 +219,7 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload(tag, None, data, file)
+        return uploads.create_upload_for_tag(tag, data, file)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS)
     def create_upload_for_deposit(
@@ -239,7 +239,7 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload(None, deposit, data, file)
+        return uploads.create_upload_for_deposit(deposit, data, file)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS)
     def update_upload_data(
@@ -269,7 +269,7 @@ class Mutation:
 
         Returns the updated upload or an according error.
         """
-        return uploads.update_upload_assignment(id, tag, None)
+        return uploads.update_upload_tag(id, tag)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS)
     def update_upload_deposit(
@@ -281,7 +281,7 @@ class Mutation:
 
         Returns the updated upload or an according error.
         """
-        return uploads.update_upload_assignment(id, None, deposit)
+        return uploads.update_upload_deposit(id, deposit)
 
     @gql_mutation(perm=Permission.CREATE_ORDERS)
     def create_order(

@@ -38,7 +38,28 @@ update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 
-def create_upload(
+def create_upload_for_tag(
+    tag: Optional[str],
+    data: RestrictedDocumentInput,
+    file: Upload,
+) -> (DocumentUpload | InvalidIdError
+      | FileTooLargeError | StringTooLargeError | GeneralError):
+    return _create_upload(tag, None, data, file)
+
+
+def create_upload_for_deposit(
+    deposit: DepositId,
+    data: RestrictedDocumentInput,
+    file: Upload,
+) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
+    # StringTooLargeError is not possible here, but this is rather hard
+    # to type statically
+    return _create_upload(
+        None, deposit, data, file
+    )  # type: ignore[return-value]
+
+
+def _create_upload(
     tag: Optional[str],
     deposit: Optional[DepositId],
     data: RestrictedDocumentInput,
@@ -141,7 +162,23 @@ def update_upload_data(
             return map_error(e, upload_errors, {NoResultFound: invalid_id})
 
 
-def update_upload_assignment(
+def update_upload_tag(
+    upload_id: UploadId, tag: Optional[str]
+) -> DocumentUpload | InvalidIdError | StringTooLargeError | GeneralError:
+    return _update_upload_assignment(upload_id, tag, None)
+
+
+def update_upload_deposit(
+    upload_id: UploadId, deposit: DepositId
+) -> DocumentUpload | InvalidIdError | GeneralError:
+    # StringTooLargeError is not possible here, but this is rather hard
+    # to type statically
+    return _update_upload_assignment(
+        upload_id, None, deposit
+    )  # type: ignore[return-value]
+
+
+def _update_upload_assignment(
     upload_id: UploadId, tag: Optional[str], deposit: Optional[DepositId]
 ) -> DocumentUpload | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
