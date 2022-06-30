@@ -15,7 +15,7 @@ from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
                                  lectures)
 from squeak_api.document import Examiner, ExaminerInput, Lecture, LectureInput
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
-                              StringTooLargeError, map_error)
+                              StringTooLargeError, map_error, possible_errors)
 from squeak_api.scalars import ExaminerId, LectureId
 
 # define possible errors
@@ -29,6 +29,9 @@ update_examiner_errors = (
 validate_errors = (InvalidIdError,)
 
 
+@possible_errors(error_codes=[
+    "EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME", "INVALID_ID"
+])
 def create_lecture(
     data: LectureInput,
     validated: bool,
@@ -52,6 +55,9 @@ def create_lecture(
             return map_error(e, lecture_errors)
 
 
+@possible_errors(error_codes=[
+    "EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME", "INVALID_ID"
+])
 def update_lecture(
     lecture_id: LectureId,
     data: LectureInput,
@@ -77,6 +83,9 @@ def update_lecture(
             return map_error(e, lecture_errors, {NoResultFound: invalid_id})
 
 
+@possible_errors(error_codes=[
+    "EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME", "INVALID_ID"
+])
 def update_lecture_aliases(
     lecture_id: LectureId,
     aliases: List[str],
@@ -119,6 +128,7 @@ def update_lecture_aliases(
             return map_error(e, lecture_errors, {NoResultFound: invalid_id})
 
 
+@possible_errors(error_codes=["INVALID_ID"])
 def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
     with database.connect() as connection:
         try:
@@ -140,6 +150,9 @@ def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
             return InvalidIdError(DataKind.LECTURE, lecture_id)
 
 
+@possible_errors(
+    error_codes=["EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME"]
+)
 def create_examiner(
     data: ExaminerInput,
     validated: bool,
@@ -164,6 +177,9 @@ def create_examiner(
             return map_error(e, create_examiner_errors)
 
 
+@possible_errors(error_codes=[
+    "EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME", "INVALID_ID"
+])
 def update_examiner(
     examiner_id: ExaminerId,
     data: ExaminerInput,
@@ -192,6 +208,7 @@ def update_examiner(
             )
 
 
+@possible_errors(error_codes=["INVALID_ID"])
 def validate_examiner(examiner_id: ExaminerId) -> Examiner | InvalidIdError:
     with database.connect() as connection:
         try:

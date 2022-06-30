@@ -69,7 +69,8 @@ UpdateOrderResult: Any = strawberry.union(
 
 @gql_type
 class Mutation:
-    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA)
+    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA,
+                  impl=core_data.create_lecture)
     def create_unvalidated_lecture(
         self, name: str, faculty: FacultyId
     ) -> LectureResult:
@@ -87,7 +88,8 @@ class Mutation:
             LectureInput(name, faculty), validated=False
         )
 
-    @gql_mutation(perm=Permission.CREATE_DATA)
+    @gql_mutation(perm=Permission.CREATE_DATA,
+                  impl=core_data.create_lecture)
     def create_lecture(
         self, data: LectureInput, validated: bool = True
     ) -> LectureResult:
@@ -99,7 +101,8 @@ class Mutation:
         """
         return core_data.create_lecture(data, validated)
 
-    @gql_mutation(perm=Permission.UPDATE_DATA)
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.update_lecture)
     def update_lecture(
         self, lecture_id: LectureId, data: LectureInput
     ) -> LectureResult:
@@ -111,7 +114,8 @@ class Mutation:
         """
         return core_data.update_lecture(lecture_id, data)
 
-    @gql_mutation(perm=Permission.UPDATE_DATA)
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.update_lecture_aliases)
     def update_lecture_aliases(
         self,
         lecture_id: LectureId,
@@ -130,7 +134,8 @@ class Mutation:
             lecture_id, aliases, remove_existing
         )
 
-    @gql_mutation(perm=Permission.VALIDATE_DATA)
+    @gql_mutation(perm=Permission.VALIDATE_DATA,
+                  impl=core_data.validate_lecture)
     def validate_lecture(self, lecture_id: LectureId) -> ValidateLecture:
         """
         Validates the specified, already existing, lecture. This is a no-op
@@ -142,7 +147,8 @@ class Mutation:
         """
         return core_data.validate_lecture(lecture_id)
 
-    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA)
+    @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA,
+                  impl=core_data.create_examiner)
     def create_unvalidated_examiner(
         self,
         name: str,
@@ -163,7 +169,8 @@ class Mutation:
             ExaminerInput(name, prename, institute), validated=False
         )
 
-    @gql_mutation(perm=Permission.CREATE_DATA)
+    @gql_mutation(perm=Permission.CREATE_DATA,
+                  impl=core_data.create_examiner)
     def create_examiner(
         self, data: ExaminerInput, validated: bool = True
     ) -> CreateExaminerResult:
@@ -175,7 +182,8 @@ class Mutation:
         """
         return core_data.create_examiner(data, validated)
 
-    @gql_mutation(perm=Permission.UPDATE_DATA)
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.update_examiner)
     def update_examiner(
         self, examiner_id: ExaminerId, data: ExaminerInput
     ) -> UpdateExaminerResult:
@@ -188,7 +196,8 @@ class Mutation:
         """
         return core_data.update_examiner(examiner_id, data)
 
-    @gql_mutation(perm=Permission.VALIDATE_DATA)
+    @gql_mutation(perm=Permission.VALIDATE_DATA,
+                  impl=core_data.validate_examiner)
     def validate_examiner(self, examiner_id: ExaminerId) -> ValidateExaminer:
         """
         Validates the specified, already existing, examiner. This is a no-op
@@ -200,7 +209,8 @@ class Mutation:
         """
         return core_data.validate_examiner(examiner_id)
 
-    @gql_mutation(perm=Permission.CREATE_UPLOADS)
+    @gql_mutation(perm=Permission.CREATE_UPLOADS,
+                  impl=uploads.create_upload_for_tag)
     def create_upload_for_tag(
         self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload
     ) -> UploadWithTagResult:
@@ -221,7 +231,8 @@ class Mutation:
         """
         return uploads.create_upload_for_tag(tag, data, file)
 
-    @gql_mutation(perm=Permission.CREATE_UPLOADS)
+    @gql_mutation(perm=Permission.CREATE_UPLOADS,
+                  impl=uploads.create_upload_for_deposit)
     def create_upload_for_deposit(
         self, deposit: DepositId, data: RestrictedDocumentInput, file: Upload
     ) -> UploadResult:
@@ -241,7 +252,8 @@ class Mutation:
         """
         return uploads.create_upload_for_deposit(deposit, data, file)
 
-    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS,
+                  impl=uploads.update_upload_data)
     def update_upload_data(
         self,
         id: UploadId,
@@ -259,7 +271,8 @@ class Mutation:
         """
         return uploads.update_upload_data(id, data, file)
 
-    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS,
+                  impl=uploads.update_upload_tag)
     def update_upload_tag(
         self, id: UploadId, tag: Optional[str]
     ) -> UpdateUploadTagResult:
@@ -271,7 +284,8 @@ class Mutation:
         """
         return uploads.update_upload_tag(id, tag)
 
-    @gql_mutation(perm=Permission.UPDATE_UPLOADS)
+    @gql_mutation(perm=Permission.UPDATE_UPLOADS,
+                  impl=uploads.update_upload_deposit)
     def update_upload_deposit(
         self, id: UploadId, deposit: DepositId
     ) -> UpdateUploadDepositResult:
@@ -283,7 +297,8 @@ class Mutation:
         """
         return uploads.update_upload_deposit(id, deposit)
 
-    @gql_mutation(perm=Permission.CREATE_ORDERS)
+    @gql_mutation(perm=Permission.CREATE_ORDERS,
+                  impl=orders.create_order)
     def create_order(
         self, tag: Optional[str], documents: List[DocumentId]
     ) -> CreateOrderResult:
@@ -296,7 +311,8 @@ class Mutation:
         """
         return orders.create_order(tag, documents)
 
-    @gql_mutation(perm=Permission.UPDATE_ORDERS)
+    @gql_mutation(perm=Permission.UPDATE_ORDERS,
+                  impl=orders.update_order_documents)
     def update_order_documents(
         self, id: OrderId, documents: List[DocumentId]
     ) -> UpdateOrderResult:

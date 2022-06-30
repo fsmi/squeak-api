@@ -18,7 +18,7 @@ from squeak_api.database import (document_examiner, document_lecture,
 from squeak_api.document import DocumentType, RestrictedDocumentInput
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, UserError,
-                              map_error)
+                              map_error, possible_errors)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import DocumentUpload
@@ -38,6 +38,11 @@ update_deposit_errors = (InvalidIdError,)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 
+@possible_errors(error_codes=[
+    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "STRING_TOO_LARGE", "FILE_TOO_LARGE", "PDF_PROCESSING",
+    "INVALID_TYPE_FOR_UPLOAD"
+])
 def create_upload_for_tag(
     tag: Optional[str],
     data: RestrictedDocumentInput,
@@ -47,6 +52,10 @@ def create_upload_for_tag(
     return _create_upload(tag, None, data, file)
 
 
+@possible_errors(error_codes=[
+    "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD"
+])
 def create_upload_for_deposit(
     deposit: DepositId,
     data: RestrictedDocumentInput,
@@ -111,6 +120,10 @@ def _create_upload(
             return map_error(e, upload_with_tag_errors)
 
 
+@possible_errors(error_codes=[
+    "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD"
+])
 def update_upload_data(
     upload_id: UploadId,
     data: Optional[RestrictedDocumentInput],
@@ -162,12 +175,14 @@ def update_upload_data(
             return map_error(e, upload_errors, {NoResultFound: invalid_id})
 
 
+@possible_errors(error_codes=["EMPTY_TAG", "INVALID_ID", "STRING_TOO_LARGE"])
 def update_upload_tag(
     upload_id: UploadId, tag: Optional[str]
 ) -> DocumentUpload | InvalidIdError | StringTooLargeError | GeneralError:
     return _update_upload_assignment(upload_id, tag, None)
 
 
+@possible_errors(error_codes=["INVALID_ID"])
 def update_upload_deposit(
     upload_id: UploadId, deposit: DepositId
 ) -> DocumentUpload | InvalidIdError:
