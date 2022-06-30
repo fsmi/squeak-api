@@ -7,7 +7,8 @@ specific GQL type with additional fields.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Dict, Tuple, Type, TypeVar, overload
+from typing import (Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar,
+                    overload)
 from uuid import UUID
 
 import sqlalchemy  # type: ignore[import]
@@ -353,3 +354,61 @@ def map_error(
     if isinstance(error, expected_type):
         return error
     raise e
+
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+@overload
+def possible_errors(function: F, *, error_codes: List[str]) -> F:
+    ...
+
+
+@overload
+def possible_errors(*, error_codes: List[str]) -> Callable[[F], F]:
+    ...
+
+
+def possible_errors(
+    function: Optional[Callable[..., Any]] = None, *, error_codes: List[str]
+) -> Any:
+    """
+    A decorator to annotate the possible errors for the implementation of an
+    endpoint. This is runtime-checked to raise an internal error if an
+    undocumented error occurs (instead of returning the error to the client).
+
+    In combination with the "impl"-argument of "gql_mutation", this also adds
+    the according errors to the documentation of the endpoint.
+
+    Note: Can not be used at the endpoint itself due to interactions with
+    strawberry.
+    """
+    for e in error_codes:
+        if e not in errors:
+            raise ValueError(f"Error code does not exist: {e}")
+
+    def wrap(function: Callable[..., Any]) -> Callable[..., Any]:
+        class Inner:
+            def __init__(self, error_codes: List[str]) -> None:
+                # the "errors" attribute is used by "gql_mutation" to generate
+                # the documentation
+                self.errors = error_codes
+
+            def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                result = function(*args, **kwargs)
+                if (
+                    isinstance(result, Error)
+                    and result.error_code not in self.errors
+                ):
+                    raise ValueError(
+                        "Raised an error that is not documented for the "
+                        f"endpoint: {result.error_code}"
+                    )
+                return result
+
+        return Inner(error_codes)
+
+    if function is None:
+        return wrap
+
+    return wrap(function)

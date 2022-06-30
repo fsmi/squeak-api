@@ -1,3 +1,4 @@
+import re
 import uuid
 
 import pytest
@@ -12,7 +13,8 @@ from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures)
 from squeak_api.error import (DatabaseErrorMapper, DataKind, GeneralError,
                               InvalidIdError, UserError, define_error,
-                              map_error)
+                              map_error, possible_errors)
+from squeak_api.utils.gql_annotations import gql_mutation
 from squeak_api.utils.mask_errors import ExplicitError
 from tests.test_db import (create_document, create_examiner, create_lecture,
                            setup_db)
@@ -252,3 +254,38 @@ def test_map_error():
     with pytest.raises(UserError):
         # return type does not match expectation
         map_error(UserError(GeneralError("0")), ())
+
+
+def test_possible_errors():
+    def invalid_annotation():
+        @possible_errors(error_codes=["INVALID_ERROR"])
+        def invalid():
+            pass
+
+    with pytest.raises(ValueError):
+        invalid_annotation()
+
+    @possible_errors(error_codes=["EMPTY_NAME"])
+    def identity(x):
+        return x
+
+    assert identity("") == ""
+    assert possible_errors(identity, error_codes=[])("") == ""
+    assert identity(GeneralError("EMPTY_NAME")).error_code == "EMPTY_NAME"
+    with pytest.raises(ValueError):
+        identity(GeneralError("EMPTY_TAG"))
+
+
+def test_missing_possible_errors():
+    def empty():
+        pass
+
+    def invalid_endpoint():
+        @gql_mutation(impl=empty)
+        def invalid():
+            pass
+
+    with pytest.raises(ValueError, match=re.escape(
+        "missing @possible_errors annotation"
+    )):
+        invalid_endpoint()

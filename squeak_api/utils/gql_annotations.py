@@ -152,6 +152,7 @@ def gql_mutation(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> Callable[[T], StrawberryField]:
     ...
 
@@ -162,6 +163,7 @@ def gql_mutation(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> StrawberryField:
     ...
 
@@ -171,6 +173,7 @@ def gql_mutation(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> Any:
     """
     Can be used instead of strawberry.mutation to include docstrings
@@ -178,9 +181,18 @@ def gql_mutation(
 
     :param name: explicitly sets the GQL name of the mutation
     :param perm: permission that is required to access this mutation
+    :param impl: function annotated with "possible_errors" that is used to
+        automatically add the error codes to the documentation
     """
+    error_codes = []
+    if impl is not None:
+        if not hasattr(impl, "errors"):
+            raise ValueError(
+                'missing @possible_errors annotation for "impl" argument'
+            )
+        error_codes = impl.errors
 
-    return _field_or_mutation(resolver_or_doc, name, perm, True)
+    return _field_or_mutation(resolver_or_doc, name, perm, True, error_codes)
 
 
 def _field_or_mutation(
@@ -188,6 +200,7 @@ def _field_or_mutation(
     name: Optional[str],
     perm: Optional[Permission],
     is_mutation: bool,
+    error_codes: List[str] = []
 ) -> Any:
     """Provides the implementation for gql_field and gql_mutation."""
 
@@ -215,6 +228,10 @@ def _field_or_mutation(
         doc = None
         if resolver.__doc__:
             doc = inspect.cleandoc(resolver.__doc__)
+            if len(error_codes) > 0:
+                doc += "\n\n"
+                doc += "Possible errors:\n"
+                doc += f"  {', '.join(error_codes)}"
 
         return strawberry_decorator(
             resolver,
