@@ -34,7 +34,7 @@ upload_with_tag_errors = (
     StringTooLargeError,
     GeneralError,
 )
-update_deposit_errors = (InvalidIdError, GeneralError)
+update_deposit_errors = (InvalidIdError,)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 
@@ -170,7 +170,7 @@ def update_upload_tag(
 
 def update_upload_deposit(
     upload_id: UploadId, deposit: DepositId
-) -> DocumentUpload | InvalidIdError | GeneralError:
+) -> DocumentUpload | InvalidIdError:
     # StringTooLargeError is not possible here, but this is rather hard
     # to type statically
     return _update_upload_assignment(
