@@ -14,6 +14,7 @@ FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 
+long_string = "".join(["x" for x in range(0, 1000)])
 
 _lecture_result = """
     ... on Lecture {
@@ -115,6 +116,10 @@ async def test_create_unvalidated_lecture():
     error = response.data["createUnvalidatedLecture"]
     assert error["errorCode"] == "DUPLICATE_NAME"
 
+    response = await _unvalidated_lecture_query(long_string)
+    error = response.data["createUnvalidatedLecture"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
+
 
 async def _lecture_query(name, comment=None, f_id=FACULTY_0, validated=True):
     comment_str = "null"
@@ -169,6 +174,10 @@ async def test_create_lecture():
     error = response.data["createLecture"]
     assert error["errorCode"] == "DUPLICATE_NAME"
 
+    response = await _lecture_query(long_string)
+    error = response.data["createLecture"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
+
 
 async def _update_lecture_query(l_id, name, comment=None, f_id=FACULTY_0):
     comment_str = "null"
@@ -212,6 +221,10 @@ async def test_update_lecture():
     response = await _update_lecture_query(id, "Grundbegriffe")
     error = response.data["updateLecture"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _update_lecture_query(id, long_string)
+    error = response.data["updateLecture"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
 
     random_id = uuid.uuid4()
     response = await _update_lecture_query(id, "lec a", f_id=random_id)
@@ -279,6 +292,10 @@ async def test_update_aliases():
     response = await _update_aliases_query(id, ["alias1"])
     error = response.data["updateLectureAliases"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _update_aliases_query(id, [long_string])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
 
     random_id = uuid.uuid4()
     response = await _update_aliases_query(random_id, [])
@@ -368,6 +385,10 @@ async def test_create_unvalidated_examiner():
     error = response.data["createUnvalidatedExaminer"]
     assert error["errorCode"] == "DUPLICATE_NAME"
 
+    response = await _unvalidated_examiner_query(long_string)
+    error = response.data["createUnvalidatedExaminer"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
+
 
 async def _examiner_query(name, prename=None, institute=None, validated=True):
     prename_str = "null"
@@ -418,6 +439,10 @@ async def test_create_examiner():
     response = await _examiner_query("examiner y", prename="mr")
     error = response.data["createExaminer"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _examiner_query(long_string)
+    error = response.data["createExaminer"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
 
 
 async def _update_examiner_query(e_id, name, prename=None, institute=None):
@@ -482,6 +507,10 @@ async def test_update_examiner():
     response = await _update_examiner_query(id, "Worsch")
     error = response.data["updateExaminer"]
     assert error["errorCode"] == "DUPLICATE_NAME"
+
+    response = await _update_examiner_query(id, long_string)
+    error = response.data["updateExaminer"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
 
     random_id = uuid.uuid4()
     response = await _update_examiner_query(random_id, "ex x")

@@ -14,15 +14,17 @@ from squeak_api import database
 from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
                                  lectures)
 from squeak_api.document import Examiner, ExaminerInput, Lecture, LectureInput
-from squeak_api.error import DataKind, GeneralError, InvalidIdError, map_error
+from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
+                              StringTooLargeError, map_error)
 from squeak_api.scalars import ExaminerId, LectureId
 
 # define possible errors
-lecture_errors = (InvalidIdError, GeneralError)
-create_examiner_errors = (GeneralError,)
+lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
+create_examiner_errors = (GeneralError, StringTooLargeError)
 update_examiner_errors = (
     InvalidIdError,
     GeneralError,
+    StringTooLargeError,
 )
 validate_errors = (InvalidIdError,)
 
@@ -30,7 +32,7 @@ validate_errors = (InvalidIdError,)
 def create_lecture(
     data: LectureInput,
     validated: bool,
-) -> Lecture | InvalidIdError | GeneralError:
+) -> Lecture | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = lectures.insert(
@@ -53,7 +55,7 @@ def create_lecture(
 def update_lecture(
     lecture_id: LectureId,
     data: LectureInput,
-) -> Lecture | InvalidIdError | GeneralError:
+) -> Lecture | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = lectures.update(
@@ -79,7 +81,7 @@ def update_lecture_aliases(
     lecture_id: LectureId,
     aliases: List[str],
     remove_existing: bool,
-) -> Lecture | InvalidIdError | GeneralError:
+) -> Lecture | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             if remove_existing:
@@ -141,7 +143,7 @@ def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
 def create_examiner(
     data: ExaminerInput,
     validated: bool,
-) -> Examiner | GeneralError:
+) -> Examiner | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = examiners.insert(
@@ -165,7 +167,7 @@ def create_examiner(
 def update_examiner(
     examiner_id: ExaminerId,
     data: ExaminerInput,
-) -> Examiner | InvalidIdError | GeneralError:
+) -> Examiner | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = examiners.update(
