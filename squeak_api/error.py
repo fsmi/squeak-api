@@ -17,10 +17,18 @@ from .error_mapper import DatabaseErrorMapper
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
 from .utils.mask_errors import ExplicitError
 
+
+class ErrorInfo:
+    def __init__(self, msg: str, e_type: type, client_notes: str):
+        self.msg = msg
+        self.type = e_type
+        self.client_notes = client_notes
+
+
 #: Defines available errors by error code, message and error type.
 #: This is used to ensure that no error code is used twice and
 #: that always the same error type is used for a specific error code.
-errors: Dict[str, Tuple[str, type]] = {}
+errors: Dict[str, ErrorInfo] = {}
 
 
 @gql_interface
@@ -46,9 +54,9 @@ class Error:
     msg: str
 
     def __init__(self, error_code: str):
-        assert type(self) == errors[error_code][1]
+        assert type(self) == errors[error_code].type
         self.error_code = error_code
-        self.msg = errors[error_code][0]
+        self.msg = errors[error_code].msg
 
 
 @gql_type
@@ -133,14 +141,16 @@ class UserError(Exception):
         self.error = error
 
 
-def define_error(error_code: str, error_type: type, msg: str) -> None:
+def define_error(
+    error_code: str, error_type: type, msg: str, client_notes: str = ""
+) -> None:
     """
     Defines a new error by assigning a type and a message to the specified
     error code. Each error code can be assigned at most once.
     """
 
     assert error_code not in errors
-    errors[error_code] = (msg, error_type)
+    errors[error_code] = ErrorInfo(msg, error_type, client_notes)
 
 
 define_error(

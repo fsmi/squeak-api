@@ -6,8 +6,11 @@ from tempfile import TemporaryDirectory
 import pytest
 import strawberry
 
+from squeak_api.error import Error, ErrorInfo
 from squeak_api.utils.general import break_line
-from squeak_api.utils.generate_sdl import _parse_schema, generate_sdl
+from squeak_api.utils.generate_sdl import (_parse_schema,
+                                           generate_error_documentation,
+                                           generate_sdl)
 from squeak_api.utils.gql_annotations import gql_type
 
 from .generate_schema.query import schema as test_schema
@@ -57,6 +60,21 @@ enum = (
 
 union = ('union U = X | Z\n')
 
+expected_error_doc = (
+    '"""\n'
+    'Documentation of possible error codes (alphabetical order)\n'
+    '----------------------------------------------------------\n'
+    '\n'
+    'TEST:\n'
+    'test_msg\n'
+    '\n'
+    'TEST_NOTES:\n'
+    'xyz\n'
+    'Note for clients: a rather long line that contains some important '
+    'information\n(or so)\n'
+    '"""'
+)
+
 
 def test_parse_schema():
     scalars, types = _parse_schema(str(test_schema))
@@ -89,6 +107,19 @@ def test_break_line():
     assert break_line("a(b def)", 6) == "a(b\n  def)"
     assert break_line("a(b def)", 6, False) == "a(b\ndef)"
     assert break_line("abcdef", 3) == "abcdef"
+
+
+def test_generate_error_doc():
+    errors = {
+        "TEST": ErrorInfo("test_msg", Error, ""),
+        "TEST_NOTES": ErrorInfo(
+            "xyz", Error,
+            "a rather long line that contains some important information "
+            "(or so)",
+        ),
+    }
+    result = generate_error_documentation(errors)
+    assert result == expected_error_doc
 
 
 def test_def_not_found():

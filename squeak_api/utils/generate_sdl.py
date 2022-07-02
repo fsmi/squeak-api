@@ -4,8 +4,10 @@ from typing import Dict, List, Tuple
 
 import strawberry
 
+from squeak_api.error import ErrorInfo
+
 from . import GQL_STMT_LINE_LENGTH
-from .general import break_line
+from .general import break_line, break_line_to_list
 
 
 def generate_sdl(
@@ -62,6 +64,24 @@ def generate_sdl(
     with open(os.path.join(target_dir, scalars_out_file), "w") as out_file:
         for scalar_def in scalars:
             out_file.write(scalar_def + "\n")
+
+
+def generate_error_documentation(errors: Dict[str, ErrorInfo]) -> str:
+    error_codes = list(errors.keys())
+    error_codes.sort()
+    lines = ['"""']
+    lines += ["Documentation of possible error codes (alphabetical order)"]
+    lines += ["----------------------------------------------------------"]
+    for e_code in error_codes:
+        info = errors[e_code]
+        lines += [""]
+        lines += [f"{e_code}:"]
+        lines += break_line_to_list(info.msg, 80, False)
+        if info.client_notes != "":
+            new_line = f"Note for clients: {info.client_notes}"
+            lines += break_line_to_list(new_line, 80, False)
+    lines += ['"""']
+    return "\n".join(lines)
 
 
 def _parse_schema(schema: str) -> Tuple[List[str], Dict[str, str]]:
