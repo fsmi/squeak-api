@@ -1,6 +1,6 @@
 import os.path
 import re
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import strawberry
 
@@ -15,6 +15,8 @@ def generate_sdl(
     target_dir: str,
     schema: strawberry.Schema,
     scalars_out_file: str = "scalars.gql",
+    errors_out_file: Optional[str] = None,
+    error_doc: str = "",
 ) -> None:
     """
     Outputs the schema using the GQL schema definition language and arranges
@@ -59,6 +61,10 @@ def generate_sdl(
         result = outfile_to_result[out_path]
         if result != "":
             with open(out_path, "w") as out_file:
+                if errors_out_file is not None and errors_out_file in out_path:
+                    out_file.write(error_doc)
+                    out_file.write("\n\n")
+
                 out_file.write(result)
 
     with open(os.path.join(target_dir, scalars_out_file), "w") as out_file:
