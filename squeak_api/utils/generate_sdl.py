@@ -4,6 +4,9 @@ from typing import Dict, List, Tuple
 
 import strawberry
 
+from . import GQL_STMT_LINE_LENGTH
+from .general import break_line
+
 
 def generate_sdl(
     source_dir: str,
@@ -76,7 +79,7 @@ def _parse_schema(schema: str) -> Tuple[List[str], Dict[str, str]]:
     for line in schema.split("\n"):
         # type definitions can contain an empty line (e.g. before a docstring)
         if in_type or line.strip() != "":
-            current += line + "\n"
+            current += break_line(line, GQL_STMT_LINE_LENGTH) + "\n"
             in_type = True
 
             # when a type is fully parsed, append it to the list/dict

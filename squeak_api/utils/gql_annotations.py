@@ -16,6 +16,9 @@ from strawberry.types import Info
 
 from squeak_api.permission import Access, Permission
 
+from . import GQL_COMMENT_LINE_LENGTH
+from .general import break_line
+
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
     from squeak_api.context import GQLContext
@@ -231,7 +234,8 @@ def _field_or_mutation(
             if len(error_codes) > 0:
                 doc += "\n\n"
                 doc += "Possible errors:\n"
-                doc += f"  {', '.join(error_codes)}"
+                error_line = f"  {', '.join(error_codes)}"
+                doc += break_line(error_line, GQL_COMMENT_LINE_LENGTH)
 
         return strawberry_decorator(
             resolver,

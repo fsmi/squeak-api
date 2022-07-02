@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import pytest
 import strawberry
 
+from squeak_api.utils.general import break_line
 from squeak_api.utils.generate_sdl import _parse_schema, generate_sdl
 from squeak_api.utils.gql_annotations import gql_type
 
@@ -79,6 +80,15 @@ def test_generate_schema():
             out_path = os.path.join(tmpdir, filename)
             assert os.path.isfile(out_path)
             assert filecmp.cmp(in_path, out_path, shallow=False)
+
+
+def test_break_line():
+    assert break_line("", 0) == ""
+    assert break_line("abc def", 5) == "abc\ndef"
+    assert break_line("  abc def", 6) == "  abc\n  def"
+    assert break_line("a(b def)", 6) == "a(b\n  def)"
+    assert break_line("a(b def)", 6, False) == "a(b\ndef)"
+    assert break_line("abcdef", 3) == "abcdef"
 
 
 def test_def_not_found():
