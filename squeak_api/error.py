@@ -158,6 +158,10 @@ define_error(
     InvalidIdError,
     "The object with the specified id does not exist. "
     "Possibly, it was deleted.",
+    client_notes="This error most likely indicates (except for bugs in the "
+    "client) stale data, i.e. some entity has been deleted since the last "
+    "request. The client should thus re-query all data that is currently "
+    "displayed."
 )
 define_error(
     "EMPTY_TAG",
@@ -188,6 +192,8 @@ define_error(
     "DUPLICATE_NAME",
     GeneralError,
     "Name (or alias) for lecture or examiner already exists",
+    client_notes="For examiners, it is sufficient if the combination of "
+    "name, prename and institute is unique."
 )
 
 define_error(
@@ -216,6 +222,8 @@ define_error(
     "INVALID_TYPE_FOR_UPLOAD",
     GeneralError,
     "The provided document type is not allowed for uploads.",
+    client_notes="Which document types are possible can be read from "
+    "config -> documents -> allowedUploadTypes."
 )
 
 
