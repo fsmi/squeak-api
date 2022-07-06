@@ -74,25 +74,17 @@ def withPrecondition(
 
 def createFilter(*clauses: Optional[FilterClause]) -> Any:
     """
-    Creates an SQL clause for filtering, checking that exactly
-    one filter clause is present.
-    Raises an ExplicitError if this condition is not fulfilled.
+    Creates an SQL clause for filtering, checking that at least
+    one filter clause is present (raising an ExplicitError otherwise).
+    The filters are combined with OR semantic.
     """
 
-    result = None
-    for cl in clauses:
-        if cl is not None and result is None:
-            result = cl
-        elif cl is not None and result is not None:
-            raise ExplicitError(
-                "Invalid filter: "
-                "only one non-null condition per filter allowed."
-            )
-    if result is None:
+    list = [c.val for c in clauses if c is not None]
+    if len(list) == 0:
         raise ExplicitError(
             "Invalid filter: one non-null condition is required."
         )
-    return result.val
+    return sqlalchemy.or_(*list)
 
 
 def conjunction(clauses: Iterable[Any]) -> Any:

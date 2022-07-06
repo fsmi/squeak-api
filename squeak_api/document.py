@@ -253,8 +253,9 @@ class DocumentCursor:
 @gql_input
 class DocumentFilter:
     """
-    Defines a filter for documents.
-    Exactly one of the fields must be present.
+    Defines a filter for documents. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
 
     Note that time/date ranges are inclusive.
     """

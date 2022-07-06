@@ -111,8 +111,9 @@ class OrderCursor:
 @gql_input
 class OrderFilter:
     """
-    Defines a filter for orders.
-    Exactly one of the fields must be present.
+    Defines a filter for orders. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
     """
 
     tag: Optional[str] = gql_field(
@@ -263,8 +264,9 @@ class DepositCursor:
 @gql_input
 class DepositFilter:
     """
-    Defines a filter for deposits.
-    Exactly one of the fields must be present.
+    Defines a filter for deposits. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
     """
 
     tag: Optional[str] = gql_field(
@@ -386,7 +388,10 @@ class UploadCursor:
 @gql_input
 class UploadFilter:
     """
-    Defines a filter for uploads. Exactly one of the fields must be present.
+    Defines a filter for uploads. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+
     It is possible to filter by document data via the according field.
     """
 
@@ -539,9 +544,11 @@ class ExamRequestCursor:
 @gql_input
 class ExamRequestFilter:
     """
-    Defines a filter for exam requests. Exactly one of the fields must be
-    present. It is possible to filter by document data via the according
-    field.
+    Defines a filter for exam requests. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+
+    It is possible to filter by document data via the according field.
     """
 
     state: Optional[List[RequestState]]

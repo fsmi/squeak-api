@@ -630,14 +630,18 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
+    result = _document_filter_query(
+        f'{{id: "{DOCUMENT_1}", documentType: [WRITTEN_EXAM]}}'
+    )
+    d_cursor = result.data["documents"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_1)},
+    ]
+    assert d_cursor["cursor"] is None
+
     # error cases
     result = _document_filter_query("{}")
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _document_filter_query(
-        f'{{examiners: ["{EXAMINER_0}"], public: true}}'
-    )
     assert result.data is None
     assert len(result.errors) > 0
 
@@ -756,16 +760,22 @@ def test_orders():
     ]
     assert o_cursor["cursor"] is None
 
+    result = _order_filter_query(
+        f'{{state: [PENDING], examiners: ["{EXAMINER_0}"]}}'
+    )
+    o_cursor = result.data["orders"]
+    assert _restrict(o_cursor["results"], ["id"]) == [
+        {"id": to_data(ORDER_0)},
+        {"id": to_data(ORDER_1)},
+    ]
+    assert o_cursor["cursor"] is None
+
     # permission
     result = _order_filter_query('{tag: ""}', permission=None)
     assert _permission_denied(result)
 
     # error cases
     result = _order_filter_query("{}")
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _order_filter_query(f'{{examiners: ["{EXAMINER_0}"], tag: ""}}')
     assert result.data is None
     assert len(result.errors) > 0
 
@@ -918,16 +928,22 @@ def test_deposits():
     ]
     assert d_cursor["cursor"] is None
 
+    result = _deposit_filter_query(
+        f'{{createdAfter: "{future.isoformat()}", tag: "c"}}'
+    )
+    d_cursor = result.data["deposits"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DEPOSIT_0)},
+        {"id": to_data(DEPOSIT_2)},
+    ]
+    assert d_cursor["cursor"] is None
+
     # permission
     result = _deposit_filter_query('{tag: "c"}', permission=None)
     assert _permission_denied(result)
 
     # error cases
     result = _deposit_filter_query("{}")
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _deposit_filter_query(f'{{lectures: ["{LECTURE_1}"], tag: ""}}')
     assert result.data is None
     assert len(result.errors) > 0
 
@@ -1079,24 +1095,22 @@ def test_uploads():
     ]
     assert u_cursor["cursor"] is None
 
+    result = _upload_filter_query(
+        f'{{state: [PENDING], document: {{id: "{DOCUMENT_1}"}}}}'
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_1)}
+    ]
+    assert u_cursor["cursor"] is None
+
     # permission
     result = _upload_filter_query('{tag: ""}', permission=None)
     assert _permission_denied(result)
 
     # error cases
     result = _upload_filter_query("{}")
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _upload_filter_query(
-        f'{{createdAfter: "{future.isoformat()}", tag: ""}}'
-    )
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _upload_filter_query(
-        f'{{tag: "", document: {{id: "{DOCUMENT_0}"}}}}'
-    )
     assert result.data is None
     assert len(result.errors) > 0
 
@@ -1235,24 +1249,22 @@ def test_exam_requests():
     ]
     assert r_cursor["cursor"] is None
 
+    result = _request_filter_query(
+        f'{{document: {{id: "{DOCUMENT_0}", public: true}}}}'
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_2)}
+    ]
+    assert r_cursor["cursor"] is None
+
     # permission
     result = _request_filter_query("{ }", permission=None)
     assert _permission_denied(result)
 
     # error cases
     result = _request_filter_query("{}")
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _request_filter_query(
-        f'{{createdAfter: "{future.isoformat()}", state: [NEW]}}'
-    )
-    assert result.data is None
-    assert len(result.errors) > 0
-
-    result = _request_filter_query(
-        f'{{state: [NEW], document: {{id: "{DOCUMENT_0}"}}}}'
-    )
     assert result.data is None
     assert len(result.errors) > 0
 
