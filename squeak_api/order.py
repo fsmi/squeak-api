@@ -291,11 +291,6 @@ class DepositFilter:
         self.created_after = created_after
 
     def transform(self) -> Any:
-        """
-        Checks whether the filter is valid and transforms it
-        into an SQL clause.
-        """
-
         return createFilter(
             matchingClause(deposits.c.user_identifier, self.tag),
             inListClause(deposit_lecture.c.lecture_id, self.lectures),
