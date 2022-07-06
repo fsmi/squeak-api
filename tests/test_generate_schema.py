@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import pytest
 import strawberry
 
-from squeak_api.error import Error, ErrorInfo
+from squeak_api.error import Error, ErrorInfo, errors
 from squeak_api.utils.general import break_line
 from squeak_api.utils.generate_sdl import (_parse_schema,
                                            generate_error_documentation,
@@ -140,3 +140,12 @@ def test_def_not_found():
 def test_generation_runs_without_error():
     with TemporaryDirectory() as tmpdir:
         generate_sdl("squeak_api", tmpdir, schema)
+
+        error_doc = generate_error_documentation(errors)
+        generate_sdl(
+            "squeak_api",
+            tmpdir,
+            schema,
+            errors_out_file="error.gql",
+            error_doc=error_doc,
+        )
