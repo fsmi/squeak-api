@@ -43,6 +43,7 @@ ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 DEPOSIT_2 = uuid.uuid4()
+DEPOSIT_3 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
@@ -197,6 +198,7 @@ def setup_data():
                     DEPOSIT_1, None, "d", 200, created=_future(days=1)
                 ),
                 create_deposit(DEPOSIT_2, None, "test%_special_chars"),
+                create_deposit(DEPOSIT_3, None, deleted=True),
             ],
         )
         con.execute(
@@ -273,6 +275,7 @@ def setup_data():
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_1},
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
                 {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_3, "lecture_id": LECTURE_0},
             ],
         )
         con.commit()
@@ -873,7 +876,8 @@ def test_deposits_by_id():
         {{
             depositsById(ids: ["{str(DEPOSIT_0)}",
                 "{str(uuid.uuid4())}",
-                "{str(DEPOSIT_1)}"]) {{
+                "{str(DEPOSIT_1)}",
+                "{str(DEPOSIT_3)}"]) {{
                 id
                 tag
                 value
@@ -899,6 +903,7 @@ def test_deposits_by_id():
             "tag": to_data("d"),
             "value": Money(Decimal(2)).serialize(),
         },
+        None,
     ]
 
     result = schema.execute_sync(query, context_value=_context())
@@ -1427,7 +1432,7 @@ def test_comparison_clause():
     filter = createFilter(
         comparisonClause(deposits.c.value, 500, FilterOperator.GREATER_EQUAL)
     )
-    assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_2, DEPOSIT_3]
     filter = createFilter(
         comparisonClause(deposits.c.value, 150, FilterOperator.LESS_EQUAL)
     )
@@ -1440,7 +1445,7 @@ def test_matching_clause():
     filter = createFilter(matchingClause(deposits.c.user_identifier, "abc"))
     assert len(_deposit_query_for_filter(filter)) == 0
     filter = createFilter(matchingClause(deposits.c.user_identifier, ""))
-    assert len(_deposit_query_for_filter(filter)) == 3
+    assert len(_deposit_query_for_filter(filter)) == 4
     filter = createFilter(matchingClause(deposits.c.user_identifier, "c"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0, DEPOSIT_2]
     filter = createFilter(matchingClause(deposits.c.user_identifier, "%"))

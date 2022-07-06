@@ -2,7 +2,7 @@ import datetime
 from typing import Any, List, Optional
 
 import strawberry
-from sqlalchemy import and_, desc, or_, select  # type: ignore[import]
+from sqlalchemy import and_, desc, not_, or_, select  # type: ignore[import]
 from strawberry.types.info import Info
 
 from squeak_api.mutation import Mutation
@@ -385,7 +385,10 @@ class Query:
                     deposits.c.value,
                 )
                 .select_from(deposits)
-                .where(deposits.c.deposit_id.in_(ids))
+                .where(
+                    deposits.c.deposit_id.in_(ids),
+                    not_(deposits.c.deleted),
+                )
             )
             result = connection.execute(stmt)
 
@@ -444,7 +447,7 @@ class Query:
                         deposits.c.deposit_id == deposit_lecture.c.deposit_id,
                     )
                 )
-                .where(condition)
+                .where(condition, not_(deposits.c.deleted))
                 .order_by(desc(deposits.c.created), deposits.c.deposit_id)
                 .limit(limit)
             )

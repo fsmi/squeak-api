@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS deposits (
 	user_identifier varchar(255) NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL,
+	deleted boolean DEFAULT false NOT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
@@ -106,6 +107,7 @@ CREATE OR REPLACE FUNCTION deposit_has_lecture() RETURNS trigger AS $$
 		) THEN
 			RAISE EXCEPTION '[deposit_has_lecture] The inserted deposit with id % has no associated lecture.', NEW.deposit_id;
 		END IF;
+		PERFORM upload_deposit_consistency();
 		RETURN NEW;
 	END;
 $$ LANGUAGE plpgsql;
@@ -146,6 +148,7 @@ CREATE OR REPLACE FUNCTION upload_check_validity() RETURNS trigger AS $$
 		) THEN
 			RAISE EXCEPTION '[upload_exam_request_collision] Document with id % already belongs to an exam request.', NEW.document_id;
 		END IF;
+		PERFORM upload_deposit_consistency();
 		RETURN NEW;
 	END;
 $$ LANGUAGE plpgsql;
@@ -154,6 +157,17 @@ CREATE CONSTRAINT TRIGGER upload_insert
 	AFTER INSERT OR UPDATE ON uploads INITIALLY DEFERRED
 	FOR EACH ROW
 	EXECUTE FUNCTION upload_check_validity();
+
+CREATE OR REPLACE FUNCTION upload_deposit_consistency() RETURNS void AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM uploads JOIN deposits ON uploads.deposit_id = deposits.deposit_id
+			WHERE uploads.deposit_available = deposits.deleted
+		) THEN
+			RAISE EXCEPTION '[upload_deposit_consistency] The deposit of the upload is (not) available although it is (not) deleted.';
+		END IF;
+	END;
+$$ LANGUAGE plpgsql;
 
 
 CREATE TABLE IF NOT EXISTS exam_requests (
