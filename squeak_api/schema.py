@@ -14,11 +14,12 @@ from .database import (InitializeDBSchema, deposit_lecture, deposits,
                        document_examiner, document_lecture, documents,
                        exam_requests, examiners, faculties, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
-from .document import (Document, DocumentCursor, DocumentFilter, Examiner,
-                       Faculty, Lecture, OralExam, WrittenExam)
-from .order import (Deposit, DepositCursor, DepositFilter, DocumentUpload,
-                    ExamRequest, ExamRequestCursor, ExamRequestFilter, Order,
-                    OrderCursor, OrderFilter, UploadCursor, UploadFilter)
+from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
+                       OralExam, WrittenExam)
+from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
+                      OrderFilter, UploadFilter)
+from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
+                    ExamRequestCursor, Order, OrderCursor, UploadCursor)
 from .permission import Permission
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, Money,
                       OrderId, RequestId, UploadId)

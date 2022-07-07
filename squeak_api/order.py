@@ -8,14 +8,9 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from .database import (deposit_lecture, deposits, exam_requests,
-                       order_examiner, order_lecture, orders, uploads_unified)
-from .document import Document, DocumentFilter, Examiner, Lecture
-from .scalars import (Cursor, DepositId, ExaminerId, LectureId, Money, OrderId,
-                      RequestId, UploadId)
-from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
-                               createFilter, inListClause, matchingClause)
-from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
+from .document import Document, Examiner, Lecture
+from .scalars import Cursor, DepositId, Money, OrderId, RequestId, UploadId
+from .utils.gql_annotations import gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -108,77 +103,6 @@ class OrderCursor:
         self.cursor = cursor
 
 
-@gql_input
-class OrderFilter:
-    """
-    Defines a filter for orders. The fields have OR semantic, i.e. all
-    elements that satisfy any of the specified fields are returned.
-    At least one field must be present.
-    """
-
-    tag: Optional[str] = gql_field(
-        """Any order where the tag matches the given pattern."""
-    )
-
-    tag_is_present: Optional[bool] = gql_field(
-        """Whether the tag is null."""
-    )
-
-    lectures: Optional[List[LectureId]] = gql_field(
-        """Any order where one of its lectures is in this list."""
-    )
-
-    examiners: Optional[List[ExaminerId]] = gql_field(
-        """Any order where one of its examiners is in this list."""
-    )
-
-    state: Optional[List[OrderState]]
-    created_before: Optional[datetime.datetime]
-    created_after: Optional[datetime.datetime]
-
-    def __init__(
-        self,
-        tag: Optional[str] = None,
-        tag_is_present: Optional[bool] = None,
-        lectures: Optional[List[LectureId]] = None,
-        examiners: Optional[List[ExaminerId]] = None,
-        state: Optional[List[OrderState]] = None,
-        created_before: Optional[datetime.datetime] = None,
-        created_after: Optional[datetime.datetime] = None,
-    ):
-        self.tag = tag
-        self.tag_is_present = tag_is_present
-        self.lectures = lectures
-        self.examiners = examiners
-        self.state = state
-        self.created_before = created_before
-        self.created_after = created_after
-
-    def transform(self: OrderFilter) -> Any:
-        return createFilter(
-            matchingClause(orders.c.user_identifier, self.tag),
-            comparisonClause(
-                # map to boolean value (sqlalchemy overloads the != operator)
-                orders.c.user_identifier != None,  # noqa: E711
-                self.tag_is_present,
-                FilterOperator.EQUAL,
-            ),
-            inListClause(order_lecture.c.lecture_id, self.lectures),
-            inListClause(order_examiner.c.examiner_id, self.examiners),
-            inListClause(orders.c.state, self.state, OrderState.to_db_str),
-            comparisonClause(
-                orders.c.created,
-                self.created_before,
-                FilterOperator.LESS_EQUAL,
-            ),
-            comparisonClause(
-                orders.c.created,
-                self.created_after,
-                FilterOperator.GREATER_EQUAL,
-            ),
-        )
-
-
 @gql_enum
 class OrderState(Enum):
     PENDING = "PENDING"
@@ -261,54 +185,6 @@ class DepositCursor:
         self.cursor = cursor
 
 
-@gql_input
-class DepositFilter:
-    """
-    Defines a filter for deposits. The fields have OR semantic, i.e. all
-    elements that satisfy any of the specified fields are returned.
-    At least one field must be present.
-    """
-
-    tag: Optional[str] = gql_field(
-        """Any deposit where the tag matches the given pattern."""
-    )
-
-    lectures: Optional[List[LectureId]] = gql_field(
-        """Any deposit where one of its lectures is in this list."""
-    )
-
-    created_before: Optional[datetime.datetime]
-    created_after: Optional[datetime.datetime]
-
-    def __init__(
-        self,
-        tag: Optional[str] = None,
-        lectures: Optional[List[LectureId]] = None,
-        created_before: Optional[datetime.datetime] = None,
-        created_after: Optional[datetime.datetime] = None,
-    ):
-        self.tag = tag
-        self.lectures = lectures
-        self.created_before = created_before
-        self.created_after = created_after
-
-    def transform(self) -> Any:
-        return createFilter(
-            matchingClause(deposits.c.user_identifier, self.tag),
-            inListClause(deposit_lecture.c.lecture_id, self.lectures),
-            comparisonClause(
-                deposits.c.created,
-                self.created_before,
-                FilterOperator.LESS_EQUAL,
-            ),
-            comparisonClause(
-                deposits.c.created,
-                self.created_after,
-                FilterOperator.GREATER_EQUAL,
-            ),
-        )
-
-
 @gql_type
 class DocumentUpload:
     """
@@ -383,78 +259,6 @@ class UploadCursor:
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
-
-
-@gql_input
-class UploadFilter:
-    """
-    Defines a filter for uploads. The fields have OR semantic, i.e. all
-    elements that satisfy any of the specified fields are returned.
-    At least one field must be present.
-
-    It is possible to filter by document data via the according field.
-    """
-
-    tag: Optional[str] = gql_field(
-        """Any upload where the tag matches the given pattern."""
-    )
-
-    tag_is_present: Optional[bool] = gql_field(
-        """Whether the tag is null."""
-    )
-
-    state: Optional[List[UploadState]]
-    created_before: Optional[datetime.datetime]
-    created_after: Optional[datetime.datetime]
-    document: Optional[DocumentFilter] = gql_field(
-        """Applies the filter to the associated document of the upload."""
-    )
-
-    def __init__(
-        self,
-        tag: Optional[str] = None,
-        tag_is_present: Optional[bool] = None,
-        state: Optional[List[UploadState]] = None,
-        created_before: Optional[datetime.datetime] = None,
-        created_after: Optional[datetime.datetime] = None,
-        document: Optional[DocumentFilter] = None,
-    ):
-        self.tag = tag
-        self.tag_is_present = tag_is_present
-        self.state = state
-        self.created_before = created_before
-        self.created_after = created_after
-        self.document = document
-
-    def transform(self) -> Any:
-        document_filter = None
-        if self.document is not None:
-            document_filter = FilterClause(self.document.transform())
-        return createFilter(
-            matchingClause(uploads_unified.c.user_identifier, self.tag),
-            comparisonClause(
-                # map to boolean value (sqlalchemy overloads the != operator)
-                uploads_unified.c.user_identifier != None,  # noqa: E711
-                self.tag_is_present,
-                FilterOperator.EQUAL,
-            ),
-            inListClause(
-                uploads_unified.c.state,
-                self.state,
-                UploadState.to_db_str,
-            ),
-            comparisonClause(
-                uploads_unified.c.created,
-                self.created_before,
-                FilterOperator.LESS_EQUAL,
-            ),
-            comparisonClause(
-                uploads_unified.c.created,
-                self.created_after,
-                FilterOperator.GREATER_EQUAL,
-            ),
-            document_filter,
-        )
 
 
 @gql_enum
@@ -539,61 +343,6 @@ class ExamRequestCursor:
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
-
-
-@gql_input
-class ExamRequestFilter:
-    """
-    Defines a filter for exam requests. The fields have OR semantic, i.e. all
-    elements that satisfy any of the specified fields are returned.
-    At least one field must be present.
-
-    It is possible to filter by document data via the according field.
-    """
-
-    state: Optional[List[RequestState]]
-    created_before: Optional[datetime.datetime]
-    created_after: Optional[datetime.datetime]
-    document: Optional[DocumentFilter] = gql_field(
-        """
-        Applies the filter to the associated document of the exam request.
-        """
-    )
-
-    def __init__(
-        self,
-        state: Optional[List[RequestState]] = None,
-        created_before: Optional[datetime.datetime] = None,
-        created_after: Optional[datetime.datetime] = None,
-        document: Optional[DocumentFilter] = None,
-    ):
-        self.state = state
-        self.created_before = created_before
-        self.created_after = created_after
-        self.document = document
-
-    def transform(self) -> Any:
-        document_filter = None
-        if self.document is not None:
-            document_filter = FilterClause(self.document.transform())
-        return createFilter(
-            inListClause(
-                exam_requests.c.state,
-                self.state,
-                RequestState.to_db_str,
-            ),
-            comparisonClause(
-                exam_requests.c.created,
-                self.created_before,
-                FilterOperator.LESS_EQUAL,
-            ),
-            comparisonClause(
-                exam_requests.c.created,
-                self.created_after,
-                FilterOperator.GREATER_EQUAL,
-            ),
-            document_filter,
-        )
 
 
 @gql_enum
