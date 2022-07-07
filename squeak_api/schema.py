@@ -53,6 +53,22 @@ def _elementsAfterCursorClause(
     )
 
 
+def _join_document_data(table_expr: Any) -> Any:
+    """Applies joins to add data necessary to apply document filters."""
+
+    return (
+        table_expr.join(
+            document_lecture,
+            documents.c.document_id == document_lecture.c.document_id,
+        )
+        .join(
+            document_examiner,
+            documents.c.document_id == document_examiner.c.document_id,
+        )
+        .join(lectures, document_lecture.c.lecture_id == lectures.c.lecture_id)
+    )
+
+
 @gql_type
 class Config:
     @gql_field
@@ -213,6 +229,7 @@ class Query:
         condition = conjunction(clauses)
 
         with database.connect() as connection:
+            tables = _join_document_data(documents)
             stmt = (
                 select(
                     documents.c.document_id,
@@ -231,22 +248,7 @@ class Query:
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
                 .distinct(documents.c.exam_date, documents.c.document_id)
-                .select_from(
-                    documents.join(
-                        document_lecture,
-                        documents.c.document_id
-                        == document_lecture.c.document_id,
-                    )
-                    .join(
-                        document_examiner,
-                        documents.c.document_id
-                        == document_examiner.c.document_id,
-                    )
-                    .join(
-                        lectures,
-                        document_lecture.c.lecture_id == lectures.c.lecture_id,
-                    )
-                )
+                .select_from(tables)
                 .where(condition)
                 .order_by(desc(documents.c.exam_date), documents.c.document_id)
                 .limit(limit)
@@ -511,6 +513,11 @@ class Query:
         condition = conjunction(clauses)
 
         with database.connect() as connection:
+            tables = uploads_unified.join(
+                documents,
+                uploads_unified.c.document_id == documents.c.document_id,
+            )
+            tables = _join_document_data(tables)
             stmt = (
                 select(
                     uploads_unified.c.upload_id,
@@ -522,27 +529,7 @@ class Query:
                 .distinct(
                     uploads_unified.c.created, uploads_unified.c.upload_id
                 )
-                .select_from(
-                    uploads_unified.join(
-                        documents,
-                        uploads_unified.c.document_id
-                        == documents.c.document_id,
-                    )
-                    .join(
-                        document_lecture,
-                        documents.c.document_id
-                        == document_lecture.c.document_id,
-                    )
-                    .join(
-                        document_examiner,
-                        documents.c.document_id
-                        == document_examiner.c.document_id,
-                    )
-                    .join(
-                        lectures,
-                        document_lecture.c.lecture_id == lectures.c.lecture_id,
-                    )
-                )
+                .select_from(tables)
                 .where(condition)
                 .order_by(
                     desc(uploads_unified.c.created),
@@ -623,6 +610,11 @@ class Query:
         condition = conjunction(clauses)
 
         with database.connect() as connection:
+            tables = exam_requests.join(
+                documents,
+                exam_requests.c.document_id == documents.c.document_id,
+            )
+            tables = _join_document_data(tables)
             stmt = (
                 select(
                     exam_requests.c.request_id,
@@ -630,30 +622,8 @@ class Query:
                     exam_requests.c.created,
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
-                .distinct(
-                    exam_requests.c.created, exam_requests.c.request_id
-                )
-                .select_from(
-                    exam_requests.join(
-                        documents,
-                        exam_requests.c.document_id
-                        == documents.c.document_id,
-                    )
-                    .join(
-                        document_lecture,
-                        documents.c.document_id
-                        == document_lecture.c.document_id,
-                    )
-                    .join(
-                        document_examiner,
-                        documents.c.document_id
-                        == document_examiner.c.document_id,
-                    )
-                    .join(
-                        lectures,
-                        document_lecture.c.lecture_id == lectures.c.lecture_id,
-                    )
-                )
+                .distinct(exam_requests.c.created, exam_requests.c.request_id)
+                .select_from(tables)
                 .where(condition)
                 .order_by(
                     desc(exam_requests.c.created),
