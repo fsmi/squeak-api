@@ -229,7 +229,14 @@ class Query:
         condition = conjunction(clauses)
 
         with database.connect() as connection:
-            tables = _join_document_data(documents)
+            tables = documents.outerjoin(
+                uploads_unified,
+                uploads_unified.c.document_id == documents.c.document_id,
+            ).outerjoin(
+                exam_requests,
+                exam_requests.c.document_id == documents.c.document_id,
+            )
+            tables = _join_document_data(tables)
             stmt = (
                 select(
                     documents.c.document_id,
@@ -516,6 +523,9 @@ class Query:
             tables = uploads_unified.join(
                 documents,
                 uploads_unified.c.document_id == documents.c.document_id,
+            ).outerjoin(
+                exam_requests,
+                exam_requests.c.document_id == documents.c.document_id,
             )
             tables = _join_document_data(tables)
             stmt = (
@@ -613,6 +623,9 @@ class Query:
             tables = exam_requests.join(
                 documents,
                 exam_requests.c.document_id == documents.c.document_id,
+            ).outerjoin(
+                uploads_unified,
+                uploads_unified.c.document_id == documents.c.document_id,
             )
             tables = _join_document_data(tables)
             stmt = (

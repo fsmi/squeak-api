@@ -56,6 +56,14 @@ class DocumentFilter:
         """Applied to WrittenExams only."""
     )
 
+    upload_state: Optional[List[UploadState]] = gql_field(
+        """Only applied to documents with an associated upload."""
+    )
+
+    request_state: Optional[List[RequestState]] = gql_field(
+        """Only applied to documents with an associated exam request."""
+    )
+
     def __init__(
         self,
         id: Optional[DocumentId] = None,
@@ -72,6 +80,8 @@ class DocumentFilter:
         public: Optional[bool] = None,
         downloadable: Optional[bool] = None,
         written_solution_type: Optional[List[SolutionType]] = None,
+        upload_state: Optional[List[UploadState]] = None,
+        request_state: Optional[List[RequestState]] = None,
     ):
         self.id = id
         self.faculty = faculty
@@ -87,9 +97,14 @@ class DocumentFilter:
         self.public = public
         self.downloadable = downloadable
         self.written_solution_type = written_solution_type
+        self.upload_state = upload_state
+        self.request_state = request_state
 
     def transform(self) -> Any:
         is_written = documents.c.document_type.in_(["written", "written_mock"])
+        # map to boolean value (sqlalchemy overloads the != operator)
+        has_upload = uploads_unified.c.upload_id != None  # noqa: E711
+        has_request = exam_requests.c.request_id != None  # noqa: E711
         return createFilter(
             comparisonClause(
                 documents.c.document_id,
@@ -157,6 +172,22 @@ class DocumentFilter:
                     documents.c.data["solution"],
                     self.written_solution_type,
                     SolutionType.to_db_str,
+                ),
+            ),
+            withPrecondition(
+                has_upload,
+                inListClause(
+                    uploads_unified.c.state,
+                    self.upload_state,
+                    UploadState.to_db_str,
+                ),
+            ),
+            withPrecondition(
+                has_request,
+                inListClause(
+                    exam_requests.c.state,
+                    self.request_state,
+                    RequestState.to_db_str,
                 ),
             ),
         )

@@ -613,6 +613,22 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
+    result = _document_filter_query("{uploadState: [APPROVED]}")
+    d_cursor = result.data["documents"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query("{requestState: [TODO]}")
+    d_cursor = result.data["documents"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
     # permission
     result = _document_filter_query(
         f'{{examBefore: "{future.isoformat()}"}}', permissions=[]
@@ -1088,6 +1104,23 @@ def test_uploads():
     ]
     assert u_cursor["cursor"] is None
 
+    result = _upload_filter_query(
+        "{document: {uploadState: [PENDING, APPROVED]}}"
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_2)}
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query("{document: {requestState: [TODO]}}")
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_1)}
+    ]
+    assert u_cursor["cursor"] is None
+
     result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_1}"}}}}')
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
@@ -1239,6 +1272,23 @@ def test_exam_requests():
     assert _restrict(r_cursor["results"], ["id"]) == [
         {"id": to_data(REQUEST_0)},
         {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query(
+        "{document: {requestState: [NEW, REJECTED]}}"
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query("{document: {uploadState: [PENDING]}}")
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_2)}
     ]
     assert r_cursor["cursor"] is None
 
