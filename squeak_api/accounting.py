@@ -8,13 +8,17 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from uuid import UUID
 
+from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
+from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from . import cfg
-from .database import transactions
+from .database import deposits, transactions, uploads
 from .document import Lecture
+from .error import GeneralError, UserError
 from .scalars import AccountingPositionId, Money
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 
@@ -152,11 +156,87 @@ class Transaction:
         )
 
 
+class UndoOperation(Enum):
+    """
+    An operation that defines state that needs to be reset when undoing a
+    transaction.
+    """
+
+    DEPOSIT_AVAILABLE = "DEPOSIT_AVAILABLE"
+    DEPOSIT_UNAVAILABLE = "DEPOSIT_UNAVAILABLE"
+    DEPOSIT_DELETED = "DEPOSIT_DELETED"
+    DEPOSIT_RESTORED = "DEPOSIT_RESTORED"
+
+    def undo_and_get_inverse(
+        self, connection: Connection, value: str
+    ) -> Optional[Tuple[UndoOperation, str]]:
+        """
+        Undo a state change specified by this operation. Returns the inverse
+        operation, i.e. an operation to undo this one (if any is available).
+        """
+
+        if self in [
+            UndoOperation.DEPOSIT_AVAILABLE,
+            UndoOperation.DEPOSIT_UNAVAILABLE,
+        ]:
+            upload_id = UUID(value)
+            if self == UndoOperation.DEPOSIT_AVAILABLE:
+                available = True
+                inverse = UndoOperation.DEPOSIT_UNAVAILABLE
+            else:
+                available = False
+                inverse = UndoOperation.DEPOSIT_AVAILABLE
+            stmt = (
+                uploads.update()
+                .where(
+                    uploads.c.upload_id == upload_id,
+                    uploads.c.deposit_available != available,
+                )
+                .values(deposit_available=available)
+                # return id so we can check whether the update was successful
+                .returning(uploads.c.upload_id)
+            )
+            connection.execute(stmt).one()
+            return inverse, value
+
+        else:
+            assert self in [
+                UndoOperation.DEPOSIT_DELETED,
+                UndoOperation.DEPOSIT_RESTORED,
+            ]
+            deposit_id = UUID(value)
+            if self == UndoOperation.DEPOSIT_DELETED:
+                deleted = True
+                inverse = UndoOperation.DEPOSIT_RESTORED
+            else:
+                deleted = False
+                inverse = UndoOperation.DEPOSIT_DELETED
+            stmt = (
+                deposits.update()
+                .where(
+                    deposits.c.deposit_id == deposit_id,
+                    deposits.c.deleted != deleted,
+                )
+                .values(deleted=deleted)
+                # return id so we can check whether the update was successful
+                .returning(deposits.c.deposit_id)
+            )
+            connection.execute(stmt).one()
+            return inverse, value
+
+    def to_db_str(self) -> str:
+        return self.name
+
+    @staticmethod
+    def from_db_str(value: str) -> UndoOperation:
+        return UndoOperation[value]
+
+
 def _taxes_to_db(taxes: Decimal) -> int:
     return int((taxes * 1000).to_integral_exact())
 
 
-def record_transaction(
+def _record_transaction_impl(
     connection: Connection,
     value: Money,
     transaction_type: TransactionType,
@@ -164,26 +244,19 @@ def record_transaction(
     username: Optional[str],
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
+    undo_data: Dict[UndoOperation, str] = {},
+    storno_transaction: Optional[int] = None,
+    override_taxes: Optional[int] = None,
 ) -> Transaction:
-    """
-    Writes a new monetary transaction to the database. A positive value is
-    considered a revenue, a negative value is considered an expenditure.
-    The appropriate taxes are added depending on the transaction type.
-
-    Optionally, the tag of the associated order/deposit can be specified for
-    traceability. The result can also be linked to specified lectures, which
-    allows e.g. to differentiate between deposit entries. Note that these are
-    not written to the database.
-    """
-
     if username is None:
         # this should be prevented by the permission configuration of the
         # server, hence we can consider it an internal error
         raise ValueError("Tried to record transaction without login.")
 
-    transaction_type.check_sign(value)
     taxes = 0
-    if transaction_type.applies_taxes():
+    if override_taxes is not None:
+        taxes = override_taxes
+    elif transaction_type.applies_taxes():
         taxes = _taxes_to_db(cfg.accounting.reduced_tax)
     stmt = transactions.insert(
         {
@@ -193,6 +266,10 @@ def record_transaction(
             "accounting_position_id": accounting_position,
             "user_identifier": associated_tag,
             "username": username,
+            "storno_id": storno_transaction,
+            "undo_data": {
+                op.to_db_str(): val for op, val in undo_data.items()
+            },
         }
     ).returning(
         transactions.c.transaction_id,
@@ -204,3 +281,93 @@ def record_transaction(
     result = Transaction.from_db(connection.execute(stmt).one())
     result.lectures = lectures
     return result
+
+
+def record_transaction(
+    connection: Connection,
+    value: Money,
+    transaction_type: TransactionType,
+    accounting_position: AccountingPositionId,
+    username: Optional[str],
+    associated_tag: Optional[str] = None,
+    lectures: Optional[List[Lecture]] = None,
+    undo_data: Dict[UndoOperation, str] = {},
+) -> Transaction:
+    """
+    Writes a new monetary transaction to the database. A positive value is
+    considered a revenue, a negative value is considered an expenditure.
+    The appropriate taxes are added depending on the transaction type.
+
+    Optionally, the tag of the associated order/deposit can be specified for
+    traceability. The result can also be linked to specified lectures, which
+    allows e.g. to differentiate between deposit entries. Note that these are
+    not written to the database.
+    """
+    transaction_type.check_sign(value)
+    return _record_transaction_impl(
+        connection,
+        value,
+        transaction_type,
+        accounting_position,
+        username,
+        associated_tag,
+        lectures,
+        undo_data,
+    )
+
+
+def undo_transaction(
+    connection: Connection,
+    transaction_id: int,
+    username: Optional[str],
+) -> Transaction:
+    if username is None:
+        # this should be prevented by the permission configuration of the
+        # server, hence we can consider it an internal error
+        raise ValueError("Tried to undo transaction without login.")
+
+    # read the data of the transaction
+    stmt = (
+        select(
+            transactions.c.value,
+            transactions.c.taxes,
+            transactions.c.transaction_type,
+            transactions.c.accounting_position_id,
+            transactions.c.user_identifier,
+            transactions.c.undo_data,
+        )
+        .select_from(transactions)
+        .where(transactions.c.transaction_id == transaction_id)
+    )
+    row = connection.execute(stmt).one_or_none()
+    if row is None:
+        raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+
+    # undo any state changes related to this transaction by applying the undo
+    # operations stored in "undo_data", while simultaneously calculating the
+    # inverse operations (which would be needed to undo the new transaction)
+    new_undo_data = {}
+    try:
+        for undo_op_name, value in row.undo_data.items():
+            op = UndoOperation.from_db_str(undo_op_name)
+            inverse_op_data = op.undo_and_get_inverse(connection, value)
+            if inverse_op_data is not None:
+                new_op, new_val = inverse_op_data
+                new_undo_data[new_op] = new_val
+
+    except NoResultFound:
+        raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+
+    # The storno transaction is represented by the same transaction type
+    # but inversed value.
+    return _record_transaction_impl(
+        connection,
+        Money.from_db(row.value).inversed(),
+        TransactionType.from_db_str(row.transaction_type),
+        row.accounting_position_id,
+        username,
+        row.user_identifier,
+        undo_data=new_undo_data,
+        storno_transaction=transaction_id,
+        override_taxes=row.taxes,
+    )

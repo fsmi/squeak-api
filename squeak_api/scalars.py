@@ -190,6 +190,9 @@ class Money:
             * target.value
         )
 
+    def inversed(self) -> Money:
+        return Money(-self.value)
+
     @classmethod
     def parse(cls, input: int) -> Money:
         from . import cfg

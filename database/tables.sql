@@ -433,7 +433,11 @@ CREATE TABLE IF NOT EXISTS transactions (
 	-- identifier of the associated order/deposit
 	user_identifier varchar(255),
 	-- username of the person that performed the transaction (not the customer!)
-	username varchar(255) NOT NULL
+	username varchar(255) NOT NULL,
+	storno_id int REFERENCES transactions UNIQUE,
+	undo_data hstore NOT NULL,
+	CONSTRAINT non_empty_identifier CHECK (user_identifier != ''),
+	CONSTRAINT storno_must_be_backwards CHECK(storno_id IS NULL OR storno_id < transaction_id)
 );
 
 CREATE OR REPLACE FUNCTION transaction_updated_or_deleted() RETURNS trigger AS $$

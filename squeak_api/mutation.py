@@ -350,6 +350,29 @@ class Mutation:
         """
         return login.login(info.context, username, password)
 
+    @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
+                  impl=transactions.undo_transaction)
+    def undo_transaction(
+        self, info: Info[GQLContext, Any], transaction_id: int
+    ) -> TransactionResult:
+        """
+        Undo the transaction with the specified id.
+
+        This has two effects:
+        First, a new transaction with the inversed monetary value is created,
+        such that the balance of the cashbox is restored.
+        Second, any state changes related to the transaction are undone (e.g.
+        a deposit that was returned by the transaction is restored).
+
+        The new transaction is also undoable using this endpoint (and so on).
+        However, each transaction can be undone only once. It is possible that
+        undoing fails because the data to restore the previous state is no
+        longer available (e.g. the associated upload was deleted).
+
+        Returns the new transaction or an according error.
+        """
+        return transactions.undo_transaction(info.context, transaction_id)
+
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
                   impl=transactions.record_donation)
     def record_donation(

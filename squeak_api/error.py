@@ -238,6 +238,19 @@ define_error(
     "upload.",
 )
 define_error(
+    "DOUBLE_UNDO",
+    GeneralError,
+    "Tried to undo a transaction that already was undone.",
+    client_notes="To prevent this, the UI should simply not allow undoing "
+    "a transaction twice.",
+)
+define_error(
+    "UNDO_TRANSACTION_FAILED",
+    GeneralError,
+    "Transaction can't be undone. Either the specified transaction does not "
+    "exist or the data for undoing it is no longer available.",
+)
+define_error(
     "INTERNAL_AUTHENTICATION",
     GeneralError,
     "Internal error during authentication. The authentication "
@@ -287,6 +300,7 @@ _mapper.unique_mapping_by_column(
 _mapper.unique_mapping_by_column(
     "deposit_id", GeneralError("DEPOSIT_ALREADY_REFERENCED")
 )
+_mapper.unique_mapping_by_column("storno_id", GeneralError("DOUBLE_UNDO"))
 
 _mapper.primary_key_mapping_by_table(
     "lecture_alias", GeneralError("DUPLICATE_NAME")
