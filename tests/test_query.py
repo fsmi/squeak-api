@@ -124,6 +124,7 @@ def setup_data():
                     exam_date=_future(days=2),
                     semester="2021WS",
                     document_type="oral",
+                    rating="excellent",
                     published_on=None,
                     num_pages=5,
                     data={},
@@ -527,6 +528,13 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query('{rating: [EXCELLENT]}')
+    d_cursor = result.data["documents"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_1)},
     ]
     assert d_cursor["cursor"] is None
 

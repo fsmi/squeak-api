@@ -7,7 +7,7 @@ from typing import Any, List, Optional
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, exam_requests, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
-from .document import DocumentType, SolutionType
+from .document import DocumentType, Rating, SolutionType
 from .order import OrderState, RequestState, UploadState
 from .scalars import DocumentId, ExaminerId, FacultyId, LectureId, Semester
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
@@ -34,6 +34,7 @@ class DocumentFilter:
     semester_after: Optional[Semester]
     published_before: Optional[datetime.date]
     published_after: Optional[datetime.date]
+    rating: Optional[List[Rating]]
     document_type: Optional[List[DocumentType]]
 
     lectures: Optional[List[LectureId]] = gql_field(
@@ -74,6 +75,7 @@ class DocumentFilter:
         semester_after: Optional[Semester] = None,
         published_before: Optional[datetime.date] = None,
         published_after: Optional[datetime.date] = None,
+        rating: Optional[List[Rating]] = None,
         document_type: Optional[List[DocumentType]] = None,
         lectures: Optional[List[LectureId]] = None,
         examiners: Optional[List[ExaminerId]] = None,
@@ -91,6 +93,7 @@ class DocumentFilter:
         self.semester_after = semester_after
         self.published_before = published_before
         self.published_after = published_after
+        self.rating = rating
         self.document_type = document_type
         self.lectures = lectures
         self.examiners = examiners
@@ -147,6 +150,11 @@ class DocumentFilter:
                 documents.c.published_on,
                 self.published_after,
                 FilterOperator.GREATER_EQUAL,
+            ),
+            inListClause(
+                documents.c.rating,
+                self.rating,
+                Rating.to_db_str,
             ),
             inListClause(
                 documents.c.document_type,

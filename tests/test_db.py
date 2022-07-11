@@ -115,6 +115,7 @@ def create_document(
     semester: str = "2021SS",
     public_comment: str = "",
     internal_comment: str = "",
+    rating: str = "neutral",
     file_exists: bool = True,
     num_pages: int = 0,
     published_on: Optional[datetime] = datetime.now(),
@@ -127,6 +128,7 @@ def create_document(
         "semester": semester,
         "public_comment": public_comment,
         "internal_comment": internal_comment,
+        "rating": rating,
         "document_type": document_type,
         "file_exists": file_exists,
         "num_pages": num_pages,
@@ -206,6 +208,7 @@ def test_rating_values():
 
     for (val,) in _possible_enum_vals("rating"):
         assert Rating.from_db_str(val) == db_string_to_enum[val]
+        assert db_string_to_enum[val].to_db_str() == val
 
     with pytest.raises(ValueError):
         Rating.from_db_str("")

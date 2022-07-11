@@ -560,6 +560,15 @@ class Rating(Enum):
     NEEDS_IMPROVEMENT = "NEEDS_IMPROVEMENT"
     """Unofficial solutions for written exams that could be improved."""
 
+    def to_db_str(self) -> str:
+        if self == Rating.NEUTRAL:
+            return "neutral"
+        elif self == Rating.EXCELLENT:
+            return "excellent"
+        else:
+            assert self == Rating.NEEDS_IMPROVEMENT
+            return "needs_improvement"
+
     @staticmethod
     def from_db_str(val: str) -> Rating:
         if val == "neutral":
