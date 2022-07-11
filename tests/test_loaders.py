@@ -46,6 +46,7 @@ EXAMINER_1 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
+DOCUMENT_3 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
@@ -99,6 +100,7 @@ def setup_data():
                     data={},
                     published_on=None,
                 ),
+                create_document(DOCUMENT_3),
             ],
         )
         con.execute(
@@ -139,7 +141,7 @@ def setup_data():
             exam_requests.insert(),
             [
                 create_request(REQUEST_0, DOCUMENT_1),
-                create_request(REQUEST_1, DOCUMENT_0),
+                create_request(REQUEST_1, DOCUMENT_3),
             ],
         )
         con.execute(
@@ -149,6 +151,7 @@ def setup_data():
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_2, "lecture_id": LECTURE_2},
+                {"document_id": DOCUMENT_3, "lecture_id": LECTURE_0},
             ],
         )
         con.execute(
@@ -158,6 +161,7 @@ def setup_data():
                 {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_1},
+                {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
             ],
         )
         con.execute(
@@ -354,7 +358,7 @@ async def test_load_document_of_request():
     document_list = await load_document_of_request([REQUEST_0, REQUEST_1])
     assert len(document_list) == 2
     assert document_list[0].id == DOCUMENT_1
-    assert document_list[1].id == DOCUMENT_0
+    assert document_list[1].id == DOCUMENT_3
 
     document_list = await load_document_of_request([REQUEST_0])
     assert len(document_list) == 1

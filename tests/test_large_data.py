@@ -25,7 +25,7 @@ DEPOSIT = uuid.uuid4()
 UPLOAD = uuid.uuid4()
 REQUEST = uuid.uuid4()
 
-NUM_ENTRIES = 300
+NUM_ENTRIES = 400
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -105,24 +105,16 @@ def setup_data():
         )
         con.execute(
             uploads.insert(),
-            [create_upload(UPLOAD, DOCUMENT)],
-        )
-        con.execute(
-            uploads.insert(),
             [
                 create_upload(uuid.uuid4(), _document_ids[i])
-                for i in range(0, NUM_ENTRIES)
+                for i in range(0, NUM_ENTRIES // 2)
             ],
-        )
-        con.execute(
-            exam_requests.insert(),
-            [create_request(REQUEST, DOCUMENT)],
         )
         con.execute(
             exam_requests.insert(),
             [
                 create_request(uuid.uuid4(), _document_ids[i])
-                for i in range(0, NUM_ENTRIES)
+                for i in range(NUM_ENTRIES // 2, NUM_ENTRIES)
             ],
         )
         con.execute(

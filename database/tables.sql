@@ -132,13 +132,18 @@ CREATE TABLE IF NOT EXISTS uploads (
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
-CREATE OR REPLACE FUNCTION upload_has_file() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION upload_check_validity() RETURNS trigger AS $$
 	BEGIN
 		IF NOT EXISTS (
 			SELECT FROM documents
 			WHERE documents.document_id = NEW.document_id AND documents.file_exists
 		) THEN
 			RAISE EXCEPTION '[upload_has_file] The inserted upload with id % has no file.', NEW.upload_id;
+		END IF;
+		IF EXISTS (
+			SELECT FROM exam_requests WHERE exam_requests.document_id = NEW.document_id
+		) THEN
+			RAISE EXCEPTION '[upload_exam_request_collision] Document with id % already belongs to an exam request.', NEW.document_id;
 		END IF;
 		RETURN NEW;
 	END;
@@ -147,7 +152,7 @@ $$ LANGUAGE plpgsql;
 CREATE CONSTRAINT TRIGGER upload_insert
 	AFTER INSERT OR UPDATE ON uploads INITIALLY DEFERRED
 	FOR EACH ROW
-	EXECUTE FUNCTION upload_has_file();
+	EXECUTE FUNCTION upload_check_validity();
 
 
 CREATE TABLE IF NOT EXISTS exam_requests (
@@ -157,6 +162,21 @@ CREATE TABLE IF NOT EXISTS exam_requests (
 	created timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE OR REPLACE FUNCTION exam_request_check_validity() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM uploads WHERE uploads.document_id = NEW.document_id
+		) THEN
+			RAISE EXCEPTION '[upload_exam_request_collision] Document with id % already belongs to an upload.', NEW.document_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER exam_request_insert
+	AFTER INSERT OR UPDATE ON exam_requests INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION exam_request_check_validity();
 
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,

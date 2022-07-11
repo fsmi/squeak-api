@@ -36,6 +36,8 @@ DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
 DOCUMENT_3 = uuid.uuid4()
+DOCUMENT_4 = uuid.uuid4()
+DOCUMENT_5 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
@@ -149,6 +151,23 @@ def setup_data():
                     num_pages=7,
                     data={},
                 ),
+                create_document(
+                    DOCUMENT_4,
+                    exam_date=_future(days=-1),
+                    semester="2020SS",
+                    downloadable=True,
+                    num_pages=0,
+                    data={"solution": "unofficial"},
+                ),
+                create_document(
+                    DOCUMENT_5,
+                    exam_date=_future(days=-2),
+                    semester="2022WS",
+                    document_type="oral",
+                    downloadable=True,
+                    num_pages=6,
+                    data={},
+                ),
             ],
         )
         con.execute(
@@ -205,15 +224,15 @@ def setup_data():
         con.execute(
             exam_requests.insert(),
             [
-                create_request(REQUEST_0, DOCUMENT_2, created=_future(days=2)),
+                create_request(REQUEST_0, DOCUMENT_3, created=_future(days=2)),
                 create_request(
                     REQUEST_1,
-                    DOCUMENT_1,
+                    DOCUMENT_5,
                     state=RequestState.TODO,
                     created=_future(days=1),
                 ),
                 create_request(
-                    REQUEST_2, DOCUMENT_0, state=RequestState.REJECTED
+                    REQUEST_2, DOCUMENT_4, state=RequestState.REJECTED
                 ),
             ],
         )
@@ -224,6 +243,8 @@ def setup_data():
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_3, "lecture_id": LECTURE_1},
+                {"document_id": DOCUMENT_4, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_5, "lecture_id": LECTURE_1},
             ],
         )
         con.execute(
@@ -233,6 +254,8 @@ def setup_data():
                 {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_1},
                 {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_1},
                 {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_4, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_5, "examiner_id": EXAMINER_0},
             ],
         )
         con.execute(
@@ -483,6 +506,8 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -496,6 +521,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -505,6 +531,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -520,6 +547,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -528,6 +556,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -547,6 +576,8 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -565,6 +596,8 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -573,6 +606,8 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -599,6 +634,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -608,6 +644,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -626,14 +663,18 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
     result = _document_filter_query("{requestState: [TODO]}")
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
-        {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -651,6 +692,8 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -661,6 +704,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -683,6 +727,8 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
+        {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -1125,7 +1171,9 @@ def test_uploads():
     result = _upload_filter_query("{document: {requestState: [TODO]}}")
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
-        {"id": to_data(UPLOAD_1)}
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)}
     ]
     assert u_cursor["cursor"] is None
 
@@ -1296,11 +1344,13 @@ def test_exam_requests():
     result = _request_filter_query("{document: {uploadState: [PENDING]}}")
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_1)},
         {"id": to_data(REQUEST_2)}
     ]
     assert r_cursor["cursor"] is None
 
-    result = _request_filter_query(f'{{document: {{id: "{DOCUMENT_0}"}}}}')
+    result = _request_filter_query(f'{{document: {{id: "{DOCUMENT_4}"}}}}')
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == [
         {"id": to_data(REQUEST_2)}
@@ -1308,11 +1358,11 @@ def test_exam_requests():
     assert r_cursor["cursor"] is None
 
     result = _request_filter_query(
-        f'{{document: {{id: "{DOCUMENT_0}", public: true}}}}'
+        f'{{document: {{id: "{DOCUMENT_4}", public: true}}}}'
     )
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == [
-        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_1)},
         {"id": to_data(REQUEST_2)}
     ]
     assert r_cursor["cursor"] is None
