@@ -4,7 +4,7 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -15,18 +15,20 @@ from squeak_api.accounting import (Transaction, TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits,
-                                 insert_if_not_empty, lectures)
+                                 insert_if_not_empty, lectures, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
-                              StringTooLargeError, map_error, possible_errors)
-from squeak_api.order import Deposit, DepositInput
-from squeak_api.scalars import AccountingPositionId, DepositId, Money
+                              StringTooLargeError, UserError, map_error,
+                              possible_errors)
+from squeak_api.order import Deposit, DepositInput, UploadState
+from squeak_api.scalars import AccountingPositionId, DepositId, Money, UploadId
 
 from .common import delete_by_id
 
 transaction_errors = (GeneralError,)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
+return_deposit_errors = (InvalidIdError, GeneralError)
 
 
 def _get_lectures_of_deposit(
@@ -193,4 +195,90 @@ def update_deposit(
             invalid_id = InvalidIdError(DataKind.DEPOSIT, deposit_id)
             return map_error(
                 e, update_deposit_errors, {NoResultFound: invalid_id}
+            )
+
+
+@possible_errors(error_codes=[
+    "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH"
+])
+def return_deposit(
+    context: GQLContext,
+    deposit_id: DepositId,
+    upload_id: Optional[UploadId],
+    accounting_position_id: AccountingPositionId,
+    force: bool,
+) -> Transaction | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            # if no upload is specified, we require that "force" is true
+            return_is_valid = force
+            undo_data = {UndoOperation.DEPOSIT_RESTORED: str(deposit_id)}
+
+            if upload_id is not None:
+                # load the data of the upload (before updating it)
+                stmt = (
+                    select(
+                        uploads.c.deposit_available,
+                        uploads.c.state,
+                        uploads.c.deposit_id,
+                    )
+                    .select_from(uploads)
+                    .where(uploads.c.upload_id == upload_id)
+                )
+                row = connection.execute(stmt).one_or_none()
+                if row is None:
+                    raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
+
+                # apply the update to the upload
+                stmt = uploads.update(
+                    uploads.c.upload_id == upload_id,
+                    values={"deposit_available": False},
+                )
+                connection.execute(stmt)
+
+                # Check that the deposit of the upload is still available.
+                # Further, we accept rejected uploads only if "force" is true
+                return_is_valid = row.deposit_available and (
+                    force or
+                    UploadState.from_db_str(row.state) != UploadState.REJECTED
+                )
+                # if the transaction is undone, we want to restore the
+                # upload state
+                undo_data[UndoOperation.DEPOSIT_AVAILABLE] = str(upload_id)
+
+            if not return_is_valid:
+                raise UserError(GeneralError("DEPOSIT_RETURN_INVALID"))
+
+            # apply the update to the deposit
+            stmt = deposits.update(
+                deposits.c.deposit_id == deposit_id,
+                values={"deleted": True},
+            ).returning(
+                deposits.c.value,
+                deposits.c.order_id,
+                deposits.c.user_identifier,
+            )
+
+            row = connection.execute(stmt).one()
+
+            value = Money.from_db(row.value).inversed()
+            lecture_list = _get_lectures_of_deposit(connection, deposit_id)
+            result = record_transaction(
+                connection,
+                value,
+                TransactionType.DEPOSIT_RETURNED,
+                accounting_position_id,
+                context.user.username,
+                row.user_identifier,
+                lecture_list,
+                undo_data,
+            )
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.DEPOSIT, deposit_id)
+            return map_error(
+                e, return_deposit_errors, {NoResultFound: invalid_id}
             )

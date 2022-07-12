@@ -125,6 +125,7 @@ class DataKind(Enum):
     ORDER = "ORDER"
     UPLOAD = "UPLOAD"
     DEPOSIT = "DEPOSIT"
+    ACCOUNTING_POSITION = "ACCOUNTING_POSITION"
 
 
 class UserError(Exception):
@@ -251,6 +252,21 @@ define_error(
     "exist or the data for undoing it is no longer available.",
 )
 define_error(
+    "DEPOSIT_RETURN_INVALID",
+    GeneralError,
+    "Deposit can not be returned: Either no upload is specified, no deposit "
+    "is available for the upload or the upload is rejected.",
+    client_notes='By using the "force" option, a deposit can be returned '
+    'without an upload or with a rejected upload.'
+)
+define_error(
+    "UPLOAD_DEPOSIT_MISMATCH",
+    GeneralError,
+    "Uploads with a specified deposit may be returned only in combination "
+    "with this deposit. Neither the upload nor the deposit can be returned "
+    "separately."
+)
+define_error(
     "INTERNAL_AUTHENTICATION",
     GeneralError,
     "Internal error during authentication. The authentication "
@@ -292,6 +308,10 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.foreign_key_mapping_by_column_and_id(
     "faculty_id", lambda id: InvalidIdError(DataKind.FACULTY, id)
 )
+_mapper.foreign_key_mapping_by_column_and_id(
+    "accounting_position_id",
+    lambda id: InvalidIdError(DataKind.ACCOUNTING_POSITION, id),
+)
 
 _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 _mapper.unique_mapping_by_column(
@@ -332,6 +352,9 @@ _mapper.exception_mapping(
 )
 _mapper.exception_mapping(
     "[duplicate_lecture_name]", GeneralError("DUPLICATE_NAME")
+)
+_mapper.exception_mapping(
+    "[upload_deposit_consistency]", GeneralError("UPLOAD_DEPOSIT_MISMATCH")
 )
 
 _mapper.string_size_mapping(lambda num: StringTooLargeError(num))

@@ -85,6 +85,10 @@ UpdateDepositResult: Any = strawberry.union(
     "UpdateDepositResult",
     types=(Deposit,) + transactions.update_deposit_errors,
 )
+ReturnDepositResult: Any = strawberry.union(
+    "ReturnDepositResult",
+    types=(Transaction,) + transactions.return_deposit_errors,
+)
 
 
 @gql_type
@@ -457,3 +461,37 @@ class Mutation:
         Returns the updated deposit or an according error.
         """
         return transactions.update_deposit(deposit_id, data)
+
+    @gql_mutation(perm=Permission.RETURN_DEPOSITS,
+                  impl=transactions.return_deposit)
+    def return_deposit(
+        self,
+        info: Info[GQLContext, Any],
+        deposit_id: DepositId,
+        upload_id: Optional[UploadId],
+        accounting_position_id: AccountingPositionId,
+        force: bool = False,
+    ) -> ReturnDepositResult:
+        """
+        Payout of a deposit. That includes deleting the deposit as well as
+        recording an appropriate transaction for the specified accounting
+        position. If an upload is specified, it is updated to indicate that
+        the deposit was returned.
+
+        This endpoint performs a number of sanity checks and returns an error
+        if any check fails:
+         - If a deposit is directly referenced by an upload, it can only be
+           returned in combination with the referencing upload and vice versa.
+         - For each upload, a deposit can be returned only once.
+         - Per default, an upload must be specified and the state of the
+           upload may not be REJECTED.
+
+        The last check can be ignored by setting "force" to true. However,
+        in order to avoid errors clients should only use this option after
+        displaying an explicit warning to the user.
+
+        Returns the created transaction or an according error.
+        """
+        return transactions.return_deposit(
+            info.context, deposit_id, upload_id, accounting_position_id, force
+        )
