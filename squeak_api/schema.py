@@ -1,8 +1,11 @@
 import datetime
-from typing import Any, List, Optional
+from typing import Any, Iterable, List, Optional, Tuple
 
 import strawberry
-from sqlalchemy import and_, desc, not_, or_, select  # type: ignore[import]
+from sqlalchemy import (and_, desc, func, not_, or_,  # type: ignore[import]
+                        select, text)
+from sqlalchemy.engine import Row  # type: ignore[import]
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from strawberry.types.info import Info
 
 from squeak_api.mutation import Mutation
@@ -67,6 +70,25 @@ def _join_document_data(table_expr: Any) -> Any:
         )
         .join(lectures, document_lecture.c.lecture_id == lectures.c.lecture_id)
     )
+
+
+def _execute_with_count(
+    connection: Connection, stmt: Any, limit: int
+) -> Tuple[Iterable[Row], int]:
+    stmt_with_count = (
+        select(
+            # use window function for counting, so we need only a single query
+            func.count().over().label("count"),
+            text("*"),
+        )
+        .select_from(stmt.subquery())
+        .limit(limit)
+    )
+    rows = connection.execute(stmt_with_count).all()
+    count = 0
+    if len(rows) > 0:
+        count = rows[0].count
+    return rows, count
 
 
 @gql_type
@@ -251,19 +273,20 @@ class Query:
                     documents.c.downloadable,
                     documents.c.rating,
                     documents.c.last_updated,
-                    documents.c.data,
+                    # hstore_to_json is needed to work around
+                    # an hstore parsing bug in sqlalchemy
+                    func.hstore_to_json(documents.c.data).label("data"),
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
                 .distinct(documents.c.exam_date, documents.c.document_id)
                 .select_from(tables)
                 .where(condition)
                 .order_by(desc(documents.c.exam_date), documents.c.document_id)
-                .limit(limit)
             )
+            rows, count = _execute_with_count(connection, stmt, limit)
+            result = [Document.from_db(row) for row in rows]
+
             cursor = None
-            result = [
-                Document.from_db(row) for row in connection.execute(stmt)
-            ]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
@@ -275,7 +298,7 @@ class Query:
                     last.id,
                 )
 
-        return DocumentCursor(result, cursor)
+        return DocumentCursor(result, cursor, count)
 
     @gql_field(perm=Permission.QUERY_ORDERS_BY_ID)
     def orders_by_id(self, ids: List[OrderId]) -> List[Optional[Order]]:
@@ -357,17 +380,18 @@ class Query:
                 )
                 .where(condition)
                 .order_by(desc(orders.c.created), orders.c.order_id)
-                .limit(limit)
             )
+            rows, count = _execute_with_count(connection, stmt, limit)
+            result = [Order.from_db(row) for row in rows]
+
             cursor = None
-            result = [Order.from_db(row) for row in connection.execute(stmt)]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
                 cursor = Cursor(CursorKind.ORDER, last.created, last.id)
 
-        return OrderCursor(result, cursor)
+        return OrderCursor(result, cursor, count)
 
     @gql_field(perm=Permission.QUERY_DEPOSITS_BY_ID)
     def deposits_by_id(self, ids: List[DepositId]) -> List[Optional[Deposit]]:
@@ -451,17 +475,18 @@ class Query:
                 )
                 .where(condition, not_(deposits.c.deleted))
                 .order_by(desc(deposits.c.created), deposits.c.deposit_id)
-                .limit(limit)
             )
+            rows, count = _execute_with_count(connection, stmt, limit)
+            result = [Deposit.from_db(row) for row in rows]
+
             cursor = None
-            result = [Deposit.from_db(row) for row in connection.execute(stmt)]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
                 cursor = Cursor(CursorKind.DEPOSIT, last.created, last.id)
 
-        return DepositCursor(result, cursor)
+        return DepositCursor(result, cursor, count)
 
     @gql_field(perm=Permission.QUERY_UPLOADS_BY_ID)
     def uploads_by_id(
@@ -552,19 +577,18 @@ class Query:
                     desc(uploads_unified.c.created),
                     uploads_unified.c.upload_id,
                 )
-                .limit(limit)
             )
+            rows, count = _execute_with_count(connection, stmt, limit)
+            result = [DocumentUpload.from_db(row) for row in rows]
+
             cursor = None
-            result = [
-                DocumentUpload.from_db(row) for row in connection.execute(stmt)
-            ]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
                 cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
 
-        return UploadCursor(result, cursor)
+        return UploadCursor(result, cursor, count)
 
     @gql_field(perm=Permission.QUERY_REQUESTS_BY_ID)
     def exam_requests_by_id(
@@ -649,19 +673,18 @@ class Query:
                     desc(exam_requests.c.created),
                     exam_requests.c.request_id,
                 )
-                .limit(limit)
             )
+            rows, count = _execute_with_count(connection, stmt, limit)
+            result = [ExamRequest.from_db(row) for row in rows]
+
             cursor = None
-            result = [
-                ExamRequest.from_db(row) for row in connection.execute(stmt)
-            ]
             if len(result) == limit:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
                 cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
 
-        return ExamRequestCursor(result, cursor)
+        return ExamRequestCursor(result, cursor, count)
 
 
 schema = strawberry.Schema(

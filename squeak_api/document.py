@@ -242,11 +242,20 @@ def document_from_db_values(
 class DocumentCursor:
     results: List[Document]
     cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
 
-    def __init__(self, results: List[Document], cursor: Optional[Cursor]):
+    def __init__(
+        self,
+        results: List[Document],
+        cursor: Optional[Cursor],
+        total_available: int,
+    ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_input

@@ -100,11 +100,20 @@ class Order:
 class OrderCursor:
     results: List[Order]
     cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
 
-    def __init__(self, results: List[Order], cursor: Optional[Cursor]):
+    def __init__(
+        self,
+        results: List[Order],
+        cursor: Optional[Cursor],
+        total_available: int,
+    ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_enum
@@ -187,11 +196,20 @@ class Deposit:
 class DepositCursor:
     results: List[Deposit]
     cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
 
-    def __init__(self, results: List[Deposit], cursor: Optional[Cursor]):
+    def __init__(
+        self,
+        results: List[Deposit],
+        cursor: Optional[Cursor],
+        total_available: int
+    ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_input
@@ -292,13 +310,20 @@ class DocumentUpload:
 class UploadCursor:
     results: List[DocumentUpload]
     cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
 
     def __init__(
-        self, results: List[DocumentUpload], cursor: Optional[Cursor]
+        self,
+        results: List[DocumentUpload],
+        cursor: Optional[Cursor],
+        total_available: int,
     ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_enum
@@ -376,13 +401,20 @@ class ExamRequest:
 class ExamRequestCursor:
     results: List[ExamRequest]
     cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
 
     def __init__(
-        self, results: List[ExamRequest], cursor: Optional[Cursor]
+        self,
+        results: List[ExamRequest],
+        cursor: Optional[Cursor],
+        total_available: int,
     ):
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_enum

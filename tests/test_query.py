@@ -248,6 +248,7 @@ def setup_data():
             document_lecture.insert(),
             [
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_0, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_3, "lecture_id": LECTURE_1},
@@ -498,6 +499,7 @@ def _document_filter_query(
                     file
                 }}
                 cursor
+                totalAvailable
             }}
         }}
         """
@@ -519,11 +521,13 @@ def test_documents():
         {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 6
 
     result = _document_filter_query(f'{{examAfter: "{future.isoformat()}"}}')
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == []
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 0
 
     result = _document_filter_query('{semesterBefore: "SS21"}')
     d_cursor = result.data["documents"]
@@ -533,6 +537,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 3
 
     result = _document_filter_query('{semesterAfter: "SS21"}')
     d_cursor = result.data["documents"]
@@ -563,6 +568,7 @@ def test_documents():
     result = _document_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_5)},
@@ -730,6 +736,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
     ]
     assert d_cursor["cursor"] is not None
+    assert d_cursor["totalAvailable"] == 6
     cursor = Cursor.parse(d_cursor["cursor"])
     result = _document_filter_query("", cursor=f'"{cursor}"')
     d_cursor = result.data["documents"]
@@ -740,6 +747,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_5)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 4
 
     # invalid cursor
     cursor.kind = CursorKind.DEPOSIT
@@ -764,6 +772,7 @@ def _order_filter_query(
                     created
                 }}
                 cursor
+                totalAvailable
             }}
         }}
         """
@@ -780,16 +789,19 @@ def test_orders():
         {"id": to_data(ORDER_1)},
     ]
     assert o_cursor["cursor"] is None
+    assert o_cursor["totalAvailable"] == 2
 
     result = _order_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == []
     assert o_cursor["cursor"] is None
+    assert o_cursor["totalAvailable"] == 0
 
     result = _order_filter_query('{tag: ""}')
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is None
+    assert o_cursor["totalAvailable"] == 1
 
     result = _order_filter_query(f'{{tag: "{long_string}"}}')
     o_cursor = result.data["orders"]
@@ -863,11 +875,13 @@ def test_orders():
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
     assert o_cursor["cursor"] is not None
+    assert o_cursor["totalAvailable"] == 2
     cursor = Cursor.parse(o_cursor["cursor"])
     result = _order_filter_query("", cursor=f'"{cursor}"')
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_1)}]
     assert o_cursor["cursor"] is None
+    assert o_cursor["totalAvailable"] == 1
 
     # invalid cursor
     cursor.kind = CursorKind.DEPOSIT
@@ -948,6 +962,7 @@ def _deposit_filter_query(
                     created
                 }}
                 cursor
+                totalAvailable
             }}
         }}
         """
@@ -967,11 +982,13 @@ def test_deposits():
         {"id": to_data(DEPOSIT_2)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 3
 
     result = _deposit_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     d_cursor = result.data["deposits"]
     assert _restrict(d_cursor["results"], ["id"]) == []
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 0
 
     result = _deposit_filter_query('{tag: "c"}')
     d_cursor = result.data["deposits"]
@@ -980,6 +997,7 @@ def test_deposits():
         {"id": to_data(DEPOSIT_2)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 2
 
     result = _deposit_filter_query(f'{{tag: "{long_string}"}}')
     d_cursor = result.data["deposits"]
@@ -1038,6 +1056,7 @@ def test_deposits():
         {"id": to_data(DEPOSIT_0)}
     ]
     assert d_cursor["cursor"] is not None
+    assert d_cursor["totalAvailable"] == 3
     cursor = Cursor.parse(d_cursor["cursor"])
     result = _deposit_filter_query("", cursor=f'"{cursor}"')
     d_cursor = result.data["deposits"]
@@ -1046,6 +1065,7 @@ def test_deposits():
         {"id": to_data(DEPOSIT_2)},
     ]
     assert d_cursor["cursor"] is None
+    assert d_cursor["totalAvailable"] == 2
 
     # invalid cursor
     cursor.kind = CursorKind.ORDER
@@ -1113,6 +1133,7 @@ def _upload_filter_query(
                     created
                 }}
                 cursor
+                totalAvailable
             }}
         }}
         """
@@ -1130,11 +1151,13 @@ def test_uploads():
         {"id": to_data(UPLOAD_2)},
     ]
     assert u_cursor["cursor"] is None
+    assert u_cursor["totalAvailable"] == 3
 
     result = _upload_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == []
     assert u_cursor["cursor"] is None
+    assert u_cursor["totalAvailable"] == 0
 
     result = _upload_filter_query('{tag: ""}')
     u_cursor = result.data["uploads"]
@@ -1144,6 +1167,7 @@ def test_uploads():
         {"id": to_data(UPLOAD_2)},
     ]
     assert u_cursor["cursor"] is None
+    assert u_cursor["totalAvailable"] == 2
 
     result = _upload_filter_query('{tag: "c"}, {tag: "a"}')
     u_cursor = result.data["uploads"]
@@ -1235,6 +1259,7 @@ def test_uploads():
         {"id": to_data(UPLOAD_0)}
     ]
     assert u_cursor["cursor"] is not None
+    assert u_cursor["totalAvailable"] == 3
     cursor = Cursor.parse(u_cursor["cursor"])
     result = _upload_filter_query("", cursor=f'"{cursor}"')
     u_cursor = result.data["uploads"]
@@ -1243,6 +1268,7 @@ def test_uploads():
         {"id": to_data(UPLOAD_2)},
     ]
     assert u_cursor["cursor"] is None
+    assert u_cursor["totalAvailable"] == 2
 
     # invalid cursor
     cursor.kind = CursorKind.ORDER
@@ -1310,6 +1336,7 @@ def _request_filter_query(
                     created
                 }}
                 cursor
+                totalAvailable
             }}
         }}
         """
@@ -1329,11 +1356,13 @@ def test_exam_requests():
         {"id": to_data(REQUEST_2)},
     ]
     assert r_cursor["cursor"] is None
+    assert r_cursor["totalAvailable"] == 3
 
     result = _request_filter_query(f'{{createdAfter: "{future.isoformat()}"}}')
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == []
     assert r_cursor["cursor"] is None
+    assert r_cursor["totalAvailable"] == 0
 
     result = _request_filter_query(
         f'{{state: [TODO]}}, {{createdBefore: "{future.isoformat()}"}}'
@@ -1343,6 +1372,7 @@ def test_exam_requests():
         {"id": to_data(REQUEST_1)}
     ]
     assert r_cursor["cursor"] is None
+    assert r_cursor["totalAvailable"] == 1
 
     result = _request_filter_query("{state: [NEW, REJECTED]}")
     r_cursor = result.data["examRequests"]
@@ -1404,6 +1434,7 @@ def test_exam_requests():
         {"id": to_data(REQUEST_0)}
     ]
     assert r_cursor["cursor"] is not None
+    assert r_cursor["totalAvailable"] == 3
     cursor = Cursor.parse(r_cursor["cursor"])
     result = _request_filter_query("", cursor=f'"{cursor}"')
     r_cursor = result.data["examRequests"]
@@ -1412,6 +1443,7 @@ def test_exam_requests():
         {"id": to_data(REQUEST_2)},
     ]
     assert r_cursor["cursor"] is None
+    assert r_cursor["totalAvailable"] == 2
 
     # invalid cursor
     cursor.kind = CursorKind.ORDER

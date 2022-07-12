@@ -761,6 +761,7 @@ def test_cursor_types(field_name, cursor_kind, use_none):
                     id
                 }
                 cursor
+                totalAvailable
             }
         }
         """
@@ -768,29 +769,30 @@ def test_cursor_types(field_name, cursor_kind, use_none):
     expected_data = {
         "results": [],
         "cursor": to_data(cursor),
+        "totalAvailable": 0,
     }
 
     @strawberry.type
     class Query:
         @strawberry.field
         def document_cursor(self) -> DocumentCursor:
-            return DocumentCursor([], cursor)
+            return DocumentCursor([], cursor, 0)
 
         @strawberry.field
         def order_cursor(self) -> OrderCursor:
-            return OrderCursor([], cursor)
+            return OrderCursor([], cursor, 0)
 
         @strawberry.field
         def deposit_cursor(self) -> DepositCursor:
-            return DepositCursor([], cursor)
+            return DepositCursor([], cursor, 0)
 
         @strawberry.field
         def upload_cursor(self) -> UploadCursor:
-            return UploadCursor([], cursor)
+            return UploadCursor([], cursor, 0)
 
         @strawberry.field
         def request_cursor(self) -> ExamRequestCursor:
-            return ExamRequestCursor([], cursor)
+            return ExamRequestCursor([], cursor, 0)
 
     schema = strawberry.Schema(query=Query)
 
