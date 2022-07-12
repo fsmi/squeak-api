@@ -12,8 +12,8 @@ import decimal
 from . import database
 from .config import Config
 from .document import (Document, Examiner, Faculty, Lecture, OralExam,
-                       OralExamCursor, OralExamType, Rating, SolutionType,
-                       WrittenExam, WrittenExamCursor, WrittenExamType)
+                       OralExamType, Rating, SolutionType, WrittenExam,
+                       WrittenExamType)
 from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
                     OrderState, RequestState, UploadCursor, UploadState)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
@@ -28,8 +28,8 @@ __all__ = [
     "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
     "DepositId", "UploadId", "RequestId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
-    "OralExamCursor", "UploadState", "OralExamType",
-    "Rating", "SolutionType", "WrittenExam", "WrittenExamCursor",
+    "UploadState", "OralExamType",
+    "Rating", "SolutionType", "WrittenExam",
     "RequestState", "WrittenExamType",
     "Deposit", "DepositCursor", "Order", "OrderCursor", "OrderState",
     "DocumentUpload", "UploadCursor"

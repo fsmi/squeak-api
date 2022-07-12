@@ -654,12 +654,6 @@ class WrittenExam(Document):
         return super().__eq__(other)
 
 
-@gql_type
-class WrittenExamCursor:
-    results: List[WrittenExam]
-    cursor: Optional[Cursor]
-
-
 @gql_enum
 class WrittenExamType(Enum):
     EXAM = "EXAM"
@@ -771,12 +765,6 @@ class OralExam(Document):
     # annotation (which creates a dataclass)
     def __eq__(self, other: Any) -> bool:
         return super().__eq__(other)
-
-
-@gql_type
-class OralExamCursor:
-    results: List[OralExam]
-    cursor: Optional[Cursor]
 
 
 @gql_enum

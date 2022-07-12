@@ -10,13 +10,12 @@ import strawberry
 
 from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         DocumentUpload, Lecture, LectureId, Money, OralExam,
-                        OralExamCursor, OralExamType, Order, OrderCursor,
-                        OrderState, Rating, Semester, SemesterKind,
-                        SolutionType, UploadCursor, UploadState, WrittenExam,
-                        WrittenExamCursor, WrittenExamType)
+                        OralExamType, Order, OrderCursor, OrderState, Rating,
+                        Semester, SemesterKind, SolutionType, UploadCursor,
+                        UploadState, WrittenExam, WrittenExamType)
 from squeak_api.auth import User
 from squeak_api.context import GQLContext, UserContext, create_context
-from squeak_api.document import DocumentType
+from squeak_api.document import DocumentCursor, DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
 
@@ -736,8 +735,8 @@ def test_user():
 @pytest.mark.parametrize(
     "field_name,cursor_kind,use_none",
     [
-        ("oralExamCursor", CursorKind.DOCUMENT, False),
-        ("oralExamCursor", CursorKind.DOCUMENT, True),
+        ("documentCursor", CursorKind.DOCUMENT, False),
+        ("documentCursor", CursorKind.DOCUMENT, True),
         ("orderCursor", CursorKind.ORDER, False),
         ("orderCursor", CursorKind.ORDER, True),
         ("depositCursor", CursorKind.DEPOSIT, False),
@@ -774,12 +773,8 @@ def test_cursor_types(field_name, cursor_kind, use_none):
     @strawberry.type
     class Query:
         @strawberry.field
-        def written_exam_cursor(self) -> WrittenExamCursor:
-            return WrittenExamCursor([], cursor)
-
-        @strawberry.field
-        def oral_exam_cursor(self) -> OralExamCursor:
-            return OralExamCursor([], cursor)
+        def document_cursor(self) -> DocumentCursor:
+            return DocumentCursor([], cursor)
 
         @strawberry.field
         def order_cursor(self) -> OrderCursor:
