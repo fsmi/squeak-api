@@ -357,6 +357,7 @@ async def load_deposit_of_upload(
                 deposits.c.user_identifier,
                 deposits.c.created,
                 deposits.c.value,
+                deposits.c.comment,
             )
             .select_from(
                 uploads.join(

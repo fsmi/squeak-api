@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS deposits (
 	user_identifier varchar(255) NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL,
+	comment text DEFAULT '' NOT NULL,
 	deleted boolean DEFAULT false NOT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );

@@ -383,6 +383,7 @@ class Query:
                     deposits.c.user_identifier,
                     deposits.c.created,
                     deposits.c.value,
+                    deposits.c.comment,
                 )
                 .select_from(deposits)
                 .where(
@@ -438,6 +439,7 @@ class Query:
                     deposits.c.user_identifier,
                     deposits.c.created,
                     deposits.c.value,
+                    deposits.c.comment,
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
                 .distinct(deposits.c.created, deposits.c.deposit_id)

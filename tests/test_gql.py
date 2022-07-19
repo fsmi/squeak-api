@@ -578,18 +578,19 @@ def test_order():
 
 
 @pytest.mark.parametrize(
-    "tag,value",
+    "tag,value,comment",
     [
-        ("abc", 100),
-        ("123", -1),
+        ("abc", 100, None),
+        ("123", -1, "test"),
     ],
 )
-def test_deposit(tag, value):
+def test_deposit(tag, value, comment):
     deposit = Deposit(
         uuid.uuid1(0, 0),
         tag,
         datetime.now(),
         Money(Decimal(value)),
+        comment,
     )
     query = """
         {
@@ -598,6 +599,7 @@ def test_deposit(tag, value):
                 tag
                 created
                 value
+                comment
             }
         }
         """
@@ -606,6 +608,7 @@ def test_deposit(tag, value):
         "tag":        to_data(deposit.tag),
         "created":    to_data(deposit.created),
         "value":      Money(Decimal(value)).serialize(),
+        "comment":    to_data(deposit.comment),
     }
 
     @strawberry.type

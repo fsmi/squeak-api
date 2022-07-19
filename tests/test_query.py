@@ -195,7 +195,12 @@ def setup_data():
                     DEPOSIT_0, None, "c", 100, created=_future(days=2)
                 ),
                 create_deposit(
-                    DEPOSIT_1, None, "d", 200, created=_future(days=1)
+                    DEPOSIT_1,
+                    None,
+                    "d",
+                    200,
+                    created=_future(days=1),
+                    comment="test_comment",
                 ),
                 create_deposit(DEPOSIT_2, None, "test%_special_chars"),
                 create_deposit(DEPOSIT_3, None, deleted=True),
@@ -882,6 +887,7 @@ def test_deposits_by_id():
                 tag
                 value
                 created
+                comment
             }}
         }}
         """
@@ -891,17 +897,19 @@ def test_deposits_by_id():
             query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
         ).data["depositsById"]
 
-    assert _restrict(result, ["id", "tag", "value"]) == [
+    assert _restrict(result, ["id", "tag", "value", "comment"]) == [
         {
             "id": to_data(DEPOSIT_0),
             "tag": to_data("c"),
             "value": Money(Decimal(1)).serialize(),
+            "comment": None,
         },
         None,
         {
             "id": to_data(DEPOSIT_1),
             "tag": to_data("d"),
             "value": Money(Decimal(2)).serialize(),
+            "comment": to_data("test_comment"),
         },
         None,
     ]

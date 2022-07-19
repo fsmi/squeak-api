@@ -418,7 +418,9 @@ async def test_gql_query():
 
         @strawberry.field
         def deposit(self) -> Deposit:
-            return Deposit(DEPOSIT_1, "0", datetime.now(), Money(Decimal(0)))
+            return Deposit(
+                DEPOSIT_1, "0", datetime.now(), Money(Decimal(0)), "test"
+            )
 
         @strawberry.field
         def upload(self) -> DocumentUpload:

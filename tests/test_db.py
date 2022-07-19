@@ -147,6 +147,7 @@ def create_deposit(
     user_identifier: str = "id",
     value: int = 500,
     created: datetime = datetime.now(),
+    comment: str = "",
     deleted: bool = False,
 ):
     return {
@@ -155,6 +156,7 @@ def create_deposit(
         "user_identifier": user_identifier,
         "value": value,
         "created": created,
+        "comment": comment,
         "deleted": deleted,
     }
 
