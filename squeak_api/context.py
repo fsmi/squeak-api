@@ -1,6 +1,8 @@
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Tuple, Union
+from typing import Iterable, List, Optional, Set, Tuple, Union
 
+import jwt
+from jwt.exceptions import PyJWTError  # type: ignore[import]
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.websockets import WebSocket
@@ -8,7 +10,7 @@ from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
-               Lecture, LectureId, OrderId, RequestId, UploadId)
+               Lecture, LectureId, OrderId, RequestId, UploadId, cfg)
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
                       load_document_of_request, load_document_of_upload,
@@ -25,11 +27,13 @@ class UserContext:
     specifically permissions.
     """
 
-    def __init__(self, permissions: Iterable[Permission]) -> None:
-        self._permissions = set(permissions)
+    permissions: Set[Permission]
+
+    def __init__(self, permissions: Iterable[Permission] = []) -> None:
+        self.permissions = set(permissions)
 
     def has_permission(self, perm: Permission) -> bool:
-        return perm in self._permissions
+        return perm in self.permissions
 
 
 @dataclass
@@ -114,5 +118,28 @@ class GraphQLWithContext(GraphQL):
         request: Union[Request, WebSocket],
         response: Optional[Response] = None,
     ) -> GQLContext:
-        # TODO: initialize with correct permissions
-        return create_context(UserContext(permissions=[]))
+        # initialize user context with default permissions (from config)
+        user_context = UserContext(permissions=cfg.auth.default_permissions)
+
+        if "authorization" in request.headers:
+            header = request.headers["authorization"]
+
+            token_bearer = "bearer "
+            if header.lower().startswith(token_bearer):
+                # remove 'Bearer ' prefix
+                token = header[len(token_bearer)]
+
+                try:
+                    claims = jwt.decode(
+                        token, cfg.general.secret_key, algorithms=["HS256"]
+                    )
+
+                    # Insert permissions from JWT payload into context.
+                    user_context.permissions.update(
+                        [Permission[p] for p in claims["permissions"]]
+                    )
+                except PyJWTError:
+                    # Cannot decode JWT or it is expired, ignore it.
+                    pass
+
+        return create_context(user_context)

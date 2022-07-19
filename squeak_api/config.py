@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import decimal
 import json
-from configparser import ConfigParser
+from configparser import ConfigParser, SectionProxy
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import Iterable, List, Union, cast
+from typing import Any, Dict, Iterable, List, Set, Union, cast
 
+from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import FileHandler
+from .permission import Permission
 from .scalars import Money
-from .utils.general import check_value_non_empty
+from .utils.general import check_value_non_empty, str_to_enum_list
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 from .utils.typing import AnyPath
 
@@ -60,6 +62,7 @@ class Config:
     pricing: PricingConfig
     documents: DocumentsConfig
     files: FilesConfig
+    auth: AuthConfig
 
     def __init__(self) -> None:
         self._init = False
@@ -91,6 +94,7 @@ class Config:
         pricing = PricingConfig._parse(cfg)
         documents = DocumentsConfig._parse(cfg)
         files = FilesConfig._parse(cfg)
+        auth = AuthConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
         # config from being updated
@@ -99,7 +103,45 @@ class Config:
         self.pricing = pricing
         self.documents = documents
         self.files = files
+        self.auth = auth
         self._init = True
+
+
+# It seems this can't be statically typed at the moment:
+# https://github.com/python/mypy/issues/5374
+def load_class_from_path(
+    orig_path: str,
+    cls: type,
+    config: Union[SectionProxy, Dict[str, str]]
+) -> Any:
+    path, _, cls_name = orig_path.rpartition(".")
+    mod = import_module(path)
+    loaded_class = getattr(mod, cls_name)
+    instance = loaded_class(config)
+    assert isinstance(instance, cls)
+
+    return instance
+
+
+def get_config_sections(name: str, cfg: ConfigParser) -> Dict[str, Any]:
+    """
+    Returns the config section with given name as well as
+    all subsections (which are sections with the prefix 'name::')
+    """
+    s: Dict[str, Any] = dict(cfg.items(name))
+
+    # find all subsections
+    for sect_name, _ in cfg.items():
+        if not sect_name.startswith(f"{name}::"):
+            continue
+
+        # remove parent section name
+        sect_name_nopref = sect_name[(len(name) + 2):]
+
+        # insert subsection content into s
+        s[sect_name_nopref] = dict(cfg.items(sect_name))
+
+    return s
 
 
 @dataclass
@@ -296,14 +338,73 @@ class FilesConfig:
     @staticmethod
     def _parse(cfg: ConfigParser) -> FilesConfig:
         s = cfg["files"]
-        path, _, cls_name = s["file-handler"].rpartition(".")
-        mod = import_module(path)
-        file_handler_cls = getattr(mod, cls_name)
-        file_handler = file_handler_cls(s)
-        assert isinstance(file_handler, FileHandler)
+
+        file_handler = load_class_from_path(s["file-handler"], FileHandler, s)
 
         return FilesConfig(
             max_size=1000 * int(s["max-size"]),
             tmp_path=s["tmp-path"],
             file_handler=file_handler,
+        )
+
+
+@dataclass
+class AuthConfig:
+    provider: AuthProvider
+    default_permissions: List[Permission]
+    token_expiry: int
+    mapping: Dict[str, Set[Permission]]
+    subsections: Dict[str, Dict[str, Any]]
+
+    def __init__(
+        self,
+        *,
+        provider: AuthProvider,
+        default_permissions: List[Permission],
+        token_expiry: int,
+        mapping: Dict[str, Set[Permission]],
+        subsections: Dict[str, Dict[str, Any]] = dict()
+    ):
+        self.provider = provider
+        self.default_permissions = default_permissions
+        self.token_expiry = token_expiry
+        self.mapping = mapping
+        self.subsections = subsections
+
+    def permissions_for_group(self, group: str) -> Set[Permission]:
+        return self.mapping[group] if group in self.mapping else set()
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> AuthConfig:
+        s = get_config_sections("auth", cfg)
+
+        provider = load_class_from_path(
+            s["provider"], AuthProvider, s
+        )
+
+        default_permissions: List[Permission] = str_to_enum_list(
+            s["default-permissions"],
+            Permission,
+            error_msg='[auth] default_permissions must have the format '
+            '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]'
+        )
+
+        token_expiry = int(s["token-expiry"])
+
+        mapping = dict()
+        for group, perms in s["mapping"].items():
+            mapping[group] = set(
+                str_to_enum_list(
+                    perms, Permission,
+                    error_msg="[auth::mapping] every line must be "
+                    "formatted as follows: some-group = "
+                    '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]',
+                )
+            )
+
+        return AuthConfig(
+            provider=provider,
+            default_permissions=default_permissions,
+            token_expiry=token_expiry,
+            mapping=mapping
         )

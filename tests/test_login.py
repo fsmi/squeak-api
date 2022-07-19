@@ -1,0 +1,205 @@
+import pytest
+from starlette.testclient import TestClient
+from strawberry.asgi.test import GraphQLTestClient
+
+from squeak_api.auth import User
+from squeak_api.auth_providers import AuthProvider
+from squeak_api.auth_providers.simple import (EmptyAuthProvider,
+                                              InvalidAuthProvider)
+from squeak_api.context import GraphQLWithContext, UserContext, create_context
+from squeak_api.permission import Permission
+from squeak_api.schema import schema
+from tests.test_db import setup_db
+
+from .utils.config import override_config
+
+LOGIN_MUTATION = """
+    mutation {
+        login(username: "jonarbuckle", password: "garfield") {
+            ... on Credentials {
+                token
+                user {
+                    username
+                    displayName
+                    permissions
+                }
+            }
+            ... on Error {
+                errorCode
+            }
+        }
+    }
+"""
+
+# the documents query requires the permission QUERY_DOCUMENTS
+DOCUMENTS_QUERY = """
+    {
+        documents(filters: []) {
+            results {
+                id
+            }
+        }
+    }
+"""
+
+
+@pytest.fixture(scope="module", autouse=True)
+@setup_db(dbname="test_login")
+def setup():
+    pass
+
+
+def test_invalid_login():
+    with override_config({
+        "auth.provider": InvalidAuthProvider({}),
+    }):
+        result = schema.execute_sync(
+            LOGIN_MUTATION,
+            context_value=create_context(UserContext([]))
+        ).data
+
+        assert result["login"] == {
+            "errorCode": "INVALID_CREDENTIALS"
+        }
+
+
+def test_unauthorized_query():
+    with override_config({
+        "auth.default_permissions": []
+    }):
+        context = GraphQLWithContext(schema)
+        client = GraphQLTestClient(TestClient(context))
+
+        # send an unauthorized query
+        result = client.query(
+            query=DOCUMENTS_QUERY,
+            asserts_errors=False
+        )
+
+        # The response data is supposed to be None because an error occurred
+        # and no partial data is returned
+        assert result.data is None
+
+        # Due to the missing token in the request, the response errors should
+        # contain an error message
+        assert (
+            "Access denied. Required permission: query-documents"
+            in result.errors[0]["message"]
+        )
+
+
+def test_invalid_token():
+    with override_config({
+        "auth.default_permissions": []
+    }):
+        context = GraphQLWithContext(schema)
+        client = GraphQLTestClient(TestClient(context))
+
+        # send an query with invalid token
+        result = client.query(
+            query=DOCUMENTS_QUERY,
+            headers={"authorization": "this-is-an-invalid-token"},
+            asserts_errors=False
+        )
+
+        # The response data is supposed to be None because an error occurred
+        # and no partial data is returned
+        assert result.data is None
+
+        # Due to the missing token in the request, the response errors should
+        # contain an error message
+        assert (
+            "Access denied. Required permission: query-documents"
+            in result.errors[0]["message"]
+        )
+
+
+def test_authorized_query():
+    with override_config({
+        "auth.provider": EmptyAuthProvider({}),
+        "auth.default_permissions": [Permission.QUERY_DOCUMENTS]
+    }):
+        context = GraphQLWithContext(schema)
+        client = GraphQLTestClient(TestClient(context))
+
+        # Try to log in. As this test uses the EmptyAuthProvider, the mutation
+        # will be successful and return a user without any permissions.
+        result_login = schema.execute_sync(
+            LOGIN_MUTATION,
+            context_value=context
+        ).data
+
+        token = result_login["login"]["token"]
+
+        assert result_login["login"] == {
+            "token": token,
+            "user": {
+                "username": "jonarbuckle",
+                "displayName": "Jonarbuckle",
+                "permissions": [],
+            },
+        }
+
+        # send an authorized query
+        result = client.query(
+            query=DOCUMENTS_QUERY,
+            headers={"authorization": "bearer " + token},
+            asserts_errors=False
+        )
+
+        # The response is supposed to be empty (but not None) because no
+        # lectures were added to the test database.
+        assert result.data["documents"]["results"] == []
+
+        # The important thing is that no error occurred because of invalid
+        # permissions
+        assert result.errors is None
+
+
+def test_authorized_query_with_group_mapping():
+    group = "documents"
+
+    class SingleGroupProvider(AuthProvider):
+        def __init__(self, config):
+            pass
+
+        def authenticate(self, username: str, password: str) -> User:
+            return User(
+                username=username,
+                display_name=username.capitalize(),
+                groups=[group]
+            )
+
+    with override_config({
+        "auth.provider": SingleGroupProvider({}),
+        "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
+    }):
+        context = GraphQLWithContext(schema)
+        client = GraphQLTestClient(TestClient(context))
+
+        # Log in. This should return a user with "query-documents" permission.
+        result_login = schema.execute_sync(
+            LOGIN_MUTATION,
+            context_value=context
+        ).data
+
+        token = result_login["login"]["token"]
+
+        assert result_login["login"] == {
+            "token": token,
+            "user": {
+                "username": "jonarbuckle",
+                "displayName": "Jonarbuckle",
+                "permissions": ["query-documents"],
+            },
+        }
+
+        # send an authorized query
+        result = client.query(
+            query=DOCUMENTS_QUERY,
+            headers={"authorization": "bearer " + token},
+            asserts_errors=False
+        )
+
+        assert result.data["documents"]["results"] == []
+        assert result.errors is None

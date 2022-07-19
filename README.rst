@@ -97,7 +97,7 @@ We have currently the following non-Python dependencies, which are available e.g
 
 .. code::
 
-  postgresql
+  postgresql libldap2-dev libsasl2-dev
 
 The Python dependencies (including developer dependencies) can be installed with pip using the following command:
 

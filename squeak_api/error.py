@@ -225,6 +225,17 @@ define_error(
     client_notes="Which document types are possible can be read from "
     "config -> documents -> allowedUploadTypes."
 )
+define_error(
+    "INTERNAL_AUTHENTICATION",
+    GeneralError,
+    "Internal error during authentication. The authentication "
+    "provider may not be reachable."
+)
+define_error(
+    "INVALID_CREDENTIALS",
+    GeneralError,
+    "The provided username does not exist or the password is incorrect.",
+)
 
 
 # define error mapping

@@ -14,10 +14,13 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         OrderState, Rating, Semester, SemesterKind,
                         SolutionType, UploadCursor, UploadState, WrittenExam,
                         WrittenExamCursor, WrittenExamType)
+from squeak_api.auth import User
 from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
+
+from .utils.config import override_config
 
 
 def _context(perm: Optional[Permission] = None) -> GQLContext:
@@ -686,6 +689,43 @@ def test_exam_request():
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["request"]
     assert result == expected_data
+
+
+def test_user():
+    with override_config({
+        "auth.mapping": {"deposits": set([Permission.QUERY_DEPOSITS])},
+    }):
+        user = User(
+            username="john",
+            display_name="XYZ",
+            groups=["deposits"]
+        )
+        query = """
+            {
+                user {
+                    username
+                    displayName
+                    permissions
+                }
+            }
+            """
+        expected_data = {
+            "username":     to_data(user.username),
+            "displayName":  to_data(user.display_name),
+            "permissions":  [str(Permission.QUERY_DEPOSITS)],
+        }
+
+        @strawberry.type
+        class Query:
+            @strawberry.field
+            def user(self) -> User:
+                return user
+
+        schema = strawberry.Schema(query=Query, types=[])
+
+        # compare only the inner dict, so pytest can show a useful diff
+        result = schema.execute_sync(query).data["user"]
+        assert result == expected_data
 
 
 @pytest.mark.parametrize(

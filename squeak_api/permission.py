@@ -6,8 +6,6 @@ from strawberry.schema_directive import Location
 
 
 class Permission(Enum):
-    """Defines all permissions that are used in the GQL schema."""
-
     ACCESS_INTERNAL_DOCUMENT_DATA = "access-internal-document-data"
     QUERY_DOCUMENTS = "query-documents"
     QUERY_NON_PUBLIC_DOCUMENTS = "query-non-public-documents"
@@ -41,7 +39,7 @@ class Permission(Enum):
 class Access:
     """Directive that represents the required permission for a field."""
 
-    permission: Permission
+    permission: str
 
     def __init__(self, permission: Permission) -> None:
-        self.permission = permission
+        self.permission = str(permission)

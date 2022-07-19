@@ -9,10 +9,13 @@ from typing import Any, List, Optional
 
 import strawberry
 from strawberry.file_uploads import Upload
+from strawberry.types import Info
 
+from .auth import Credentials
+from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
                        RestrictedDocumentInput)
-from .mutation_impl import core_data, orders, uploads
+from .mutation_impl import core_data, login, orders, uploads
 from .order import DocumentUpload, Order
 from .permission import Permission
 from .scalars import (DepositId, DocumentId, ExaminerId, FacultyId, LectureId,
@@ -64,6 +67,10 @@ CreateOrderResult: Any = strawberry.union(
 UpdateOrderResult: Any = strawberry.union(
     "UpdateOrderResult",
     types=(Order,) + orders.update_order_errors,
+)
+LoginResult: Any = strawberry.union(
+    "LoginResult",
+    types=(Credentials,) + login.login_errors,
 )
 
 
@@ -324,3 +331,16 @@ class Mutation:
         Returns the updated order or an according error.
         """
         return orders.update_order_documents(id, documents)
+
+    @gql_mutation(impl=login.login)
+    def login(
+        self, info: Info[GQLContext, Any], username: str, password: str
+    ) -> LoginResult:
+        """
+        Tries to authenticate the user by using the configured authentication
+        provider. If successful, a JSON Web Token (JWT) containing username,
+        display name and permissions is generated.
+
+        Returns the credentials (JWT and user info) or an according error.
+        """
+        return login.login(info.context, username, password)

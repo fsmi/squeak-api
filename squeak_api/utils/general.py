@@ -1,9 +1,11 @@
 """Collection of general utility functions."""
 
+import json
 import tempfile
 from contextlib import contextmanager
+from enum import Enum
 from pathlib import Path
-from typing import Iterator, List, Optional
+from typing import Iterator, List, Optional, Type, TypeVar
 
 
 def check_value_non_empty(value: str, section: str, key: str) -> None:
@@ -66,3 +68,28 @@ def break_line_to_list(
             break
     result += [line]
     return result
+
+
+E1 = TypeVar("E1", bound=Enum)
+
+
+def str_to_enum_list(
+    str_list: str, enum_type: Type[E1], *, error_msg: str
+) -> List[E1]:
+    """
+    Parses a string of format
+      ["ELEMENT1", "ELEMENT2", ...]
+    into a list of given enum type.
+    Raises a ValueError with the specified message if the input is invalid.
+    The elements of the string list are converted into their corresponding enum
+    values, therefore they must be valid values for the given enum type.
+
+    This is helpful for lists defined in the config file, as ConfigParser
+    doesn't natively support lists.
+    """
+
+    try:
+        parsed = json.loads(str_list)
+        return [enum_type[val] for val in parsed]
+    except Exception:
+        raise ValueError(error_msg)

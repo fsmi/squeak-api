@@ -61,6 +61,21 @@ def test_invalid_upload_types_in_config():
         )
 
 
+def test_invalid_list_in_config():
+    """
+    Test invalid enum list of default permissions
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[auth] default_permissions must have the format"),
+    ):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/invalid_list.cfg",
+        ])
+
+
 def test_no_config():
     """
     A config file that doesn't exist is not an error
