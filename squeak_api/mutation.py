@@ -17,7 +17,7 @@ from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
                        RestrictedDocumentInput)
 from .mutation_impl import core_data, login, orders, transactions, uploads
-from .order import DocumentUpload, Order
+from .order import DepositInput, DocumentUpload, Order
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, UploadId)
@@ -76,6 +76,10 @@ LoginResult: Any = strawberry.union(
 TransactionResult: Any = strawberry.union(
     "TransactionResult",
     types=(Transaction,) + transactions.transaction_errors,
+)
+CreateDepositResult: Any = strawberry.union(
+    "CreateDepositResult",
+    types=(Transaction,) + transactions.create_deposit_errors,
 )
 
 
@@ -410,4 +414,27 @@ class Mutation:
         """
         return transactions.record_accounting_correction(
             info.context, amount, accounting_position_id
+        )
+
+    @gql_mutation(perm=Permission.CREATE_DEPOSITS,
+                  impl=transactions.create_deposit)
+    def create_deposit(
+        self,
+        info: Info[GQLContext, Any],
+        data: DepositInput,
+        accounting_position_id: AccountingPositionId,
+    ) -> CreateDepositResult:
+        """
+        Creates a new deposit. At least one associated lecture must be
+        provided. Optionally, the associated order and a comment can be
+        specified. Also, an according monetary transaction is recorded.
+
+        Note that this endpoint is not intended to be used in regular
+        operation. The intention is to allow creating a deposit that was
+        missing from the original print request.
+
+        Returns the new transaction or an according error.
+        """
+        return transactions.create_deposit(
+            info.context, data, accounting_position_id
         )

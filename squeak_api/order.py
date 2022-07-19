@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from uuid import UUID
 
 from strawberry.types import Info
 
 from .document import Document, Examiner, Lecture
-from .scalars import Cursor, DepositId, Money, OrderId, RequestId, UploadId
+from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
+                      UploadId)
 from .utils.general import none_if_empty
-from .utils.gql_annotations import gql_enum, gql_field, gql_type
+from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -191,6 +192,29 @@ class DepositCursor:
         assert not cursor or isinstance(cursor, Cursor)
         self.results = results
         self.cursor = cursor
+
+
+@gql_input
+class DepositInput:
+    tag: str
+    lectures: List[LectureId]
+    comment: Optional[str]
+
+    def __init__(
+        self,
+        tag: str,
+        lectures: List[LectureId],
+        comment: Optional[str] = None,
+    ):
+        self.tag = tag
+        self.lectures = lectures
+        self.comment = comment
+
+    def to_db(self) -> Dict[str, Any]:
+        return {
+            "user_identifier": self.tag,
+            "comment": self.comment or "",
+        }
 
 
 @gql_type

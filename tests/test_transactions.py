@@ -1,22 +1,32 @@
 import uuid
 from decimal import Decimal
+from typing import List, Optional
 
 import pytest
+from sqlalchemy import select
 
 from squeak_api import database
 from squeak_api.accounting import (TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import UserContext, create_context
-from squeak_api.database import accounting_positions
+from squeak_api.database import (accounting_positions, deposits, faculties,
+                                 lectures)
 from squeak_api.permission import Permission
-from squeak_api.scalars import Money
+from squeak_api.scalars import LectureId, Money
+from tests.utils.config import override_config
 
 from .schematest import schema
-from .test_db import setup_db
+from .test_db import create_lecture, setup_db
 
 ACCOUNTING_POSITION = uuid.uuid4()
+FACULTY_0 = uuid.uuid4()
+FACULTY_1 = uuid.uuid4()
+LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
 
 _all_permissions = [p for p in Permission.__members__.values()]
+
+long_string = "".join(["x" for x in range(0, 1000)])
 
 
 def _context():
@@ -31,6 +41,20 @@ def setup_data():
         con.execute(
             accounting_positions.insert(),
             [{"accounting_position_id": ACCOUNTING_POSITION, "name": "POS"}],
+        )
+        con.execute(
+            faculties.insert(),
+            [
+                {"faculty_id": FACULTY_0, "name": "Info"},
+                {"faculty_id": FACULTY_1, "name": "Mathe"},
+            ],
+        )
+        con.execute(
+            lectures.insert(),
+            [
+                create_lecture(LECTURE_0, "GBI", FACULTY_0),
+                create_lecture(LECTURE_1, "LA", FACULTY_1),
+            ],
         )
         con.commit()
 
@@ -207,3 +231,100 @@ async def test_donation_accounting_correction():
     response = await acc_correction_query(Money(Decimal(3.1415)))
     error = response.data["recordAccountingCorrection"]
     assert error["errorCode"] == "INVALID_MONETARY_VALUE"
+
+
+def _deposit_deleted(con, deposit_id):
+    stmt = (
+        select(deposits.c.deleted)
+        .select_from(deposits)
+        .where(deposits.c.deposit_id == deposit_id)
+    )
+    return con.execute(stmt).scalar_one()
+
+
+async def create_deposit_query(
+    tag: str,
+    lectures: List[LectureId],
+    comment: Optional[str] = None,
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    query = f"""
+        mutation {{
+            createDeposit(data: {{
+                tag: "{tag}",
+                lectures: [{lecture_str}],
+                {f'comment: "{comment}",' if comment else ""}
+              }},
+              accountingPositionId: "{str(ACCOUNTING_POSITION)}"
+              ) {{
+                ... on Transaction {{
+                    id
+                    value
+                    transactionType
+                    associatedTag
+                    lectures {{
+                        id
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_create_deposit():
+    with override_config({
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(9))
+    }), database.connect() as con:
+        response = await create_deposit_query("abc", [LECTURE_0])
+        result = response.data["createDeposit"]
+        assert result["value"] == Money(Decimal(9)).serialize()
+        assert result["transactionType"] == TransactionType.DEPOSIT_TAKEN.name
+        assert result["associatedTag"] == "abc"
+        assert result["lectures"] == [{"id": str(LECTURE_0)}]
+
+        response = await create_deposit_query("", [LECTURE_0])
+        error = response.data["createDeposit"]
+        assert error["errorCode"] == "EMPTY_TAG"
+
+        response = await create_deposit_query("abc", [])
+        error = response.data["createDeposit"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+        response = await create_deposit_query("abc", [uuid.uuid4()])
+        error = response.data["createDeposit"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["dataKind"] == "LECTURE"
+
+        response = await create_deposit_query(long_string, [LECTURE_0])
+        error = response.data["createDeposit"]
+        assert error["errorCode"] == "STRING_TOO_LARGE"
+
+        # test whether undoing works
+        response = await create_deposit_query(
+            "123", [LECTURE_0], comment="test"
+        )
+        result = response.data["createDeposit"]
+        id = result["id"]
+        stmt = (
+            select(deposits.c.deposit_id)
+            .select_from(deposits)
+            .where(deposits.c.user_identifier == "123")
+        )
+        deposit_id = con.execute(stmt).scalar_one()
+        assert not _deposit_deleted(con, deposit_id)
+
+        response = await undo_query(id)
+        undo_id = response.data["undoTransaction"]["id"]
+        assert _deposit_deleted(con, deposit_id)
+
+        response = await undo_query(undo_id)
+        assert not _deposit_deleted(con, deposit_id)

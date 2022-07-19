@@ -182,7 +182,7 @@ define_error(
 define_error(
     "NO_LECTURE_PROVIDED",
     GeneralError,
-    "No lecture provided for the given document",
+    "No lecture provided for the given document or deposit",
 )
 define_error(
     "NO_EXAMINER_PROVIDED",
@@ -317,6 +317,9 @@ _mapper.exception_mapping(
 )
 _mapper.exception_mapping(
     "[document_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[deposit_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
 )
 _mapper.exception_mapping(
     "[order_has_document]", GeneralError("NO_DOCUMENT_PROVIDED")
