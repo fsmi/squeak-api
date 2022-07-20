@@ -16,6 +16,7 @@ class Permission(Enum):
     QUERY_DEPOSITS = "query-deposits"
     QUERY_DEPOSITS_BY_ID = "query-deposits-by-id"
     CREATE_DEPOSITS = "create-deposits"
+    UPDATE_DEPOSITS = "update-deposits"
     QUERY_UPLOADS = "query-uploads"
     QUERY_UPLOADS_BY_ID = "query-uploads-by-id"
     QUERY_PRICE = "query-price"

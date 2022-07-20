@@ -17,7 +17,7 @@ from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
                        RestrictedDocumentInput)
 from .mutation_impl import core_data, login, orders, transactions, uploads
-from .order import DepositInput, DocumentUpload, Order
+from .order import Deposit, DepositInput, DocumentUpload, Order
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, UploadId)
@@ -80,6 +80,10 @@ TransactionResult: Any = strawberry.union(
 CreateDepositResult: Any = strawberry.union(
     "CreateDepositResult",
     types=(Transaction,) + transactions.create_deposit_errors,
+)
+UpdateDepositResult: Any = strawberry.union(
+    "UpdateDepositResult",
+    types=(Deposit,) + transactions.update_deposit_errors,
 )
 
 
@@ -438,3 +442,18 @@ class Mutation:
         return transactions.create_deposit(
             info.context, data, accounting_position_id
         )
+
+    @gql_mutation(perm=Permission.UPDATE_DEPOSITS,
+                  impl=transactions.update_deposit)
+    def update_deposit(
+        self, deposit_id: DepositId, data: DepositInput
+    ) -> UpdateDepositResult:
+        """
+        Updates the data of the specified, already existing, deposit. The
+        data is subject to the same restrictions as if creating a new deposit.
+
+        The lectures of the deposit are not preserved but fully replaced.
+
+        Returns the updated deposit or an according error.
+        """
+        return transactions.update_deposit(deposit_id, data)

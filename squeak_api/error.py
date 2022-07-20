@@ -328,6 +328,9 @@ _mapper.exception_mapping(
     "[order_document_deleted]", GeneralError("NO_DOCUMENT_PROVIDED")
 )
 _mapper.exception_mapping(
+    "[deposit_lecture_deleted]", GeneralError("NO_LECTURE_PROVIDED")
+)
+_mapper.exception_mapping(
     "[duplicate_lecture_name]", GeneralError("DUPLICATE_NAME")
 )
 

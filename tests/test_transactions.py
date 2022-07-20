@@ -9,20 +9,21 @@ from squeak_api import database
 from squeak_api.accounting import (TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import UserContext, create_context
-from squeak_api.database import (accounting_positions, deposits, faculties,
-                                 lectures)
+from squeak_api.database import (accounting_positions, deposit_lecture,
+                                 deposits, faculties, lectures)
 from squeak_api.permission import Permission
-from squeak_api.scalars import LectureId, Money
+from squeak_api.scalars import DepositId, LectureId, Money
 from tests.utils.config import override_config
 
 from .schematest import schema
-from .test_db import create_lecture, setup_db
+from .test_db import create_deposit, create_lecture, setup_db
 
 ACCOUNTING_POSITION = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
 
 _all_permissions = [p for p in Permission.__members__.values()]
 
@@ -54,6 +55,20 @@ def setup_data():
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
                 create_lecture(LECTURE_1, "LA", FACULTY_1),
+            ],
+        )
+        con.execute(
+            deposits.insert(),
+            [
+                create_deposit(
+                    DEPOSIT_0, None, "a", value=Money(Decimal(1)).to_db()
+                ),
+            ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
             ],
         )
         con.commit()
@@ -328,3 +343,86 @@ async def test_create_deposit():
 
         response = await undo_query(undo_id)
         assert not _deposit_deleted(con, deposit_id)
+
+
+async def update_deposit_query(
+    id: DepositId,
+    tag: str,
+    lectures: List[LectureId],
+    comment: Optional[str] = None,
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    query = f"""
+        mutation {{
+            updateDeposit(
+                depositId: "{str(id)}",
+                data: {{
+                    tag: "{tag}",
+                    lectures: [{lecture_str}],
+                    {f'comment: "{comment}",' if comment else ""}
+                }}) {{
+                ... on Deposit {{
+                    id
+                    tag
+                    value
+                    lectures {{
+                        id
+                    }}
+                    comment
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_deposit():
+    response = await update_deposit_query(
+        DEPOSIT_0, "_|_", [LECTURE_0, LECTURE_1]
+    )
+    result = response.data["updateDeposit"]
+    assert result["id"] == str(DEPOSIT_0)
+    assert result["value"] == Money(Decimal(1)).serialize()
+    assert result["tag"] == "_|_"
+    assert result["comment"] is None
+    assert result["lectures"] == [
+        {"id": str(LECTURE_0)}, {"id": str(LECTURE_1)}
+    ]
+
+    response = await update_deposit_query(
+        DEPOSIT_0, "x", [LECTURE_1], "a comment"
+    )
+    result = response.data["updateDeposit"]
+    assert result["tag"] == "x"
+    assert result["comment"] == "a comment"
+    assert result["lectures"] == [{"id": str(LECTURE_1)}]
+
+    response = await update_deposit_query(DEPOSIT_0, "", [LECTURE_0])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "EMPTY_TAG"
+
+    response = await update_deposit_query(DEPOSIT_0, "x", [])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+    response = await update_deposit_query(DEPOSIT_0, "x", [uuid.uuid4()])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "LECTURE"
+
+    response = await update_deposit_query(uuid.uuid4(), "x", [LECTURE_0])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "DEPOSIT"
+
+    response = await update_deposit_query(DEPOSIT_0, long_string, [LECTURE_0])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "STRING_TOO_LARGE"
