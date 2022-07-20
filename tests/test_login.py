@@ -172,6 +172,7 @@ def test_authorized_query_with_group_mapping():
 
     with override_config({
         "auth.provider": SingleGroupProvider({}),
+        "auth.default_permissions": [],
         "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
         context = GraphQLWithContext(schema)

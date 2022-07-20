@@ -127,7 +127,7 @@ class GraphQLWithContext(GraphQL):
             token_bearer = "bearer "
             if header.lower().startswith(token_bearer):
                 # remove 'Bearer ' prefix
-                token = header[len(token_bearer)]
+                token = header[len(token_bearer):]
 
                 try:
                     claims = jwt.decode(
