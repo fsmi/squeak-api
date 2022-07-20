@@ -30,7 +30,7 @@ def login(
         }
 
         expiry = cfg.auth.token_expiry
-        if expiry >= 0:
+        if expiry > 0:
             payload["exp"] = datetime.now(tz=timezone.utc) + timedelta(
                 days=expiry
             )
