@@ -113,6 +113,18 @@ def test_invalid_token():
             in result.errors[0]["message"]
         )
 
+        # send an query with invalid token
+        result = client.query(
+            query=DOCUMENTS_QUERY,
+            headers={"authorization": "bearer this-is-an-invalid-token"},
+            asserts_errors=False
+        )
+        assert result.data is None
+        assert (
+            "Access denied. Required permission: query-documents"
+            in result.errors[0]["message"]
+        )
+
 
 def test_authorized_query():
     with override_config({
@@ -173,6 +185,7 @@ def test_authorized_query_with_group_mapping():
     with override_config({
         "auth.provider": SingleGroupProvider({}),
         "auth.default_permissions": [],
+        "auth.token_expiry": 0,
         "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
         context = GraphQLWithContext(schema)

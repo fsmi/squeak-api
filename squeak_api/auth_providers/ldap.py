@@ -77,11 +77,7 @@ class LDAPAuthProvider(AuthProvider):
             if not ldap_user:
                 # no user found, try authentication with invalid user
                 # to prevent timing attacks
-                try:
-                    conn.simple_bind_s("dc=invalid", password)
-                except ldap.INVALID_CREDENTIALS:
-                    pass
-
+                conn.simple_bind_s("dc=invalid", password)
                 raise UserError(GeneralError("INVALID_CREDENTIALS"))
 
             # use first (and only) result
@@ -93,11 +89,8 @@ class LDAPAuthProvider(AuthProvider):
             user_dn = user[0]
             user_attrs = user[1]
 
-            # try bind to check password
-            try:
-                conn.simple_bind_s(user_dn, password)
-            except ldap.INVALID_CREDENTIALS:
-                raise UserError(GeneralError("INVALID_CREDENTIALS"))
+            # try bind to check password (might raise INVALID_CREDENTIALS)
+            conn.simple_bind_s(user_dn, password)
 
             user_name = user_attrs[self.users_attr_username][0].decode(
                 "utf-8"
