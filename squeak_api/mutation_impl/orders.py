@@ -4,7 +4,7 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import List, Optional
 
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
@@ -14,7 +14,7 @@ from squeak_api.database import insert_if_not_empty, order_document, orders
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error, possible_errors)
 from squeak_api.mutation_impl.common import delete_by_id
-from squeak_api.order import Order, OrderState
+from squeak_api.order import Order
 from squeak_api.scalars import DocumentId, OrderId
 
 # define possible errors
@@ -45,7 +45,7 @@ def create_order(
                     for d_id in documents
                 ],
             )
-            result = _order_from_row(row)
+            result = Order.from_db(row)
             connection.commit()
             return result
 
@@ -69,7 +69,7 @@ def update_order_documents(
                     for d_id in documents
                 ],
             )
-            row = connection.execute(
+            stmt = (
                 select(
                     orders.c.order_id,
                     orders.c.user_identifier,
@@ -78,8 +78,8 @@ def update_order_documents(
                 )
                 .select_from(orders)
                 .where(orders.c.order_id == order_id)
-            ).one()
-            result = _order_from_row(row)
+            )
+            result = Order.from_db(connection.execute(stmt).one())
             connection.commit()
             return result
 
@@ -89,12 +89,3 @@ def update_order_documents(
             return map_error(
                 e, update_order_errors, {NoResultFound: invalid_id}
             )
-
-
-def _order_from_row(row: Any) -> Order:
-    return Order(
-        row.order_id,
-        row.user_identifier,
-        OrderState.from_db_str(row.state),
-        row.created,
-    )
