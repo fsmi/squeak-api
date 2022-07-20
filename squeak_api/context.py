@@ -28,9 +28,18 @@ class UserContext:
     """
 
     permissions: Set[Permission]
+    username: Optional[str]
+    display_name: Optional[str]
 
-    def __init__(self, permissions: Iterable[Permission] = []) -> None:
+    def __init__(
+        self,
+        permissions: Iterable[Permission] = [],
+        username: Optional[str] = None,
+        display_name: Optional[str] = None
+    ) -> None:
         self.permissions = set(permissions)
+        self.username = username
+        self.display_name = display_name
 
     def has_permission(self, perm: Permission) -> bool:
         return perm in self.permissions
@@ -138,6 +147,8 @@ class GraphQLWithContext(GraphQL):
                     user_context.permissions.update(
                         [Permission[p] for p in claims["permissions"]]
                     )
+                    user_context.username = claims["username"]
+                    user_context.display_name = claims["displayName"]
                 except PyJWTError:
                     # Cannot decode JWT or it is expired, ignore it.
                     pass

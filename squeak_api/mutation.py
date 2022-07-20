@@ -11,15 +11,16 @@ import strawberry
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
+from .accounting import Transaction
 from .auth import Credentials
 from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
                        RestrictedDocumentInput)
-from .mutation_impl import core_data, login, orders, uploads
+from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import DocumentUpload, Order
 from .permission import Permission
-from .scalars import (DepositId, DocumentId, ExaminerId, FacultyId, LectureId,
-                      OrderId, UploadId)
+from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
+                      FacultyId, LectureId, Money, OrderId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -71,6 +72,10 @@ UpdateOrderResult: Any = strawberry.union(
 LoginResult: Any = strawberry.union(
     "LoginResult",
     types=(Credentials,) + login.login_errors,
+)
+TransactionResult: Any = strawberry.union(
+    "TransactionResult",
+    types=(Transaction,) + transactions.transaction_errors,
 )
 
 
@@ -344,3 +349,42 @@ class Mutation:
         Returns the credentials (JWT and user info) or an according error.
         """
         return login.login(info.context, username, password)
+
+    @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
+                  impl=transactions.record_donation)
+    def record_donation(
+        self,
+        info: Info[GQLContext, Any],
+        amount: Money,
+        accounting_position_id: AccountingPositionId,
+    ) -> TransactionResult:
+        """
+        Records a donation. Both positive amount (revenue) and negative amount
+        (expenditure) are supported.
+
+        Returns the new transaction or an according error.
+        """
+        return transactions.record_donation(
+            info.context, amount, accounting_position_id
+        )
+
+    @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
+                  impl=transactions.record_accounting_correction)
+    def record_accounting_correction(
+        self,
+        info: Info[GQLContext, Any],
+        amount: Money,
+        accounting_position_id: AccountingPositionId,
+    ) -> TransactionResult:
+        """
+        Records an accounting correction, i.e. a correction of a previous
+        incorrect transaction. Accounting corrections only relate to printing
+        (not deposits or exams). Note that it should generally be preferred to
+        undo a transaction; accounting corections should only be used if this
+        is not possible.
+
+        Returns the new transaction or an according error.
+        """
+        return transactions.record_accounting_correction(
+            info.context, amount, accounting_position_id
+        )
