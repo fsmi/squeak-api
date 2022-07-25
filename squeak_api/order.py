@@ -15,6 +15,8 @@ from .utils.gql_annotations import gql_enum, gql_field, gql_type
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
     from .context import GQLContext
+else:
+    GQLContext = Any
 
 
 @gql_type

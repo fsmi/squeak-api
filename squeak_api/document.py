@@ -22,6 +22,8 @@ from .utils.mask_errors import ExplicitError
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
     from .context import GQLContext
+else:
+    GQLContext = Any
 
 
 @gql_interface
