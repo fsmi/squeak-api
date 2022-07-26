@@ -13,6 +13,7 @@ from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import FileHandler
 from .permission import Permission
+from .rewards import UploadRewardPolicy
 from .scalars import Money
 from .utils.general import check_value_non_empty, str_to_enum_list
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
@@ -61,6 +62,7 @@ class Config:
     database: DatabaseConfig
     pricing: PricingConfig
     documents: DocumentsConfig
+    rewards: RewardsConfig
     accounting: AccountingConfig
     files: FilesConfig
     auth: AuthConfig
@@ -94,6 +96,7 @@ class Config:
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)
         documents = DocumentsConfig._parse(cfg)
+        rewards = RewardsConfig._parse(cfg)
         accounting = AccountingConfig._parse(cfg)
         files = FilesConfig._parse(cfg)
         auth = AuthConfig._parse(cfg)
@@ -104,6 +107,7 @@ class Config:
         self.database = database
         self.pricing = pricing
         self.documents = documents
+        self.rewards = rewards
         self.accounting = accounting
         self.files = files
         self.auth = auth
@@ -310,6 +314,28 @@ class DocumentsConfig:
                 '[documents] allowed-upload-types must have the shape '
                 '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
                 )
+
+
+@dataclass
+class RewardsConfig:
+    reward_policy: UploadRewardPolicy
+
+    def __init__(
+        self,
+        *,
+        reward_policy: UploadRewardPolicy,
+    ):
+        self.reward_policy = reward_policy
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> RewardsConfig:
+        s = cfg["rewards"]
+
+        reward_policy = load_class_from_path(
+            s["reward-policy"], UploadRewardPolicy, s
+        )
+
+        return RewardsConfig(reward_policy=reward_policy)
 
 
 @dataclass
