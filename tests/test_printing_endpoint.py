@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg, database
-from squeak_api.context import UserContext, create_context
+from squeak_api.auth import User
 from squeak_api.database import (accounting_positions, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures,
@@ -27,6 +27,7 @@ from tests.utils.general import tempdir
 
 from .schematest import schema
 from .test_db import create_document, create_examiner, create_lecture, setup_db
+from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 
@@ -52,7 +53,7 @@ long_string = "".join(["x" for x in range(0, 1000)])
 
 
 def _context():
-    return create_context(UserContext(_all_permissions, "user", "name"))
+    return context_with_permissions(_all_permissions, User("user", "Name"))
 
 
 def _restrict(

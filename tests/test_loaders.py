@@ -9,7 +9,7 @@ from strawberry.types import Info
 
 from squeak_api import Money, database
 from squeak_api.config import RoundingMode
-from squeak_api.context import GQLContext, UserContext, create_context
+from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lecture_alias, lectures,
@@ -35,6 +35,7 @@ from squeak_api.scalars import DocumentId
 
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_request, create_upload, setup_db)
+from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
@@ -395,7 +396,7 @@ async def test_document_validated():
         query = f"""{{ document(id: "{id}") {{ validated }} }}"""
         return (
             await schema.execute(
-                query, context_value=create_context(UserContext([]))
+                query, context_value=context_with_permissions([])
             )
         ).data["document"]["validated"]
 
@@ -499,7 +500,7 @@ async def test_gql_query():
     }):
         result = (
             await schema.execute(
-                query, context_value=create_context(UserContext([]))
+                query, context_value=context_with_permissions([])
             )
         ).data
         assert result["document"] == {

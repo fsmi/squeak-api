@@ -113,7 +113,7 @@ def _create_deposit_impl(
         value,
         TransactionType.DEPOSIT_TAKEN,
         accounting_position_id,
-        context.user.username,
+        context.actor,
         associated_tag=data.tag,
         lectures=result_lectures,
         undo_data=undo_data,
@@ -127,7 +127,7 @@ def undo_transaction(
     with database.connect() as connection:
         try:
             result = accounting.undo_transaction(
-                connection, transaction_id, context.user.username
+                connection, transaction_id, context.actor
             )
             connection.commit()
             return result
@@ -150,7 +150,7 @@ def record_donation(
                 amount,
                 TransactionType.DONATION,
                 accounting_position_id,
-                context.user.username,
+                context.actor,
             )
             connection.commit()
             return result
@@ -173,7 +173,7 @@ def record_accounting_correction(
                 amount,
                 TransactionType.ACCOUNTING_CORRECTION,
                 accounting_position_id,
-                context.user.username,
+                context.actor,
             )
             connection.commit()
             return result
@@ -315,7 +315,7 @@ def return_deposit(
                 value,
                 TransactionType.DEPOSIT_RETURNED,
                 accounting_position_id,
-                context.user.username,
+                context.actor,
                 row.user_identifier,
                 lecture_list,
                 undo_data,
@@ -381,7 +381,7 @@ def payout_reward(
                 value,
                 TransactionType.REWARD,
                 accounting_position_id,
-                context.user.username,
+                context.actor,
                 row.user_identifier,
                 lecture_list,
                 {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
@@ -486,7 +486,7 @@ def print_documents(
                 exam_price,
                 TransactionType.EXAM_PRINTED,
                 accounting_position_id,
-                context.user.username,
+                context.actor,
                 tag,
                 # TODO: lectures?
             )
@@ -512,7 +512,7 @@ def print_documents(
                     donation,
                     TransactionType.DONATION,
                     accounting_position_id,
-                    context.user.username,
+                    context.actor,
                     tag,
                 )
 
@@ -578,7 +578,7 @@ def print_documents(
             else:
                 for transaction in done_transactions:
                     accounting.undo_transaction(
-                        connection, transaction.id, context.user.username
+                        connection, transaction.id, context.actor
                     )
                 connection.commit()
             return map_error(e, print_errors)

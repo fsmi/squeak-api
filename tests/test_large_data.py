@@ -5,7 +5,6 @@ from sqlalchemy.sql.elements import literal
 from sqlalchemy.sql.expression import select
 
 from squeak_api import Cursor, database
-from squeak_api.context import UserContext, create_context
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lectures,
@@ -15,6 +14,7 @@ from squeak_api.permission import Permission
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_request, create_upload, setup_db)
+from .utils.auth import context_with_permissions
 
 FACULTY = uuid.uuid4()
 LECTURE = uuid.uuid4()
@@ -165,7 +165,7 @@ def _filter_query(endpoint: str, count: int, cursor="null"):
         """
     permissions = [p for p in Permission]
     return schema.execute_sync(
-        query, context_value=create_context(UserContext(permissions))
+        query, context_value=context_with_permissions(permissions)
     )
 
 

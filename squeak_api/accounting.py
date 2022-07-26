@@ -16,6 +16,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from . import cfg
+from .auth import Actor
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
@@ -289,14 +290,14 @@ def _record_transaction_impl(
     value: Money,
     transaction_type: TransactionType,
     accounting_position: AccountingPositionId,
-    username: Optional[str],
+    actor: Actor,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
     storno_transaction: Optional[int] = None,
     override_taxes: Optional[int] = None,
 ) -> Transaction:
-    if username is None:
+    if actor.user is None:
         # this should be prevented by the permission configuration of the
         # server, hence we can consider it an internal error
         raise ValueError("Tried to record transaction without login.")
@@ -313,7 +314,7 @@ def _record_transaction_impl(
             "transaction_type": transaction_type.to_db_str(),
             "accounting_position_id": accounting_position,
             "user_identifier": associated_tag,
-            "username": username,
+            "username": actor.user.username,
             "storno_id": storno_transaction,
             "undo_data": {
                 op.to_db_str(): val for op, val in undo_data.items()
@@ -336,7 +337,7 @@ def record_transaction(
     value: Money,
     transaction_type: TransactionType,
     accounting_position: AccountingPositionId,
-    username: Optional[str],
+    actor: Actor,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
@@ -352,12 +353,13 @@ def record_transaction(
     not written to the database.
     """
     transaction_type.check_sign(value)
+
     return _record_transaction_impl(
         connection,
         value,
         transaction_type,
         accounting_position,
-        username,
+        actor,
         associated_tag,
         lectures,
         undo_data,
@@ -367,13 +369,8 @@ def record_transaction(
 def undo_transaction(
     connection: Connection,
     transaction_id: TransactionId,
-    username: Optional[str],
+    actor: Actor,
 ) -> Transaction:
-    if username is None:
-        # this should be prevented by the permission configuration of the
-        # server, hence we can consider it an internal error
-        raise ValueError("Tried to undo transaction without login.")
-
     # read the data of the transaction
     stmt = (
         select(
@@ -414,7 +411,7 @@ def undo_transaction(
         Money.from_db(row.value).inversed(),
         TransactionType.from_db_str(row.transaction_type),
         row.accounting_position_id,
-        username,
+        actor,
         row.user_identifier,
         undo_data=new_undo_data,
         storno_transaction=row.transaction_id,

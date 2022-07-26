@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Set, Tuple, Union
+from typing import List, Optional, Tuple, Union
 
 import jwt
 from jwt.exceptions import PyJWTError  # type: ignore[import]
@@ -11,6 +11,7 @@ from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
                Lecture, LectureId, OrderId, RequestId, UploadId, cfg, database)
+from .auth import Actor, User
 from .document import DocumentType
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
@@ -19,31 +20,6 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_examiners_of_order, load_faculty_of_lecture,
                       load_lectures_of_deposit, load_lectures_of_document,
                       load_lectures_of_order)
-from .permission import Permission
-
-
-class UserContext:
-    """
-    Information related to the user of the current query,
-    specifically permissions.
-    """
-
-    permissions: Set[Permission]
-    username: Optional[str]
-    display_name: Optional[str]
-
-    def __init__(
-        self,
-        permissions: Iterable[Permission] = [],
-        username: Optional[str] = None,
-        display_name: Optional[str] = None
-    ) -> None:
-        self.permissions = set(permissions)
-        self.username = username
-        self.display_name = display_name
-
-    def has_permission(self, perm: Permission) -> bool:
-        return perm in self.permissions
 
 
 @dataclass
@@ -53,7 +29,7 @@ class GQLContext:
     and enables lazy loading of values.
     """
 
-    user: UserContext
+    actor: Actor
     lectures_of_document: DataLoader[DocumentId, List[Lecture]]
     examiners_of_document: DataLoader[DocumentId, List[Examiner]]
     faculty_of_document: DataLoader[DocumentId, Faculty]
@@ -71,7 +47,7 @@ class GQLContext:
     reward_available_for_upload: DataLoader[UploadId, bool]
 
 
-def create_context(user: UserContext) -> GQLContext:
+def create_context(actor: Actor) -> GQLContext:
     lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
     examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
@@ -125,7 +101,7 @@ def create_context(user: UserContext) -> GQLContext:
     rewards_of_lecture = DataLoader(load_fn=load_rewards_of_lecture)
 
     return GQLContext(
-        user,
+        actor,
         lectures_of_document,
         examiners_of_document,
         faculty_of_document,
@@ -155,9 +131,7 @@ class GraphQLWithContext(GraphQL):
         request: Union[Request, WebSocket],
         response: Optional[Response] = None,
     ) -> GQLContext:
-        # initialize user context with default permissions (from config)
-        user_context = UserContext(permissions=cfg.auth.default_permissions)
-
+        user = None
         if "authorization" in request.headers:
             header = request.headers["authorization"]
 
@@ -171,14 +145,13 @@ class GraphQLWithContext(GraphQL):
                         token, cfg.general.secret_key, algorithms=["HS256"]
                     )
 
-                    # Insert permissions from JWT payload into context.
-                    user_context.permissions.update(
-                        [Permission[p] for p in claims["permissions"]]
+                    user = User(
+                        claims["username"],
+                        claims["displayName"],
+                        claims["groups"],
                     )
-                    user_context.username = claims["username"]
-                    user_context.display_name = claims["displayName"]
                 except PyJWTError:
                     # Cannot decode JWT or it is expired, ignore it.
                     pass
 
-        return create_context(user_context)
+        return create_context(Actor(user))

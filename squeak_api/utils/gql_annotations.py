@@ -267,7 +267,7 @@ def _field_or_mutation(
 def _has_permission(
     self: Any, source: Any, info: Info[GQLContext, Any], **kwargs: Any
 ) -> bool:
-    return info.context.user.has_permission(self.perm)
+    return info.context.actor.has_permissions(self.perm)
 
 
 def gql_scalar(

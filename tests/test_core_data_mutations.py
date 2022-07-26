@@ -3,12 +3,13 @@ import uuid
 import pytest
 
 from squeak_api import database
-from squeak_api.context import (GQLContext, Permission, UserContext,
-                                create_context)
+from squeak_api.context import GQLContext
 from squeak_api.database import examiners, faculties, lecture_alias, lectures
+from squeak_api.permission import Permission
 from squeak_api.schema import schema
 
 from .test_db import create_examiner, create_lecture, setup_db
+from .utils.auth import context_with_permissions
 
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
@@ -51,7 +52,7 @@ _examiner_result = """
 
 def _context() -> GQLContext:
     all_permissions = [p for p in Permission.__members__.values()]
-    return create_context(UserContext(all_permissions))
+    return context_with_permissions(all_permissions)
 
 
 @pytest.fixture(scope="module", autouse=True)

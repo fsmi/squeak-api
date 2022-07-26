@@ -81,7 +81,7 @@ class Document:
         """
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
         if self._file_exists and (
-            self.downloadable or info.context.user.has_permission(perm)
+            self.downloadable or info.context.actor.has_permissions(perm)
         ):
             # TODO: return actual link when implemented
             return Url("<placeholder for link>")

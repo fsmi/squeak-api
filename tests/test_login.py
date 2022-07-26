@@ -6,11 +6,12 @@ from squeak_api.auth import User
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
-from squeak_api.context import GraphQLWithContext, UserContext, create_context
+from squeak_api.context import GraphQLWithContext
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.test_db import setup_db
 
+from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
 LOGIN_MUTATION = """
@@ -21,12 +22,24 @@ LOGIN_MUTATION = """
                 user {
                     username
                     displayName
-                    permissions
                 }
+                permissions
             }
             ... on Error {
                 errorCode
             }
+        }
+    }
+"""
+
+ME_QUERY = """
+    {
+        me {
+            user {
+                username
+                displayName
+            }
+            permissions
         }
     }
 """
@@ -55,7 +68,7 @@ def test_invalid_login():
     }):
         result = schema.execute_sync(
             LOGIN_MUTATION,
-            context_value=create_context(UserContext([]))
+            context_value=context_with_permissions([])
         ).data
 
         assert result["login"] == {
@@ -65,7 +78,7 @@ def test_invalid_login():
 
 def test_unauthorized_query():
     with override_config({
-        "auth.default_permissions": []
+        "auth.default_permissions": set()
     }):
         context = GraphQLWithContext(schema)
         client = GraphQLTestClient(TestClient(context))
@@ -90,7 +103,7 @@ def test_unauthorized_query():
 
 def test_invalid_token():
     with override_config({
-        "auth.default_permissions": []
+        "auth.default_permissions": set()
     }):
         context = GraphQLWithContext(schema)
         client = GraphQLTestClient(TestClient(context))
@@ -129,7 +142,7 @@ def test_invalid_token():
 def test_authorized_query():
     with override_config({
         "auth.provider": EmptyAuthProvider({}),
-        "auth.default_permissions": [Permission.QUERY_DOCUMENTS]
+        "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
         context = GraphQLWithContext(schema)
         client = GraphQLTestClient(TestClient(context))
@@ -148,8 +161,8 @@ def test_authorized_query():
             "user": {
                 "username": "jonarbuckle",
                 "displayName": "Jonarbuckle",
-                "permissions": [],
             },
+            "permissions": ["QUERY_DOCUMENTS"],
         }
 
         # send an authorized query
@@ -184,7 +197,7 @@ def test_authorized_query_with_group_mapping():
 
     with override_config({
         "auth.provider": SingleGroupProvider({}),
-        "auth.default_permissions": [],
+        "auth.default_permissions": set(),
         "auth.token_expiry": 0,
         "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
@@ -204,8 +217,8 @@ def test_authorized_query_with_group_mapping():
             "user": {
                 "username": "jonarbuckle",
                 "displayName": "Jonarbuckle",
-                "permissions": ["QUERY_DOCUMENTS"],
             },
+            "permissions": ["QUERY_DOCUMENTS"],
         }
 
         # send an authorized query
@@ -217,3 +230,39 @@ def test_authorized_query_with_group_mapping():
 
         assert result.data["documents"]["results"] == []
         assert result.errors is None
+
+
+def test_me_unauthenticated():
+    context = context_with_permissions([])
+    result = schema.execute_sync(ME_QUERY, context_value=context).data
+
+    assert result['me'] == {
+        "user": None,
+        "permissions": [],
+    }
+
+
+def test_me_with_permissions():
+    context = context_with_permissions(Permission.QUERY_DOCUMENTS)
+    result = schema.execute_sync(ME_QUERY, context_value=context).data
+
+    assert result['me'] == {
+        "user": None,
+        "permissions": [
+            "QUERY_DOCUMENTS",
+        ],
+    }
+
+
+def test_me_authenticated():
+    user = User('test', 'Test User', [])
+    context = context_with_permissions([], user=user)
+    result = schema.execute_sync(ME_QUERY, context_value=context).data
+
+    assert result['me'] == {
+        "user": {
+            "username": "test",
+            "displayName": "Test User",
+        },
+        "permissions": [],
+    }

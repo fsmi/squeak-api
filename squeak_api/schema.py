@@ -6,11 +6,12 @@ from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
                         text)
 from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
-from strawberry.types.info import Info
+from strawberry.types import Info
 
 from squeak_api.mutation import Mutation
 
 from . import cfg, database
+from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions,
@@ -181,6 +182,10 @@ class Query:
         return Config()
 
     @gql_field
+    def me(self, info: Info[GQLContext, Any]) -> Actor:
+        return info.context.actor
+
+    @gql_field
     def faculties(self) -> List[Faculty]:
         """Returns a list of all available faculties."""
 
@@ -346,7 +351,7 @@ class Query:
                     documents.c.document_id,
                 )
             )
-        if not info.context.user.has_permission(
+        if not info.context.actor.has_permissions(
             Permission.QUERY_NON_PUBLIC_DOCUMENTS
         ):
             # map to boolean value (sqlalchemy overloads the != operator)

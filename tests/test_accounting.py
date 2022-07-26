@@ -6,19 +6,23 @@ import pytest
 from squeak_api import database
 from squeak_api.accounting import (TransactionType, record_transaction,
                                    undo_transaction)
+from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions,
                                  printer_accounting_position, printers,
                                  transactions)
 from squeak_api.error import UserError
 from squeak_api.scalars import Money
-from tests.utils.config import override_config
 
 from .schematest import schema
 from .test_db import setup_db
+from .utils.config import override_config
 
 ACC_POS_0 = uuid.uuid4()
 PRINTER_0 = uuid.uuid4()
 PRINTER_1 = uuid.uuid4()
+
+user = Actor(User("user", "Display User"))
+admin = Actor(User("admin", "Display Admin"))
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -58,7 +62,7 @@ def test_record_transaction():
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
-            "user",
+            user,
         )
         assert (
             result.value == Money(Decimal(1))
@@ -78,7 +82,7 @@ def test_record_transaction():
             Money(Decimal(-1)),
             TransactionType.DONATION,
             ACC_POS_0,
-            "user",
+            user,
             "test",
             [],
         )
@@ -105,7 +109,7 @@ def test_record_transaction():
                 Money(Decimal(1)),
                 TransactionType.EXAM_PRINTED,
                 ACC_POS_0,
-                None,
+                Actor(None),
             )
 
 
@@ -116,7 +120,7 @@ def test_transaction_signs():
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
-            "user",
+            user,
         )
         with pytest.raises(ValueError):
             record_transaction(
@@ -124,14 +128,14 @@ def test_transaction_signs():
                 Money(Decimal(-1)),
                 TransactionType.EXAM_PRINTED,
                 ACC_POS_0,
-                "user",
+                user,
             )
         record_transaction(
             con,
             Money(Decimal(1)),
             TransactionType.DEPOSIT_TAKEN,
             ACC_POS_0,
-            "user",
+            user,
         )
         with pytest.raises(ValueError):
             record_transaction(
@@ -139,7 +143,7 @@ def test_transaction_signs():
                 Money(Decimal(-1)),
                 TransactionType.DEPOSIT_TAKEN,
                 ACC_POS_0,
-                "user",
+                user,
             )
         with pytest.raises(ValueError):
             record_transaction(
@@ -147,14 +151,14 @@ def test_transaction_signs():
                 Money(Decimal(1)),
                 TransactionType.DEPOSIT_RETURNED,
                 ACC_POS_0,
-                "user",
+                user,
             )
         record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.DEPOSIT_RETURNED,
             ACC_POS_0,
-            "user",
+            user,
         )
         with pytest.raises(ValueError):
             record_transaction(
@@ -162,42 +166,42 @@ def test_transaction_signs():
                 Money(Decimal(1)),
                 TransactionType.REWARD,
                 ACC_POS_0,
-                "user",
+                user,
             )
         record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.REWARD,
             ACC_POS_0,
-            "user",
+            user,
         )
         record_transaction(
             con,
             Money(Decimal(1)),
             TransactionType.ACCOUNTING_CORRECTION,
             ACC_POS_0,
-            "user",
+            user,
         )
         record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.ACCOUNTING_CORRECTION,
             ACC_POS_0,
-            "user",
+            user,
         )
         record_transaction(
             con,
             Money(Decimal(1)),
             TransactionType.DONATION,
             ACC_POS_0,
-            "user",
+            user,
         )
         record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.DONATION,
             ACC_POS_0,
-            "user",
+            user,
         )
 
 
@@ -208,10 +212,10 @@ def test_undo_basic():
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
-            "user",
+            user,
             "xyz"
         )
-        result = undo_transaction(con, transaction.id, "admin")
+        result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(-1))
             and result.transaction_type
@@ -223,9 +227,9 @@ def test_undo_basic():
             Money(Decimal(-1)),
             TransactionType.ACCOUNTING_CORRECTION,
             ACC_POS_0,
-            "user",
+            user,
         )
-        result = undo_transaction(con, transaction.id, "admin")
+        result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(1))
             and result.transaction_type
@@ -236,9 +240,9 @@ def test_undo_basic():
             Money(Decimal(1)),
             TransactionType.DEPOSIT_TAKEN,
             ACC_POS_0,
-            "user",
+            user,
         )
-        result = undo_transaction(con, transaction.id, "admin")
+        result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(-1))
             and result.transaction_type
@@ -249,9 +253,9 @@ def test_undo_basic():
             Money(Decimal(-1)),
             TransactionType.DEPOSIT_RETURNED,
             ACC_POS_0,
-            "user",
+            user,
         )
-        result = undo_transaction(con, transaction.id, "admin")
+        result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(1))
             and result.transaction_type
@@ -262,18 +266,18 @@ def test_undo_basic():
             Money(Decimal(1)),
             TransactionType.DONATION,
             ACC_POS_0,
-            "user",
+            user,
         )
-        result = undo_transaction(con, transaction.id, "admin")
+        result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(-1))
             and result.transaction_type
             == TransactionType.DONATION
         )
         with pytest.raises(ValueError) as e:
-            undo_transaction(con, result.id, None)
+            undo_transaction(con, result.id, Actor(None))
         with pytest.raises(UserError) as e:
-            undo_transaction(con, uuid.uuid4(), "admin")
+            undo_transaction(con, uuid.uuid4(), admin)
         assert e.value.error.error_code == "UNDO_TRANSACTION_FAILED"
 
 

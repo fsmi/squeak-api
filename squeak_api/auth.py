@@ -1,4 +1,5 @@
-from typing import List, Set
+from collections.abc import Iterable, Sequence
+from typing import List, Optional, Set, Union
 
 from .permission import Permission
 from .utils.gql_annotations import gql_field, gql_type
@@ -20,22 +21,14 @@ class User:
         self.groups = groups
 
     @property
-    def permissions_set(self) -> Set[Permission]:
+    def permissions(self) -> Set[Permission]:
         from squeak_api import cfg
 
-        perms: Set[Permission] = set()
+        perms = cfg.auth.default_permissions.copy()
         for group in self.groups:
             perms.update(cfg.auth.permissions_for_group(group))
 
         return perms
-
-    @gql_field
-    def permissions(self) -> List[str]:
-        return [str(p) for p in self.permissions_set]
-
-    def serialize_permissions(self) -> List[str]:
-        # use p.name so that deserialization is possible via Permission[name]
-        return [p.name for p in self.permissions_set]
 
 
 @gql_type
@@ -46,3 +39,39 @@ class Credentials:
     def __init__(self, token: str, user: User):
         self.token = token
         self.user = user
+
+    @gql_field
+    def permissions(self) -> Sequence[Permission]:
+        return list(self.user.permissions)
+
+
+@gql_type
+class Actor:
+    user: Optional[User]
+
+    def __init__(self, user: Optional[User]):
+        self.user = user
+
+    @property
+    def permission_set(self) -> Set[Permission]:
+        from squeak_api import cfg
+
+        if self.user is not None:
+            return self.user.permissions
+        else:
+            return cfg.auth.default_permissions
+
+    @gql_field
+    def permissions(self) -> Sequence[Permission]:
+        return list(self.permission_set)
+
+    def has_permissions(
+        self,
+        permissions: Union[Iterable[Permission], Permission],
+    ) -> bool:
+        if isinstance(permissions, Permission):
+            permissions = {permissions}
+        else:
+            permissions = set(permissions)
+
+        return permissions.issubset(self.permission_set)

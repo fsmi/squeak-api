@@ -26,7 +26,7 @@ def login(
         payload: Dict[str, Any] = {
             "username": user.username,
             "displayName": user.display_name,
-            "permissions": user.serialize_permissions(),
+            "groups": user.groups,
         }
 
         expiry = cfg.auth.token_expiry

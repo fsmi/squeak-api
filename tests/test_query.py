@@ -8,14 +8,13 @@ import pytest
 from squeak_api import (Cursor, CursorKind, Money, OrderState, UploadState,
                         database)
 from squeak_api.config import RoundingMode
-from squeak_api.context import (GQLContext, Permission, UserContext,
-                                create_context)
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lectures,
                                  order_document, orders, uploads)
 from squeak_api.document import DocumentType
 from squeak_api.order import RequestState
+from squeak_api.permission import Permission
 from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
                                          createFilter, matchingClause)
 
@@ -23,6 +22,7 @@ from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_request, create_upload, setup_db)
 from .test_gql import to_data
+from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
@@ -72,13 +72,6 @@ def _restrict(
         return None
 
     return list(map(mapping, input))
-
-
-def _context(perm: Optional[Permission] = None) -> GQLContext:
-    permissions = []
-    if perm is not None:
-        permissions = [perm]
-    return create_context(UserContext(permissions))
 
 
 def _permission_denied(result) -> bool:
@@ -316,9 +309,9 @@ def test_lectures():
         }
         """
 
-    result = schema.execute_sync(query, context_value=_context()).data[
-        "lectures"
-    ]
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    ).data["lectures"]
 
     assert len(result) == 2
     assert {"id": str(LECTURE_0), "comment": None} in _restrict(
@@ -355,9 +348,9 @@ def test_examiners():
         }
         """
 
-    result = schema.execute_sync(query, context_value=_context()).data[
-        "examiners"
-    ]
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    ).data["examiners"]
 
     assert len(result) == 2
     assert {
@@ -397,7 +390,7 @@ def _price_query(
                   numOralExamDeposits: {num_oral_exam_deposits})
         }}
         """
-    context = create_context(UserContext(permissions))
+    context = context_with_permissions(permissions)
     return schema.execute_sync(query, context_value=context)
 
 
@@ -440,7 +433,8 @@ def test_orders_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_ORDERS_BY_ID)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
     ).data["ordersById"]
 
     assert _restrict(result, ["id", "tag", "state"]) == [
@@ -457,7 +451,9 @@ def test_orders_by_id():
         },
     ]
 
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    )
     assert _permission_denied(result)
 
     query = """
@@ -469,7 +465,8 @@ def test_orders_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_ORDERS_BY_ID)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
     )
     assert result.data is None
     assert len(result.errors) > 0
@@ -496,9 +493,9 @@ def test_documents_by_id():
         }}
         """
 
-    result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS_BY_ID)
-    ).data["documentsById"]
+    result = schema.execute_sync(query, context_value=context_with_permissions(
+        Permission.QUERY_DOCUMENTS_BY_ID
+    )).data["documentsById"]
 
     assert _restrict(result, ["id", "type"]) == [
         {
@@ -512,7 +509,9 @@ def test_documents_by_id():
         },
     ]
 
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    )
     assert _permission_denied(result)
 
     query = """
@@ -523,9 +522,9 @@ def test_documents_by_id():
         }
         """
 
-    result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS_BY_ID)
-    )
+    result = schema.execute_sync(query, context_value=context_with_permissions(
+        Permission.QUERY_DOCUMENTS_BY_ID
+    ))
     assert result.data is None
     assert len(result.errors) > 0
 
@@ -560,7 +559,7 @@ def _document_filter_query(
             }}
         }}
         """
-    context = create_context(UserContext(permissions))
+    context = context_with_permissions(permissions)
     return schema.execute_sync(query, context_value=context)
 
 
@@ -833,7 +832,10 @@ def _order_filter_query(
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=_context(permission))
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission)
+    )
 
 
 def test_orders():
@@ -919,7 +921,7 @@ def test_orders():
     assert o_cursor["cursor"] is None
 
     # permission
-    result = _order_filter_query('{tag: ""}', permission=None)
+    result = _order_filter_query('{tag: ""}', permission=[])
     assert _permission_denied(result)
 
     # error cases
@@ -965,7 +967,10 @@ def test_deposits_by_id():
 
     with override_config({'pricing.currency.minor_digits': 2}):
         result = schema.execute_sync(
-            query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
+            query,
+            context_value=context_with_permissions(
+                Permission.QUERY_DEPOSITS_BY_ID
+            ),
         ).data["depositsById"]
 
     assert _restrict(result, ["id", "tag", "value", "comment"]) == [
@@ -985,7 +990,9 @@ def test_deposits_by_id():
         None,
     ]
 
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    )
     assert _permission_denied(result)
 
     query = """
@@ -997,7 +1004,10 @@ def test_deposits_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DEPOSITS_BY_ID)
+        query,
+        context_value=context_with_permissions(
+            Permission.QUERY_DEPOSITS_BY_ID
+        ),
     )
     assert result.data is None
     assert len(result.errors) > 0
@@ -1023,7 +1033,10 @@ def _deposit_filter_query(
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=_context(permission))
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission)
+    )
 
 
 def test_deposits():
@@ -1098,7 +1111,7 @@ def test_deposits():
     assert d_cursor["cursor"] is None
 
     # permission
-    result = _deposit_filter_query('{tag: "c"}', permission=None)
+    result = _deposit_filter_query('{tag: "c"}', permission=[])
     assert _permission_denied(result)
 
     # error cases
@@ -1146,7 +1159,8 @@ def test_uploads_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_UPLOADS_BY_ID)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_UPLOADS_BY_ID),
     ).data["uploadsById"]
 
     assert _restrict(result, ["id", "tag"]) == [
@@ -1156,7 +1170,9 @@ def test_uploads_by_id():
         {"id": to_data(UPLOAD_1), "tag": to_data("c")},
     ]
 
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([]),
+    )
     assert _permission_denied(result)
 
     query = """
@@ -1168,7 +1184,8 @@ def test_uploads_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_UPLOADS_BY_ID)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_UPLOADS_BY_ID),
     )
     assert result.data is None
     assert len(result.errors) > 0
@@ -1194,7 +1211,10 @@ def _upload_filter_query(
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=_context(permission))
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission),
+    )
 
 
 def test_uploads():
@@ -1304,7 +1324,7 @@ def test_uploads():
     assert u_cursor["cursor"] is None
 
     # permission
-    result = _upload_filter_query('{tag: ""}', permission=None)
+    result = _upload_filter_query('{tag: ""}', permission=[])
     assert _permission_denied(result)
 
     # error cases
@@ -1356,7 +1376,10 @@ def test_exam_requests_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_REQUESTS_BY_ID)
+        query,
+        context_value=context_with_permissions(
+            Permission.QUERY_REQUESTS_BY_ID
+        ),
     ).data["examRequestsById"]
 
     assert _restrict(result, ["id", "state"]) == [
@@ -1366,7 +1389,9 @@ def test_exam_requests_by_id():
         {"id": to_data(REQUEST_0), "state": to_data(RequestState.NEW)},
     ]
 
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    )
     assert _permission_denied(result)
 
     query = """
@@ -1378,7 +1403,10 @@ def test_exam_requests_by_id():
         """
 
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_REQUESTS_BY_ID)
+        query,
+        context_value=context_with_permissions(
+            Permission.QUERY_REQUESTS_BY_ID
+        ),
     )
     assert result.data is None
     assert len(result.errors) > 0
@@ -1404,7 +1432,10 @@ def _request_filter_query(
             }}
         }}
         """
-    return schema.execute_sync(query, context_value=_context(permission))
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission),
+    )
 
 
 def test_exam_requests():
@@ -1483,7 +1514,7 @@ def test_exam_requests():
     assert r_cursor["cursor"] is None
 
     # permission
-    result = _request_filter_query("{ }", permission=None)
+    result = _request_filter_query("{ }", permission=[])
     assert _permission_denied(result)
 
     # error cases
@@ -1564,30 +1595,32 @@ def _is_masked(error):
 
 @pytest.mark.asyncio
 async def test_error_masking():
+    context = context_with_permissions([])
     # invalid query
     query = "{ invalid { id } }"
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(query, context_value=context)
     assert not _is_masked(result.errors[0])
 
     # invalid query
     query = "{ lectures { } }"
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(query, context_value=context)
     assert not _is_masked(result.errors[0])
 
     # invalid query
     query = "{ documents(cursor: null, filters: [0]) { id } }"
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(query, context_value=context)
     assert not _is_masked(result.errors[0])
 
     # missing permission
     query = "{ documents(cursor: null, filters: []) { results { id } } }"
-    result = schema.execute_sync(query, context_value=_context())
+    result = schema.execute_sync(query, context_value=context)
     assert not _is_masked(result.errors[0])
 
     # invalid filter
     query = "{ documents(cursor: null, filters: [{}]) { results { id } } }"
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_DOCUMENTS),
     )
     assert not _is_masked(result.errors[0])
 
@@ -1599,7 +1632,8 @@ async def test_error_masking():
         "{ results { id } } } "
     )
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_DOCUMENTS),
     )
     assert not _is_masked(result.errors[0])
 
@@ -1610,14 +1644,16 @@ async def test_error_masking():
         '{ results { id } } }'
     )
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_DOCUMENTS),
     )
     assert not _is_masked(result.errors[0])
 
     # syntactically invalid cursor
     query = '{ documents(cursor: "abc", filters: []) { results { id } } }'
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_DOCUMENTS),
     )
     assert not _is_masked(result.errors[0])
 
@@ -1627,7 +1663,8 @@ async def test_error_masking():
         '{ results { id } } }'
     )
     result = schema.execute_sync(
-        query, context_value=_context(Permission.QUERY_DOCUMENTS)
+        query,
+        context_value=context_with_permissions(Permission.QUERY_DOCUMENTS),
     )
     assert not _is_masked(result.errors[0])
 

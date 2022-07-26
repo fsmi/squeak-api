@@ -8,7 +8,7 @@ from sqlalchemy import select
 from squeak_api import database
 from squeak_api.accounting import (TransactionType, UndoOperation,
                                    record_transaction)
-from squeak_api.context import UserContext, create_context
+from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -18,11 +18,12 @@ from squeak_api.order import UploadState
 from squeak_api.permission import Permission
 from squeak_api.rewards import UploadRewardPolicy
 from squeak_api.scalars import DepositId, LectureId, Money
-from tests.utils.config import override_config
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_upload, setup_db)
+from .utils.auth import context_with_permissions
+from .utils.config import override_config
 
 ACCOUNTING_POSITION = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
@@ -49,9 +50,11 @@ _all_permissions = [p for p in Permission.__members__.values()]
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
+user = Actor(User("user", "name"))
+
 
 def _context():
-    return create_context(UserContext(_all_permissions, "user", "name"))
+    return context_with_permissions(_all_permissions, user.user)
 
 
 # use function scope to avoid interference of database values
@@ -166,7 +169,7 @@ async def test_undo_transaction():
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACCOUNTING_POSITION,
-            "user",
+            user,
             "xyz",
         )
         con.commit()
@@ -196,7 +199,7 @@ async def test_undo_transaction():
                 Money(Decimal(1)),
                 TransactionType.EXAM_PRINTED,
                 ACCOUNTING_POSITION,
-                "user",
+                user,
                 # the random uuid will make the undoing fail
                 undo_data={op: str(uuid.uuid4())},
             )
@@ -229,7 +232,7 @@ async def test_undo_transaction():
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACCOUNTING_POSITION,
-            "user",
+            user,
             undo_data={UndoOperation.DEPOSIT_DELETED: "invalid"},
         )
         con.commit()

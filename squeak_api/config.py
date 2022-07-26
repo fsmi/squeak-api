@@ -460,7 +460,7 @@ class PrintingConfig:
 @dataclass
 class AuthConfig:
     provider: AuthProvider
-    default_permissions: List[Permission]
+    default_permissions: Set[Permission]
     token_expiry: int
     mapping: Dict[str, Set[Permission]]
     subsections: Dict[str, Dict[str, Any]]
@@ -469,13 +469,13 @@ class AuthConfig:
         self,
         *,
         provider: AuthProvider,
-        default_permissions: List[Permission],
+        default_permissions: Iterable[Permission],
         token_expiry: int,
         mapping: Dict[str, Set[Permission]],
         subsections: Dict[str, Dict[str, Any]] = dict()
     ):
         self.provider = provider
-        self.default_permissions = default_permissions
+        self.default_permissions = set(default_permissions)
         self.token_expiry = token_expiry
         self.mapping = mapping
         self.subsections = subsections

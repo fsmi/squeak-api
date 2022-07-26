@@ -11,7 +11,7 @@ from strawberry.asgi.test import GraphQLTestClient
 from strawberry.schema import Schema
 
 from squeak_api import cfg, database
-from squeak_api.context import GQLContext, UserContext, create_context
+from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures, uploads)
@@ -26,6 +26,7 @@ from tests.test_db import (create_deposit, create_document, create_examiner,
 from tests.utils.config import override_config
 
 from .schematest import schema
+from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
@@ -52,16 +53,15 @@ long_string = "".join(["x" for x in range(0, 1000)])
 
 
 class GraphQLWithContext(GraphQL):
-    def __init__(self, schema: Schema, user_context: UserContext):
+    def __init__(self, schema: Schema):
         super().__init__(schema, graphiql=False)
-        self._user_context = user_context
 
     async def get_context(self, request, response=None) -> GQLContext:
-        return create_context(self._user_context)
+        all_permissions = [p for p in Permission.__members__.values()]
+        return context_with_permissions(all_permissions)
 
 
-_all_permissions = [p for p in Permission.__members__.values()]
-application = GraphQLWithContext(schema, UserContext(_all_permissions))
+application = GraphQLWithContext(schema)
 
 
 class UploadTestFileHandler(DefaultFileHandler):

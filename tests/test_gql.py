@@ -3,7 +3,6 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Optional
 
 import pytest
 import strawberry
@@ -14,19 +13,12 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         Semester, SemesterKind, SolutionType, UploadCursor,
                         UploadState, WrittenExam, WrittenExamType)
 from squeak_api.auth import User
-from squeak_api.context import GQLContext, UserContext, create_context
 from squeak_api.document import DocumentCursor, DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
 
+from .utils.auth import context_with_permissions
 from .utils.config import override_config
-
-
-def _context(perm: Optional[Permission] = None) -> GQLContext:
-    permissions = []
-    if perm is not None:
-        permissions = [perm]
-    return create_context(UserContext(permissions))
 
 
 # Different kinds of values are "serialized" in different ways by
@@ -330,7 +322,7 @@ def test_written_exam_response(
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(
-        query, context_value=_context()
+        query, context_value=context_with_permissions([])
     ).data["writtenExam"]
     assert (result["file"] is not None) == (file_exists and downloadable)
     del result["file"]
@@ -341,13 +333,18 @@ def test_written_exam_response(
         "internalComment":  to_data(written_exam._internal_comment),
     }
     result = schema.execute_sync(
-        query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+        query, context_value=context_with_permissions(
+            Permission.ACCESS_INTERNAL_DOCUMENT_DATA
+        ),
     ).data["writtenExam"]
     assert (result["file"] is not None) == file_exists
     del result["file"]
     assert result == expected_data
 
-    response = schema.execute_sync(query, context_value=_context())
+    response = schema.execute_sync(
+        query,
+        context_value=context_with_permissions([]),
+    )
     assert response.data["writtenExam"]["internalComment"] is None
     assert str(response.errors[0]).startswith("Access denied")
 
@@ -435,7 +432,7 @@ def test_oral_exam_response(
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(
-        query, context_value=_context()
+        query, context_value=context_with_permissions([])
     ).data["oralExam"]
     assert (result["file"] is not None) == (file_exists and downloadable)
     del result["file"]
@@ -446,13 +443,18 @@ def test_oral_exam_response(
         "internalComment":  to_data(oral_exam._internal_comment),
     }
     result = schema.execute_sync(
-        query, context_value=_context(Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+        query, context_value=context_with_permissions(
+            Permission.ACCESS_INTERNAL_DOCUMENT_DATA
+        ),
     ).data["oralExam"]
     assert (result["file"] is not None) == file_exists
     del result["file"]
     assert result == expected_data
 
-    response = schema.execute_sync(query, context_value=_context())
+    response = schema.execute_sync(
+        query,
+        context_value=context_with_permissions([]),
+    )
     assert response.data["oralExam"]["internalComment"] is None
     assert str(response.errors[0]).startswith("Access denied")
 
@@ -719,40 +721,34 @@ def test_exam_request():
 
 
 def test_user():
-    with override_config({
-        "auth.mapping": {"deposits": set([Permission.QUERY_DEPOSITS])},
-    }):
-        user = User(
-            username="john",
-            display_name="XYZ",
-            groups=["deposits"]
-        )
-        query = """
-            {
-                user {
-                    username
-                    displayName
-                    permissions
-                }
+    user = User(
+        username="john",
+        display_name="XYZ",
+    )
+    query = """
+        {
+            user {
+                username
+                displayName
             }
-            """
-        expected_data = {
-            "username":     to_data(user.username),
-            "displayName":  to_data(user.display_name),
-            "permissions":  [str(Permission.QUERY_DEPOSITS)],
         }
+        """
+    expected_data = {
+        "username":     to_data(user.username),
+        "displayName":  to_data(user.display_name),
+    }
 
-        @strawberry.type
-        class Query:
-            @strawberry.field
-            def user(self) -> User:
-                return user
+    @strawberry.type
+    class Query:
+        @strawberry.field
+        def user(self) -> User:
+            return user
 
-        schema = strawberry.Schema(query=Query, types=[])
+    schema = strawberry.Schema(query=Query, types=[])
 
-        # compare only the inner dict, so pytest can show a useful diff
-        result = schema.execute_sync(query).data["user"]
-        assert result == expected_data
+    # compare only the inner dict, so pytest can show a useful diff
+    result = schema.execute_sync(query).data["user"]
+    assert result == expected_data
 
 
 @pytest.mark.parametrize(

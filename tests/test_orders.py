@@ -3,7 +3,6 @@ import uuid
 import pytest
 
 from squeak_api import database
-from squeak_api.context import UserContext, create_context
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures,
                                  order_document, orders)
@@ -14,6 +13,7 @@ from tests.test_db import (create_document, create_examiner, create_lecture,
                            setup_db)
 
 from .schematest import schema
+from .utils.auth import context_with_permissions
 
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
@@ -30,7 +30,7 @@ _all_permissions = [p for p in Permission.__members__.values()]
 
 
 def _context():
-    return create_context(UserContext(_all_permissions))
+    return context_with_permissions(_all_permissions)
 
 
 ORDER_RESULT_QUERY = """
