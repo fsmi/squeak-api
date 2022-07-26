@@ -3,7 +3,7 @@ starlette == 0.17.1
 sqlalchemy >= 1.4.0
 pikepdf >= 4.2
 psycopg2
-pyjwt
+pyjwt >= 2.0
 
 # when using the LDAP authentication provider
 #python-ldap
