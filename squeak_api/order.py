@@ -263,6 +263,14 @@ class DocumentUpload:
     )
 
     @gql_field
+    async def reward_available(self, info: Info[GQLContext, Any]) -> bool:
+        """True if a reward may be paid out for this upload."""
+        if self._reward_available:
+            return await info.context.reward_available_for_upload.load(self.id)
+        else:
+            return False
+
+    @gql_field
     async def deposit(self, info: Info[GQLContext, Any]) -> Optional[Deposit]:
         """
         The associated deposit, or null if none is specified.
@@ -286,6 +294,7 @@ class DocumentUpload:
         state: UploadState,
         created: datetime.datetime,
         deposit_available: bool,
+        reward_available: bool,
     ):
         assert (
             isinstance(id, UUID)
@@ -293,12 +302,14 @@ class DocumentUpload:
             and isinstance(state, UploadState)
             and isinstance(created, datetime.datetime)
             and isinstance(deposit_available, bool)
+            and isinstance(reward_available, bool)
         )
         self.id = id
         self.tag = tag
         self.state = state
         self.created = created
         self.deposit_available = deposit_available
+        self._reward_available = reward_available
 
     @staticmethod
     def from_db(row: Any) -> DocumentUpload:
@@ -308,6 +319,7 @@ class DocumentUpload:
             UploadState.from_db_str(row.state),
             row.created,
             row.deposit_available,
+            row.reward_available,
         )
 
 

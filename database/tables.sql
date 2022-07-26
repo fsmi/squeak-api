@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 	user_identifier varchar(255),
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	deposit_available boolean DEFAULT true NOT NULL,
+	reward_available boolean DEFAULT true NOT NULL,
 	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );

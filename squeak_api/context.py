@@ -10,7 +10,7 @@ from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
-               Lecture, LectureId, OrderId, RequestId, UploadId, cfg)
+               Lecture, LectureId, OrderId, RequestId, UploadId, cfg, database)
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
                       load_document_of_request, load_document_of_upload,
@@ -66,6 +66,7 @@ class GQLContext:
     document_of_upload: DataLoader[UploadId, Document]
     document_of_request: DataLoader[RequestId, Document]
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
+    reward_available_for_upload: DataLoader[UploadId, bool]
 
 
 def create_context(user: UserContext) -> GQLContext:
@@ -96,7 +97,19 @@ def create_context(user: UserContext) -> GQLContext:
             for d_id in keys
         ]
 
+    # available rewards are determined by the according plugin
+    async def load_reward_for_upload(
+        keys: List[UploadId]
+    ) -> List[bool]:
+        with database.connect() as connection:
+            result = cfg.rewards.reward_policy.reward_available(
+                connection, keys
+            )
+            assert len(keys) == len(result)
+            return result
+
     faculty_of_document = DataLoader(load_fn=load_faculty_of_document)
+    reward_available_for_upload = DataLoader(load_fn=load_reward_for_upload)
 
     return GQLContext(
         user,
@@ -113,6 +126,7 @@ def create_context(user: UserContext) -> GQLContext:
         document_of_upload,
         document_of_request,
         deposit_of_upload,
+        reward_available_for_upload,
     )
 
 

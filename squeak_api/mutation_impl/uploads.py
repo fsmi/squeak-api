@@ -108,6 +108,7 @@ def _create_upload(
                     "deposit_id": deposit,
                     "user_identifier": tag,
                     "deposit_available": True,
+                    "reward_available": True,
                 }
             ).returning(uploads.c.upload_id)
             upload_id = connection.execute(stmt).scalar_one()
@@ -290,6 +291,7 @@ def _read_upload_from_db(
             uploads_unified.c.state,
             uploads_unified.c.created,
             uploads_unified.c.deposit_available,
+            uploads_unified.c.reward_available,
         )
         .select_from(uploads_unified)
         .where(uploads_unified.c.upload_id == upload_id)

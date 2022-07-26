@@ -169,6 +169,7 @@ def create_upload(
     user_identifier: Optional[str] = None,
     created: datetime = datetime.now(),
     deposit_available: bool = True,
+    reward_available: bool = True,
 ):
     return {
         "upload_id": upload_id,
@@ -178,6 +179,7 @@ def create_upload(
         "user_identifier": user_identifier,
         "created": created,
         "deposit_available": deposit_available,
+        "reward_available": reward_available,
     }
 
 

@@ -623,13 +623,14 @@ def test_deposit(tag, value, comment):
     assert result == expected_data
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "tag",
     [("abc"), ("123"), (None)],
 )
-def test_upload(tag):
+async def test_upload(tag):
     upload = DocumentUpload(
-        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now(), True
+        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now(), True, False
     )
     query = """
         {
@@ -639,6 +640,7 @@ def test_upload(tag):
                 state
                 created
                 depositAvailable
+                rewardAvailable
             }
         }
         """
@@ -648,6 +650,7 @@ def test_upload(tag):
         "state":            to_data(upload.state),
         "created":          to_data(upload.created),
         "depositAvailable": to_data(upload.deposit_available),
+        "rewardAvailable":  to_data(False),
     }
 
     @strawberry.type
@@ -659,7 +662,7 @@ def test_upload(tag):
     schema = strawberry.Schema(query=Query, types=[WrittenExam])
 
     # compare only the inner dict, so pytest can show a useful diff
-    result = schema.execute_sync(query).data["upload"]
+    result = (await schema.execute(query)).data["upload"]
     assert result == expected_data
 
 

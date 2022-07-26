@@ -425,7 +425,7 @@ async def test_gql_query():
         @strawberry.field
         def upload(self) -> DocumentUpload:
             return DocumentUpload(
-                UPLOAD_1, None, UploadState.PENDING, datetime.now(), True
+                UPLOAD_1, None, UploadState.PENDING, datetime.now(), True, True
             )
 
         @strawberry.field
@@ -476,6 +476,7 @@ async def test_gql_query():
                 deposit {
                     id
                 }
+                rewardAvailable
             }
             request {
                 document {
@@ -523,6 +524,7 @@ async def test_gql_query():
         assert result["upload"] == {
             "document": {"id": str(DOCUMENT_2)},
             "deposit": {"id": str(DEPOSIT_0)},
+            "rewardAvailable": False,
         }
         assert result["request"] == {
             "document": {"id": str(DOCUMENT_1)},
