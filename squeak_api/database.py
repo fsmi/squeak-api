@@ -63,6 +63,7 @@ accounting_positions = Table("accounting_positions", _metadata)
 uploads_unified = Table("uploads_unified", _metadata)
 order_lecture = Table("order_lecture", _metadata)
 order_examiner = Table("order_examiner", _metadata)
+upload_lecture = Table("upload_lecture", _metadata)
 
 # Rename view: we usually don't want deleted deposits.
 # Note that the view is updatable, thus we only need the original table
