@@ -30,6 +30,7 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_lectures_of_order)
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
+from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DocumentId
 
 from .test_db import (create_deposit, create_document, create_examiner,
@@ -445,6 +446,7 @@ async def test_gql_query():
                     faculty {
                         id
                     }
+                    availableRewards
                 }
                 examiners {
                     id
@@ -487,6 +489,7 @@ async def test_gql_query():
         """
 
     with override_config({
+        "rewards.reward_policy": NoRewards({}),
         "pricing.price.per_order": Money(Decimal(1)),
         "pricing.price.per_document": Money(Decimal("0.2")),
         "pricing.price.per_page": Money(Decimal("0.02")),
@@ -506,6 +509,7 @@ async def test_gql_query():
                     "id": str(LECTURE_0),
                     "aliases": ["Grundbegriffe"],
                     "faculty": {"id": str(FACULTY_0)},
+                    "availableRewards": [],
                 }
             ],
             "examiners": [{"id": str(EXAMINER_0)}],

@@ -11,6 +11,7 @@ from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
                Lecture, LectureId, OrderId, RequestId, UploadId, cfg, database)
+from .document import DocumentType
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_aliases_of_lecture, load_deposit_of_upload,
                       load_document_of_request, load_document_of_upload,
@@ -58,6 +59,7 @@ class GQLContext:
     faculty_of_document: DataLoader[DocumentId, Faculty]
     aliases_of_lecture: DataLoader[LectureId, List[str]]
     faculty_of_lecture: DataLoader[LectureId, Faculty]
+    rewards_of_lecture: DataLoader[LectureId, List[DocumentType]]
     documents_of_order: DataLoader[OrderId, List[Document]]
     lectures_of_order: DataLoader[OrderId, List[Lecture]]
     examiners_of_order: DataLoader[OrderId, List[Examiner]]
@@ -108,8 +110,19 @@ def create_context(user: UserContext) -> GQLContext:
             assert len(keys) == len(result)
             return result
 
+    async def load_rewards_of_lecture(
+        keys: List[LectureId]
+    ) -> List[List[DocumentType]]:
+        with database.connect() as connection:
+            result = cfg.rewards.reward_policy.rewards_for_lectures(
+                connection, keys
+            )
+            assert len(keys) == len(result)
+            return result
+
     faculty_of_document = DataLoader(load_fn=load_faculty_of_document)
     reward_available_for_upload = DataLoader(load_fn=load_reward_for_upload)
+    rewards_of_lecture = DataLoader(load_fn=load_rewards_of_lecture)
 
     return GQLContext(
         user,
@@ -118,6 +131,7 @@ def create_context(user: UserContext) -> GQLContext:
         faculty_of_document,
         aliases_of_lecture,
         faculty_of_lecture,
+        rewards_of_lecture,
         documents_of_order,
         lectures_of_order,
         examiners_of_order,

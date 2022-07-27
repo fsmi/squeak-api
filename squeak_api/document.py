@@ -422,6 +422,17 @@ class Lecture:
     async def faculty(self, info: Info[GQLContext, Any]) -> Faculty:
         return await info.context.faculty_of_lecture.load(self.id)
 
+    @gql_field
+    async def available_rewards(
+        self, info: Info[GQLContext, Any]
+    ) -> List[DocumentType]:
+        """
+        Returns all document types for which a reward is currently available
+        for this lecture.
+        """
+
+        return await info.context.rewards_of_lecture.load(self.id)
+
     def __init__(
         self,
         id: LectureId,
