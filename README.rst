@@ -40,8 +40,8 @@ Thus, we need to create the local user in psql:
     CREATE USER <local user> CREATEDB;
 
 
-Setup for Test Server
-=====================
+Setup for Local Test Server
+===========================
 
 First, all Python dependencies of the server need to be installed.
 Additionally, we use uvicorn to start a test server.
@@ -55,7 +55,7 @@ The dependencies can be installed with pip:
 Next, we need to configure the test setup for the database as described in the according section.
 
 To start the server, a value for the secret key and dsn must be available in the configuration file.
-For this, add a file :code:`squeak_api/config.cfg` with the following content:
+For this, add a file :code:`config.cfg` to the current folder with the following content:
 
 .. code::
 
@@ -82,6 +82,21 @@ To verify that the server is working, we can send a test request with curl:
   curl --header "Content-Type: application/json" --data '{"query": "{ config { siteName } }"}' http://127.0.0.1:8000
 
 The answer should look like this: :code:`{"data":{"config":{"siteName":"Squeak"}}}`
+
+For most queries, the server also requires a working database:
+
+.. code::
+
+  psql dbname=postgres -c "CREATE DATABASE squeak_test;"
+
+After the database is created, we need to initialize the schema:
+
+.. code::
+
+  psql dbname=squeak_test
+  \i database/types.sql
+  \i database/tables.sql
+  \i database/views.sql
 
 
 Contributing
