@@ -2,7 +2,6 @@ from shutil import which
 
 import pytest
 
-from squeak_api.auth_providers.ldap import LDAPAuthProvider
 from squeak_api.error import UserError
 
 
@@ -70,6 +69,9 @@ def create_ldap_server():
 
 
 def get_ldap_provider(host):
+    pytest.importorskip("ldap")
+    from squeak_api.auth_providers.ldap import LDAPAuthProvider
+
     return LDAPAuthProvider({
         "ldap": {
             "host": host,
