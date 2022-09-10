@@ -137,6 +137,21 @@ def test_transaction_signs():
             ACC_POS_0,
             "user",
         )
+        with pytest.raises(ValueError):
+            record_transaction(
+                con,
+                Money(Decimal(1)),
+                TransactionType.REWARD,
+                ACC_POS_0,
+                "user",
+            )
+        record_transaction(
+            con,
+            Money(Decimal(-1)),
+            TransactionType.REWARD,
+            ACC_POS_0,
+            "user",
+        )
         record_transaction(
             con,
             Money(Decimal(1)),

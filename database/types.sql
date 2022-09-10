@@ -38,6 +38,7 @@ CREATE TYPE transaction_type AS ENUM (
 	'exam_printed',
 	'deposit_taken',
 	'deposit_returned',
+	'reward',
 	'accounting_correction',
 	'donation'
 );

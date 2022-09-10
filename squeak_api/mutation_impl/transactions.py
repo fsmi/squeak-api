@@ -15,7 +15,8 @@ from squeak_api.accounting import (Transaction, TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits,
-                                 insert_if_not_empty, lectures, uploads)
+                                 insert_if_not_empty, lectures, upload_lecture,
+                                 uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, UserError, map_error,
@@ -30,6 +31,7 @@ transaction_errors = (GeneralError,)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, GeneralError)
+payout_reward_errors = (InvalidIdError, GeneralError)
 
 
 def _get_lectures_of_deposit(
@@ -49,6 +51,27 @@ def _get_lectures_of_deposit(
             )
         )
         .where(deposit_lecture.c.deposit_id == deposit_id)
+    )
+    return [Lecture.from_db(row) for row in connection.execute(stmt)]
+
+
+def _get_lectures_of_upload(
+    connection: Connection, upload_id: UploadId
+) -> List[Lecture]:
+    stmt = (
+        select(
+            lectures.c.lecture_id,
+            lectures.c.name,
+            lectures.c.validated,
+            lectures.c.comment,
+        )
+        .select_from(
+            lectures.join(
+                upload_lecture,
+                lectures.c.lecture_id == upload_lecture.c.lecture_id,
+            )
+        )
+        .where(upload_lecture.c.upload_id == upload_id)
     )
     return [Lecture.from_db(row) for row in connection.execute(stmt)]
 
@@ -282,4 +305,70 @@ def return_deposit(
             invalid_id = InvalidIdError(DataKind.DEPOSIT, deposit_id)
             return map_error(
                 e, return_deposit_errors, {NoResultFound: invalid_id}
+            )
+
+
+@possible_errors(error_codes=["INVALID_ID", "REWARD_INVALID"])
+def payout_reward(
+    context: GQLContext,
+    upload_id: UploadId,
+    accounting_position_id: AccountingPositionId,
+    force: bool,
+) -> Transaction | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = (
+                select(
+                    uploads.c.reward_available,
+                    uploads.c.state,
+                    uploads.c.user_identifier,
+                )
+                .select_from(uploads)
+                .where(uploads.c.upload_id == upload_id)
+            )
+            row = connection.execute(stmt).one()
+
+            # determine whether reward is valid
+            [available_by_policy] = cfg.rewards.reward_policy.reward_available(
+                connection, [upload_id]
+            )
+            reward_is_valid = (
+                row.reward_available and available_by_policy and (
+                    force
+                    or UploadState.from_db_str(row.state)
+                    != UploadState.REJECTED
+                )
+            )
+            if not reward_is_valid:
+                raise UserError(GeneralError("REWARD_INVALID"))
+
+            # apply the update to the upload
+            stmt = uploads.update(
+                uploads.c.upload_id == upload_id,
+                values={"reward_available": False},
+            )
+            connection.execute(stmt)
+
+            value = cfg.rewards.reward_policy.reward_value(
+                connection, upload_id
+            ).inversed()
+            lecture_list = _get_lectures_of_upload(connection, upload_id)
+            result = record_transaction(
+                connection,
+                value,
+                TransactionType.REWARD,
+                accounting_position_id,
+                context.user.username,
+                row.user_identifier,
+                lecture_list,
+                {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
+            )
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(
+                e, payout_reward_errors, {NoResultFound: invalid_id}
             )

@@ -16,6 +16,7 @@ from squeak_api.database import (accounting_positions, all_deposits,
 from squeak_api.error import DataKind
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
+from squeak_api.rewards import UploadRewardPolicy
 from squeak_api.scalars import DepositId, LectureId, Money
 from tests.utils.config import override_config
 
@@ -720,3 +721,149 @@ async def test_undo_return_deposit():
 
         response = await undo_query(undo3)
         assert _deposit_deleted(con, DEPOSIT_1)
+
+
+async def reward_query(upload_id, force=False, pos=ACCOUNTING_POSITION):
+    upload_id_str = "null"
+    if upload_id:
+        upload_id_str = f'"{str(upload_id)}"'
+    query = f"""
+        mutation {{
+            payoutReward(uploadId: {upload_id_str},
+                         accountingPositionId: "{str(pos)}",
+                         force: {str(force).lower()}) {{
+                ... on Transaction {{
+                    id
+                    value
+                    transactionType
+                    timestamp
+                    associatedTag
+                    lectures {{
+                        id
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+class RewardTestPolicy(UploadRewardPolicy):
+    def __init__(self, config):
+        pass
+
+    def rewards_for_lectures(self, connection, lecture_ids):
+        pass
+
+    def reward_available(self, connection, upload_ids):
+        return [u_id != UPLOAD_2 for u_id in upload_ids]
+
+    def reward_value(self, connection, upload_id):
+        if upload_id == UPLOAD_0:
+            return Money(Decimal(1))
+        return Money(Decimal(2))
+
+
+@pytest.mark.asyncio
+async def test_payout_reward():
+    with override_config({
+        "rewards.reward_policy": RewardTestPolicy(None)
+    }), database.connect() as con:
+        con.execute(
+            uploads.insert(),
+            [
+                create_upload(UPLOAD_0, DOCUMENT_0, user_identifier="0"),
+                create_upload(
+                    UPLOAD_1, DOCUMENT_1, state=UploadState.REJECTED
+                ),
+                create_upload(UPLOAD_2, DOCUMENT_2),
+            ],
+        )
+        con.commit()
+
+        random_id = uuid.uuid4()
+
+        # invalid ids
+        response = await reward_query(random_id)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(random_id)
+        assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = await reward_query(UPLOAD_0, pos=random_id)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(random_id)
+        assert error["dataKind"] == DataKind.ACCOUNTING_POSITION.name
+
+        # usual cases
+        response = await reward_query(UPLOAD_0)
+        result = response.data["payoutReward"]
+        assert result["value"] == Money(Decimal(-1)).serialize()
+        assert result["transactionType"] == TransactionType.REWARD.name
+        assert result["associatedTag"] == "0"
+        assert result["lectures"] == [{"id": str(LECTURE_0)}]
+
+        response = await reward_query(UPLOAD_1)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "REWARD_INVALID"
+
+        response = await reward_query(UPLOAD_1, True)
+        result = response.data["payoutReward"]
+        assert result["value"] == Money(Decimal(-2)).serialize()
+        assert result["transactionType"] == TransactionType.REWARD.name
+        assert result["associatedTag"] is None
+        assert result["lectures"] == [{"id": str(LECTURE_1)}]
+
+        response = await reward_query(UPLOAD_0)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "REWARD_INVALID"
+
+        response = await reward_query(UPLOAD_2)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "REWARD_INVALID"
+
+        response = await reward_query(UPLOAD_2, True)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "REWARD_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_undo_reward():
+    with override_config({
+        "rewards.reward_policy": RewardTestPolicy(None)
+    }), database.connect() as con:
+        con.execute(
+            uploads.insert(),
+            [create_upload(UPLOAD_0, DOCUMENT_0)],
+        )
+        con.commit()
+
+        response = await reward_query(UPLOAD_0)
+        return1 = response.data["payoutReward"]["id"]
+
+        response = await undo_query(return1)
+        undo1 = response.data["undoTransaction"]["id"]
+
+        response = await undo_query(undo1)
+        undo2 = response.data["undoTransaction"]["id"]
+
+        # reward not available
+        response = await reward_query(UPLOAD_0)
+        error = response.data["payoutReward"]
+        assert error["errorCode"] == "REWARD_INVALID"
+
+        response = await undo_query(undo2)
+
+        # reward available again
+        response = await reward_query(UPLOAD_0)
+        result = response.data["payoutReward"]
+        assert result["value"] == Money(Decimal(-1)).serialize()

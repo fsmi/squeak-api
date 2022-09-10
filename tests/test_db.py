@@ -346,6 +346,7 @@ def test_transaction_type_values():
         "exam_printed": TransactionType.EXAM_PRINTED,
         "deposit_taken": TransactionType.DEPOSIT_TAKEN,
         "deposit_returned": TransactionType.DEPOSIT_RETURNED,
+        "reward": TransactionType.REWARD,
         "accounting_correction": TransactionType.ACCOUNTING_CORRECTION,
         "donation": TransactionType.DONATION,
     }

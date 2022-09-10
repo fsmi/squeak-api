@@ -274,6 +274,13 @@ define_error(
     client_notes="For published documents, updateDocumentData must be used."
 )
 define_error(
+    "REWARD_INVALID",
+    GeneralError,
+    "Reward payout not possible: Either there is no reward available for the "
+    "upload or the upload is rejected.",
+    client_notes='The "force" option allows a payout for a rejected upload.'
+)
+define_error(
     "INTERNAL_AUTHENTICATION",
     GeneralError,
     "Internal error during authentication. The authentication "

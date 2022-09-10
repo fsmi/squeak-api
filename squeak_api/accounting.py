@@ -33,12 +33,14 @@ class TransactionType(Enum):
     EXAM_PRINTED = "EXAM_PRINTED"
     DEPOSIT_TAKEN = "DEPOSIT_TAKEN"
     DEPOSIT_RETURNED = "DEPOSIT_RETURNED"
+    REWARD = "REWARD"
     ACCOUNTING_CORRECTION = "ACCOUNTING_CORRECTION"
     DONATION = "DONATION"
 
     def applies_taxes(self) -> bool:
         return self in [
             TransactionType.EXAM_PRINTED,
+            TransactionType.REWARD,
             TransactionType.ACCOUNTING_CORRECTION,
         ]
 
@@ -52,7 +54,10 @@ class TransactionType(Enum):
                     "Value must be non-negative "
                     f"for transaction of type {self.name}"
                 )
-        elif self == TransactionType.DEPOSIT_RETURNED:
+        elif (
+            self == TransactionType.DEPOSIT_RETURNED
+            or self == TransactionType.REWARD
+        ):
             if money.value > 0:
                 raise ValueError(
                     "Value must be non-positive "
@@ -66,6 +71,8 @@ class TransactionType(Enum):
             return "deposit_taken"
         elif self == TransactionType.DEPOSIT_RETURNED:
             return "deposit_returned"
+        elif self == TransactionType.REWARD:
+            return "reward"
         elif self == TransactionType.ACCOUNTING_CORRECTION:
             return "accounting_correction"
         else:
@@ -80,6 +87,8 @@ class TransactionType(Enum):
             return TransactionType.DEPOSIT_TAKEN
         elif val == "deposit_returned":
             return TransactionType.DEPOSIT_RETURNED
+        elif val == "reward":
+            return TransactionType.REWARD
         elif val == "accounting_correction":
             return TransactionType.ACCOUNTING_CORRECTION
         elif val == "donation":
@@ -164,6 +173,8 @@ class UndoOperation(Enum):
 
     DEPOSIT_AVAILABLE = "DEPOSIT_AVAILABLE"
     DEPOSIT_UNAVAILABLE = "DEPOSIT_UNAVAILABLE"
+    REWARD_AVAILABLE = "REWARD_AVAILABLE"
+    REWARD_UNAVAILABLE = "REWARD_UNAVAILABLE"
     DEPOSIT_DELETED = "DEPOSIT_DELETED"
     DEPOSIT_RESTORED = "DEPOSIT_RESTORED"
 
@@ -193,6 +204,30 @@ class UndoOperation(Enum):
                     uploads.c.deposit_available != available,
                 )
                 .values(deposit_available=available)
+                # return id so we can check whether the update was successful
+                .returning(uploads.c.upload_id)
+            )
+            connection.execute(stmt).one()
+            return inverse, value
+
+        elif self in [
+            UndoOperation.REWARD_AVAILABLE,
+            UndoOperation.REWARD_UNAVAILABLE,
+        ]:
+            upload_id = UUID(value)
+            if self == UndoOperation.REWARD_AVAILABLE:
+                available = True
+                inverse = UndoOperation.REWARD_UNAVAILABLE
+            else:
+                available = False
+                inverse = UndoOperation.REWARD_AVAILABLE
+            stmt = (
+                uploads.update()
+                .where(
+                    uploads.c.upload_id == upload_id,
+                    uploads.c.reward_available != available,
+                )
+                .values(reward_available=available)
                 # return id so we can check whether the update was successful
                 .returning(uploads.c.upload_id)
             )

@@ -90,6 +90,10 @@ ReturnDepositResult: Any = strawberry.union(
     "ReturnDepositResult",
     types=(Transaction,) + transactions.return_deposit_errors,
 )
+PayoutRewardResult: Any = strawberry.union(
+    "PayoutRewardResult",
+    types=(Transaction,) + transactions.payout_reward_errors,
+)
 
 
 @gql_type
@@ -504,4 +508,29 @@ class Mutation:
         """
         return transactions.return_deposit(
             info.context, deposit_id, upload_id, accounting_position_id, force
+        )
+
+    @gql_mutation(perm=Permission.PAYOUT_REWARDS,
+                  impl=transactions.payout_reward)
+    def payout_reward(
+        self,
+        info: Info[GQLContext, Any],
+        upload_id: UploadId,
+        accounting_position_id: AccountingPositionId,
+        force: bool = False,
+    ) -> ReturnDepositResult:
+        """
+        Payout of a reward. A reward is always tied to an upload and available
+        only once for each upload (and only if permitted by the reward policy
+        of the server). Also creates an according transaction.
+
+        If the state of the upload is REJECTED, the server will per default
+        return an error. This can be ignored by setting "force" to true.
+        Note that clients should only use this option after displaying an
+        explicit warning to the user.
+
+        Returns the created transaction or an according error.
+        """
+        return transactions.payout_reward(
+            info.context, upload_id, accounting_position_id, force
         )
