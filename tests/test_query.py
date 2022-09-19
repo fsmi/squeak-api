@@ -1472,7 +1472,7 @@ def test_comparison_clause():
     filter = createFilter(
         comparisonClause(deposits.c.value, 500, FilterOperator.GREATER_EQUAL)
     )
-    assert _deposit_query_for_filter(filter) == [DEPOSIT_2, DEPOSIT_3]
+    assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
     filter = createFilter(
         comparisonClause(deposits.c.value, 150, FilterOperator.LESS_EQUAL)
     )
@@ -1485,7 +1485,7 @@ def test_matching_clause():
     filter = createFilter(matchingClause(deposits.c.user_identifier, "abc"))
     assert len(_deposit_query_for_filter(filter)) == 0
     filter = createFilter(matchingClause(deposits.c.user_identifier, ""))
-    assert len(_deposit_query_for_filter(filter)) == 4
+    assert len(_deposit_query_for_filter(filter)) == 3
     filter = createFilter(matchingClause(deposits.c.user_identifier, "c"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0, DEPOSIT_2]
     filter = createFilter(matchingClause(deposits.c.user_identifier, "%"))

@@ -9,10 +9,10 @@ from squeak_api import database
 from squeak_api.accounting import (TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import UserContext, create_context
-from squeak_api.database import (accounting_positions, deposit_lecture,
-                                 deposits, document_examiner, document_lecture,
-                                 documents, examiners, faculties, lectures,
-                                 uploads)
+from squeak_api.database import (accounting_positions, all_deposits,
+                                 deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lectures, uploads)
 from squeak_api.error import DataKind
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
@@ -36,6 +36,7 @@ EXAMINER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 DEPOSIT_2 = uuid.uuid4()
+DEPOSIT_3 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
@@ -118,6 +119,7 @@ def setup_data():
                 create_deposit(
                     DEPOSIT_2, None, "c", value=Money(Decimal(3)).to_db()
                 ),
+                create_deposit(DEPOSIT_3, None, deleted=True),
             ],
         )
         con.execute(
@@ -126,6 +128,7 @@ def setup_data():
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
                 {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_3, "lecture_id": LECTURE_0},
             ],
         )
         con.commit()
@@ -307,9 +310,9 @@ async def test_donation_accounting_correction():
 
 def _deposit_deleted(con, deposit_id):
     stmt = (
-        select(deposits.c.deleted)
-        .select_from(deposits)
-        .where(deposits.c.deposit_id == deposit_id)
+        select(all_deposits.c.deleted)
+        .select_from(all_deposits)
+        .where(all_deposits.c.deposit_id == deposit_id)
     )
     return con.execute(stmt).scalar_one()
 
@@ -484,6 +487,12 @@ async def test_update_deposit():
     error = response.data["updateDeposit"]
     assert error["errorCode"] == "STRING_TOO_LARGE"
 
+    # deleted deposit
+    response = await update_deposit_query(DEPOSIT_3, "x", [LECTURE_0])
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "DEPOSIT"
+
 
 async def return_deposit_query(
     deposit_id, upload_id, force=False, pos=ACCOUNTING_POSITION
@@ -521,6 +530,23 @@ async def return_deposit_query(
     return await schema.execute(query, context_value=_context())
 
 
+async def get_deposit_of_upload(upload_id):
+    query = f"""
+        {{
+            uploadsById(ids: ["{str(upload_id)}"]) {{
+                deposit {{
+                    id
+                }}
+            }}
+        }}
+    """
+    result = await schema.execute(query, context_value=_context())
+    [upload] = result.data["uploadsById"]
+    if upload["deposit"]:
+        return upload["deposit"]["id"]
+    return None
+
+
 @pytest.mark.asyncio
 async def test_return_deposit_basic():
     with database.connect() as con:
@@ -543,6 +569,7 @@ async def test_return_deposit_basic():
         )
         assert result["associatedTag"] == "a"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
+        assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
         response = await return_deposit_query(DEPOSIT_1, None, True)
         result = response.data["returnDeposit"]
@@ -595,6 +622,12 @@ async def test_return_deposit_invalid_input():
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(random_id)
     assert error["dataKind"] == DataKind.ACCOUNTING_POSITION.name
+
+    response = await return_deposit_query(DEPOSIT_3, None, True)
+    error = response.data["returnDeposit"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(DEPOSIT_3)
+    assert error["dataKind"] == DataKind.DEPOSIT.name
 
 
 @pytest.mark.asyncio
@@ -651,27 +684,31 @@ async def test_undo_return_deposit():
     with database.connect() as con:
         con.execute(
             uploads.insert(),
-            [create_upload(UPLOAD_0, DOCUMENT_0)],
+            [create_upload(UPLOAD_0, DOCUMENT_0, DEPOSIT_0)],
         )
         con.commit()
 
         # return with upload
         response = await return_deposit_query(DEPOSIT_0, UPLOAD_0)
         return1 = response.data["returnDeposit"]["id"]
+        assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
         response = await undo_query(return1)
         undo1 = response.data["undoTransaction"]["id"]
         assert _deposit_available(con, UPLOAD_0)
         assert not _deposit_deleted(con, DEPOSIT_0)
+        assert (await get_deposit_of_upload(UPLOAD_0)) == str(DEPOSIT_0)
 
         response = await undo_query(undo1)
         undo2 = response.data["undoTransaction"]["id"]
         assert not _deposit_available(con, UPLOAD_0)
         assert _deposit_deleted(con, DEPOSIT_0)
+        assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
         response = await undo_query(undo2)
         assert _deposit_available(con, UPLOAD_0)
         assert not _deposit_deleted(con, DEPOSIT_0)
+        assert (await get_deposit_of_upload(UPLOAD_0)) == str(DEPOSIT_0)
 
         # return without upload
         response = await return_deposit_query(DEPOSIT_1, None, force=True)

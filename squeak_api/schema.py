@@ -2,8 +2,8 @@ import datetime
 from typing import Any, Iterable, List, Optional, Tuple
 
 import strawberry
-from sqlalchemy import (and_, desc, func, not_, or_,  # type: ignore[import]
-                        select, text)
+from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
+                        text)
 from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from strawberry.types.info import Info
@@ -410,10 +410,7 @@ class Query:
                     deposits.c.comment,
                 )
                 .select_from(deposits)
-                .where(
-                    deposits.c.deposit_id.in_(ids),
-                    not_(deposits.c.deleted),
-                )
+                .where(deposits.c.deposit_id.in_(ids))
             )
             result = connection.execute(stmt)
 
@@ -473,7 +470,7 @@ class Query:
                         deposits.c.deposit_id == deposit_lecture.c.deposit_id,
                     )
                 )
-                .where(condition, not_(deposits.c.deleted))
+                .where(condition)
                 .order_by(desc(deposits.c.created), deposits.c.deposit_id)
             )
             rows, count = _execute_with_count(connection, stmt, limit)

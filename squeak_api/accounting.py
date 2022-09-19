@@ -16,7 +16,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from . import cfg
-from .database import deposits, transactions, uploads
+from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
 from .scalars import AccountingPositionId, Money
@@ -212,14 +212,14 @@ class UndoOperation(Enum):
                 deleted = False
                 inverse = UndoOperation.DEPOSIT_DELETED
             stmt = (
-                deposits.update()
+                all_deposits.update()
                 .where(
-                    deposits.c.deposit_id == deposit_id,
-                    deposits.c.deleted != deleted,
+                    all_deposits.c.deposit_id == deposit_id,
+                    all_deposits.c.deleted != deleted,
                 )
                 .values(deleted=deleted)
                 # return id so we can check whether the update was successful
-                .returning(deposits.c.deposit_id)
+                .returning(all_deposits.c.deposit_id)
             )
             connection.execute(stmt).one()
             return inverse, value

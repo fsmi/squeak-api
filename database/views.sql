@@ -5,6 +5,10 @@ CREATE VIEW uploads_unified AS
         LEFT OUTER JOIN deposits USING (deposit_id);
 
 
+CREATE VIEW active_deposits AS
+    SELECT * FROM deposits WHERE NOT deposits.deleted;
+
+
 CREATE VIEW order_lecture AS
     SELECT DISTINCT order_id, lecture_id
     FROM order_document

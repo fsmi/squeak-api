@@ -43,7 +43,8 @@ faculties = Table("faculties", _metadata)
 lectures = Table("lectures", _metadata)
 examiners = Table("examiners", _metadata)
 orders = Table("orders", _metadata)
-deposits = Table("deposits", _metadata)
+# rename table: we usually don't want deleted deposits
+all_deposits = Table("deposits", _metadata)
 uploads = Table("uploads", _metadata)
 exam_requests = Table("exam_requests", _metadata)
 
@@ -62,6 +63,11 @@ accounting_positions = Table("accounting_positions", _metadata)
 uploads_unified = Table("uploads_unified", _metadata)
 order_lecture = Table("order_lecture", _metadata)
 order_examiner = Table("order_examiner", _metadata)
+
+# Rename view: we usually don't want deleted deposits.
+# Note that the view is updatable, thus we only need the original table
+# when accessing deleted entries
+deposits = Table("active_deposits", _metadata)
 
 _engine: Engine
 _schema_initialized = False
