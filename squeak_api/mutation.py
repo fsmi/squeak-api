@@ -315,7 +315,9 @@ class Mutation:
     ) -> UpdateUploadDepositResult:
         """
         Reassigns the specified, already existing, upload by providing a new
-        associated deposit.
+        associated deposit. Note that this is intended to be used only by the
+        creator of the upload, such that the associated deposit can (mostly)
+        be guaranteed to be correct.
 
         Returns the updated upload or an according error.
         """

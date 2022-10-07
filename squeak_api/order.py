@@ -264,7 +264,12 @@ class DocumentUpload:
 
     @gql_field
     async def deposit(self, info: Info[GQLContext, Any]) -> Optional[Deposit]:
-        """The associated deposit, or null if none is specified."""
+        """
+        The associated deposit, or null if none is specified.
+
+        This is intended to be set by the creator of the upload, and thus can
+        be expected to be the correct deposit for this upload.
+        """
 
         return await info.context.deposit_of_upload.load(self.id)
 
