@@ -6,6 +6,10 @@ pytest-asyncio >= 0.15
 coverage
 requests
 
+# required for starlette testclient
+httpx >= 0.23
+python-multipart >= 0.0.5
+
 # further tools
 isort
 flake8
