@@ -417,9 +417,23 @@ CREATE CONSTRAINT TRIGGER order_document_delete
 	EXECUTE FUNCTION order_deleted_or_has_document();
 
 
+CREATE TABLE IF NOT EXISTS printers (
+	printer_id uuid PRIMARY KEY,
+	display_name varchar(255) NOT NULL UNIQUE,
+	data hstore NOT NULL
+);
+
+
 CREATE TABLE IF NOT EXISTS accounting_positions (
 	accounting_position_id uuid PRIMARY KEY,
 	name varchar(255) UNIQUE
+);
+
+
+CREATE TABLE IF NOT EXISTS printer_accounting_position(
+	printer_id uuid REFERENCES printers,
+	accounting_position_id uuid REFERENCES accounting_positions,
+	PRIMARY KEY (printer_id, accounting_position_id)
 );
 
 

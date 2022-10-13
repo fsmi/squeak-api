@@ -6,14 +6,19 @@ import pytest
 from squeak_api import database
 from squeak_api.accounting import (TransactionType, record_transaction,
                                    undo_transaction)
-from squeak_api.database import accounting_positions, transactions
+from squeak_api.database import (accounting_positions,
+                                 printer_accounting_position, printers,
+                                 transactions)
 from squeak_api.error import UserError
 from squeak_api.scalars import Money
 from tests.utils.config import override_config
 
+from .schematest import schema
 from .test_db import setup_db
 
 ACC_POS_0 = uuid.uuid4()
+PRINTER_0 = uuid.uuid4()
+PRINTER_1 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -23,6 +28,20 @@ def setup_data():
         con.execute(
             accounting_positions.insert(),
             [{"accounting_position_id": ACC_POS_0, "name": "cashbox"}],
+        )
+        con.execute(
+            printers.insert(),
+            [
+                {"printer_id": PRINTER_0, "display_name": "p0", "data": {}},
+                {"printer_id": PRINTER_1, "display_name": "p1", "data": {}},
+            ],
+        )
+        con.execute(
+            printer_accounting_position.insert(),
+            [
+                {"printer_id": PRINTER_0, "accounting_position_id": ACC_POS_0},
+                {"printer_id": PRINTER_1, "accounting_position_id": ACC_POS_0},
+            ],
         )
         con.commit()
 
@@ -256,3 +275,40 @@ def test_undo_basic():
         with pytest.raises(UserError) as e:
             undo_transaction(con, uuid.uuid4(), "admin")
         assert e.value.error.error_code == "UNDO_TRANSACTION_FAILED"
+
+
+def test_printer_list():
+    result = schema.execute_sync(
+        """
+        {
+            config {
+                printers {
+                    id
+                    name
+                    accountingPositions {
+                        id
+                        name
+                    }
+                }
+            }
+        }
+        """
+    ).data["config"]["printers"]
+
+    p0 = {
+        "id": str(PRINTER_0),
+        "name": "p0",
+        "accountingPositions": [{
+            "id": str(ACC_POS_0),
+            "name": "cashbox",
+        }],
+    }
+    p1 = {
+        "id": str(PRINTER_1),
+        "name": "p1",
+        "accountingPositions": [{
+            "id": str(ACC_POS_0),
+            "name": "cashbox",
+        }],
+    }
+    assert result == [p0, p1] or result == [p1, p0]

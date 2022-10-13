@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     DepositId = NewType("DepositId", UUID)
     UploadId = NewType("UploadId", UUID)
     RequestId = NewType("RequestId", UUID)
+    PrinterId = NewType("PrinterId", UUID)
     AccountingPositionId = NewType("AccountingPositionId", UUID)
     TransactionId = NewType("TransactionId", UUID)
     Url = NewType("Url", str)
@@ -53,6 +54,7 @@ else:
     DepositId = _define_uuid_scalar("DepositId")
     UploadId = _define_uuid_scalar("UploadId")
     RequestId = _define_uuid_scalar("RequestId")
+    PrinterId = _define_uuid_scalar("PrinterId")
     AccountingPositionId = _define_uuid_scalar("AccountingPositionId")
     TransactionId = _define_uuid_scalar("TransactionId")
     Url = strawberry.scalar(

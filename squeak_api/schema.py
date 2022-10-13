@@ -13,10 +13,12 @@ from squeak_api.mutation import Mutation
 from . import cfg, database
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig
 from .context import GQLContext
-from .database import (InitializeDBSchema, deposit_lecture, deposits,
-                       document_examiner, document_lecture, documents,
-                       exam_requests, examiners, faculties, lectures,
-                       order_examiner, order_lecture, orders, uploads_unified)
+from .database import (InitializeDBSchema, accounting_positions,
+                       deposit_lecture, deposits, document_examiner,
+                       document_lecture, documents, exam_requests, examiners,
+                       faculties, lectures, order_examiner, order_lecture,
+                       orders, printer_accounting_position, printers,
+                       uploads_unified)
 from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
                        OralExam, WrittenExam)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
@@ -24,8 +26,9 @@ from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, UploadCursor)
 from .permission import Permission
-from .scalars import (Cursor, CursorKind, DepositId, DocumentId, Money,
-                      OrderId, RequestId, UploadId)
+from .scalars import (AccountingPositionId, Cursor, CursorKind, DepositId,
+                      DocumentId, Money, OrderId, PrinterId, RequestId,
+                      UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import ExplicitError, MaskErrors
@@ -92,6 +95,35 @@ def _execute_with_count(
 
 
 @gql_type
+class AccountingPosition:
+    id: AccountingPositionId
+    name: str
+
+    def __init__(self, id: AccountingPositionId, name: str):
+        self.id = id
+        self.name = name
+
+
+@gql_type
+class Printer:
+    id: PrinterId
+    name: str
+    accounting_positions: List[AccountingPosition] = gql_field(
+        """Accounting positions that can be used with this printer."""
+    )
+
+    def __init__(
+        self,
+        id: PrinterId,
+        name: str,
+        accounting_positions: List[AccountingPosition],
+    ):
+        self.id = id
+        self.name = name
+        self.accounting_positions = accounting_positions
+
+
+@gql_type
 class Config:
     @gql_field
     def site_name(self) -> str:
@@ -108,6 +140,38 @@ class Config:
     @gql_field
     def documents(self) -> DocumentsConfig:
         return cfg.documents
+
+    @gql_field
+    def printers(self) -> List[Printer]:
+        # note: printers without an associated accounting position are not
+        # returned - these are not usable anyway
+        with database.connect() as connection:
+            stmt = select(
+                printers.c.printer_id,
+                printers.c.display_name,
+                func.array_agg(accounting_positions.c.accounting_position_id),
+                func.array_agg(accounting_positions.c.name),
+            ).select_from(
+                printers.join(
+                    printer_accounting_position,
+                    printers.c.printer_id
+                    == printer_accounting_position.c.printer_id,
+                ).join(
+                    accounting_positions,
+                    printer_accounting_position.c.accounting_position_id
+                    == accounting_positions.c.accounting_position_id,
+                )
+            ).group_by(printers.c.printer_id)
+
+            result = connection.execute(stmt)
+            printer_list = []
+            for p_id, p_name, acc_ids, acc_names in result:
+                acc_position_list = [
+                    AccountingPosition(id, name)
+                    for id, name in zip(acc_ids, acc_names)
+                ]
+                printer_list.append(Printer(p_id, p_name, acc_position_list))
+            return printer_list
 
 
 @gql_type
