@@ -316,8 +316,7 @@ class DocumentsConfig:
             allowed_upload_types = [DocumentType[val] for val in str_list]
             return DocumentsConfig(allowed_upload_types)
 
-        except Exception as e:
-            print(e)
+        except Exception:
             raise ValueError(
                 '[documents] allowed-upload-types must have the shape '
                 '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
