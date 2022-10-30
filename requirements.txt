@@ -11,3 +11,6 @@ pyjwt >= 2.0
 # when using the HTMLGenerator for frontpage generation
 # jinja2 >= 2.11
 # pdfkit >= 1.0
+
+# when using cups for printing
+# pycups >= 2.0.1

@@ -7,16 +7,55 @@ from decimal import Decimal
 import pikepdf
 import pytest
 
+from squeak_api import database
+from squeak_api.database import printers
+from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
+from squeak_api.printing import cups_pcl5
+from squeak_api.printing.cups_pcl5 import CupsPCL5
 from squeak_api.scalars import Money
 
+from .test_db import setup_db
 from .utils.general import tempdir
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 DOCUMENT_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
+TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
 
 PRINTER_0 = uuid.uuid4()
 PRINTER_1 = uuid.uuid4()
+PRINTER_2 = uuid.uuid4()
+PRINTER_3 = uuid.uuid4()
+
+
+@pytest.fixture(scope="module", autouse=True)
+@setup_db(dbname="test_printing")
+def setup_data():
+    with database.connect() as con:
+        con.execute(
+            printers.insert(),
+            [
+                {"printer_id": PRINTER_0, "display_name": "Test1", "data": {}},
+                {
+                    "printer_id": PRINTER_1,
+                    "display_name": "Test2",
+                    "data": {"cups_name": "unavailable"}
+                },
+                {
+                    "printer_id": PRINTER_2,
+                    "display_name": "INVALID",
+                    "data": {"cups_name": "invalid", "user_id": "-"},
+                },
+                {
+                    "printer_id": PRINTER_3,
+                    "display_name": "PDF",
+                    "data": {
+                        "cups_name": "PDF", "user_id": "0", "doc:TRAY": "TRAY1"
+                    },
+                },
+            ],
+        )
+        con.commit()
 
 
 def test_html_generator_invalid_config():
@@ -66,3 +105,76 @@ def test_create_frontpage():
         assert billing.sum() == Money(Decimal("6.60"))
         assert billing.taxes() == {TaxType.FULL: Money(Decimal("0.19"))}
         generator.create_frontpage("abc", "frontpage_3.pdf", billing)
+
+
+def test_available():
+    cups_conn = CupsPCL5(
+        {
+            "options-prefix-frontpage": "",
+            "options-prefix-documents": "",
+            "duplex": "True",
+        }
+    )
+    with pytest.raises(ValueError):
+        cups_conn.printer_available(PRINTER_0)
+    with pytest.raises(ValueError):
+        cups_conn.printer_available(PRINTER_1)
+    assert not cups_conn.printer_available(PRINTER_2)
+
+
+def test_print_to_pdf():
+    # this test is only executed if the cups-pdf package is installed and
+    # configured such that a printer "PDF" is available (which is the default)
+
+    cups_conn = CupsPCL5(
+        {
+            "options-prefix-frontpage": "",
+            "options-prefix-documents": "",
+            "duplex": "True",
+        }
+    )
+    if not cups_conn.printer_available(PRINTER_3):
+        pytest.skip()
+
+    with tempdir():
+        file_handler = DefaultFileHandler({
+            "file-path": ".", "media-base-url": ""
+        })
+
+        DOC_1 = uuid.uuid4()
+        DOC_2 = uuid.uuid4()
+        with open(MINIMAL_PDF, "rb") as minimal, open(
+            DOCUMENT_PDF, "rb"
+        ) as document:
+            file_handler.set_file(DOC_1, minimal.read())
+            file_handler.set_file(DOC_2, document.read())
+
+        # we can't really check whether the output is correct, thus we only
+        # ensure that there is no error
+        cups_conn.print_exams(file_handler, PRINTER_3, "A", None, [DOC_1])
+        with open(MINIMAL_PDF, "rb") as minimal:
+            cups_conn.print_exams(file_handler, PRINTER_3, "B", minimal, [])
+
+        cups_conn = CupsPCL5(
+            {
+                "options-prefix-frontpage": "",
+                "options-prefix-documents": "doc:",
+                "duplex": "True",
+            }
+        )
+        cups_conn.print_exams(
+            file_handler, PRINTER_3, "C", None, [DOC_1, DOC_2]
+        )
+
+        # test cache invalidation
+        file_handler.get_file(DOC_2, cups_pcl5.CACHED_FILE)
+        with open(MINIMAL_PDF, "rb") as minimal:
+            file_handler.set_file(DOC_2, minimal.read())
+        cups_conn.document_updated(file_handler, DOC_2)
+        with pytest.raises(FileNotFoundError):
+            file_handler.get_file(DOC_2, cups_pcl5.CACHED_FILE)
+
+        cups_conn.print_exams(file_handler, PRINTER_3, "D", None, [DOC_2])
+
+        with open(TEXTFILE, "rb") as txt, pytest.raises(ValueError):
+            cups_conn.print_exams(file_handler, PRINTER_3, "Err", txt, [])
