@@ -40,15 +40,12 @@ def gql_type(
         if cls.__doc__:
             doc = inspect.cleandoc(cls.__doc__)
 
-        # We need "type: ignore" to allow None values, because the function
-        # signature of strawberry.type is a bit weird (and probably not
-        # intended to be called from a wrapper).
         return strawberry.type(
             cls,
-            name=name,  # type: ignore
+            name=name,
             is_input=is_input,
             is_interface=is_interface,
-            description=doc,  # type: ignore
+            description=doc,
         )
 
     if cls is None:
@@ -285,9 +282,8 @@ def gql_scalar(
     def wrap(cls: type) -> Any:
         strawberry_scalar = strawberry.scalar(
             cls,
-            # strawberry.scalar has incorrect type signature in current version
-            name=name,  # type: ignore[arg-type]
-            description=description,  # type: ignore[arg-type]
+            name=name,
+            description=description,
             serialize=serialize,
             parse_value=parse_value,
         )
