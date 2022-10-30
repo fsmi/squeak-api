@@ -426,7 +426,7 @@ CREATE TABLE IF NOT EXISTS printers (
 
 CREATE TABLE IF NOT EXISTS accounting_positions (
 	accounting_position_id uuid PRIMARY KEY,
-	name varchar(255) UNIQUE
+	name varchar(255) NOT NULL UNIQUE
 );
 
 
