@@ -73,9 +73,6 @@ def gql_enum(
 ) -> Any:
     """
     Can be used instead of strawberry.enum to include docstrings.
-
-    Note: Strawberry currently doesn't support descriptions for enum values.
-    Blocking PR: https://github.com/strawberry-graphql/strawberry/pull/1026
     """
 
     def wrap(cls: EnumMeta) -> Any:
@@ -89,6 +86,17 @@ def gql_enum(
         return wrap
 
     return wrap(cls)
+
+
+def gql_enum_value(value: Any, doc: Optional[str] = None) -> Any:
+    """
+    Can be used instead of strawberry.enum_value to include documentation for
+    enum values in docstring syntax.
+    """
+
+    if doc:
+        doc = inspect.cleandoc(doc)
+    return strawberry.enum_value(value, description=doc)
 
 
 # Because gql_field might have a different return type depending ont he input,

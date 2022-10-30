@@ -15,8 +15,8 @@ from .permission import Permission
 from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
 from .utils.general import none_if_empty
-from .utils.gql_annotations import (gql_enum, gql_field, gql_input,
-                                    gql_interface, gql_type)
+from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
+                                    gql_input, gql_interface, gql_type)
 from .utils.mask_errors import ExplicitError
 
 # necessary to break cyclic dependency
@@ -574,13 +574,20 @@ class Rating(Enum):
     (e.g. for a transcript of an oral exam).
     """
 
-    NEUTRAL = "NEUTRAL"
+    NEUTRAL = gql_enum_value("NEUTRAL", """Default rating.""")
 
-    EXCELLENT = "EXCELLENT"
-    """Transcripts for oral exams that are very good."""
+    EXCELLENT = gql_enum_value(
+        "EXCELLENT",
+        """Transcripts of oral exams with particularly high quality."""
+    )
 
-    NEEDS_IMPROVEMENT = "NEEDS_IMPROVEMENT"
-    """Unofficial solutions for written exams that could be improved."""
+    NEEDS_IMPROVEMENT = gql_enum_value(
+        "NEEDS_IMPROVEMENT",
+        """
+        Unofficial solutions for written exams that could be improved,
+        or transcripts of oral exams with low quality.
+        """
+    )
 
     def to_db_str(self) -> str:
         if self == Rating.NEUTRAL:
@@ -790,7 +797,13 @@ class OralExam(Document):
 @gql_enum
 class OralExamType(Enum):
     EXAM = "EXAM"
-    REEXAM = "REEXAM"
+    REEXAM = gql_enum_value(
+        "REEXAM",
+        """
+        An oral exam that provides a last chance for passing an exam
+        that is otherwise written.
+        """
+    )
 
     @staticmethod
     def from_db_str(val: str) -> OralExamType:

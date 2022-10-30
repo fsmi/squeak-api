@@ -12,7 +12,8 @@ from .document import Document, Examiner, Lecture
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
                       UploadId)
 from .utils.general import none_if_empty
-from .utils.gql_annotations import gql_enum, gql_field, gql_input, gql_type
+from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
+                                    gql_input, gql_type)
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -345,11 +346,26 @@ class UploadCursor:
 
 @gql_enum
 class UploadState(Enum):
-    PENDING = "PENDING"
-    """Document was uploaded by a student, but it is not checked yet."""
+    """
+    Used to purport whether deposit and/or reward can be paid out. Note that
+    this is orthogonal to whether an upload is published, i.e. an upload might
+    not be published even if approved.
+    """
 
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
+    PENDING = gql_enum_value(
+        "PENDING",
+        """Document was uploaded by a student, but it is not checked yet."""
+    )
+
+    APPROVED = gql_enum_value(
+        "APPROVED",
+        """Upload was checked and the deposit (or reward) can be returned."""
+    )
+
+    REJECTED = gql_enum_value(
+        "REJECTED",
+        """Upload was checked and the deposit should _not_ be returned."""
+    )
 
     @staticmethod
     def from_db_str(val: str) -> UploadState:
@@ -436,25 +452,32 @@ class ExamRequestCursor:
 
 @gql_enum
 class RequestState(Enum):
-    """States from requesting to publicing a written exam."""
+    """States from requesting to publishing a written exam."""
 
-    NEW = "NEW"
-    """Exam will or has taken place."""
+    NEW = gql_enum_value("NEW", """Exam will or has taken place.""")
 
-    REQUESTED = "REQUESTED"
-    """Document was requested from the examiner."""
+    REQUESTED = gql_enum_value(
+        "REQUESTED",
+        """Document was requested from the examiner."""
+    )
 
-    TODO = "TODO"
-    """
-    The exam was received, but it is not layouted yet.
-    The original might still be public anyway.
-    """
+    TODO = gql_enum_value(
+        "TODO",
+        """
+        The exam was received, but it is not layouted yet.
+        The original might still be public anyway.
+        """
+    )
 
-    DONE = "DONE"
-    """Exam is layouted and publicly available."""
+    DONE = gql_enum_value(
+        "DONE",
+        """Exam is layouted and publicly available."""
+    )
 
-    REJECTED = "REJECTED"
-    """The examiner doesn't want to provide the exam."""
+    REJECTED = gql_enum_value(
+        "REJECTED",
+        """The examiner doesn't want to provide the exam."""
+    )
 
     @staticmethod
     def from_db_str(val: str) -> RequestState:
