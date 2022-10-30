@@ -127,12 +127,15 @@ class Config:
 def load_class_from_path(
     orig_path: str,
     cls: type,
-    config: Union[SectionProxy, Dict[str, str]]
+    config: Union[SectionProxy, Dict[str, Any]]
 ) -> Any:
     path, _, cls_name = orig_path.rpartition(".")
     mod = import_module(path)
     loaded_class = getattr(mod, cls_name)
-    instance = loaded_class(config)
+
+    # we cast the config to a dict, so that plugins can assume they receive
+    # a dict for initialization
+    instance = loaded_class(dict(config))
     assert isinstance(instance, cls)
 
     return instance
