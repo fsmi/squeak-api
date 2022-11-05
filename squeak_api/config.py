@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Set, Union, cast
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import FileHandler
+from .frontpage import FrontpageGenerator
 from .permission import Permission
 from .rewards import UploadRewardPolicy
 from .scalars import Money
@@ -65,6 +66,7 @@ class Config:
     rewards: RewardsConfig
     accounting: AccountingConfig
     files: FilesConfig
+    printing: PrintingConfig
     auth: AuthConfig
 
     def __init__(self) -> None:
@@ -99,6 +101,7 @@ class Config:
         rewards = RewardsConfig._parse(cfg)
         accounting = AccountingConfig._parse(cfg)
         files = FilesConfig._parse(cfg)
+        printing = PrintingConfig._parse(cfg)
         auth = AuthConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
@@ -110,6 +113,7 @@ class Config:
         self.rewards = rewards
         self.accounting = accounting
         self.files = files
+        self.printing = printing
         self.auth = auth
         self._init = True
 
@@ -397,6 +401,29 @@ class FilesConfig:
             max_size=1000 * int(s["max-size"]),
             tmp_path=s["tmp-path"],
             file_handler=file_handler,
+        )
+
+
+@gql_type
+class PrintingConfig:
+    frontpage_generator: FrontpageGenerator
+
+    def __init__(
+        self,
+        *,
+        frontpage_generator: FrontpageGenerator
+    ):
+        self.frontpage_generator = frontpage_generator
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> PrintingConfig:
+        s = cfg["printing"]
+
+        frontpage_generator = load_class_from_path(
+            s["frontpage-generator"], FrontpageGenerator, s
+        )
+        return PrintingConfig(
+            frontpage_generator=frontpage_generator
         )
 
 
