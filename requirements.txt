@@ -7,3 +7,7 @@ pyjwt >= 2.0
 
 # when using the LDAP authentication provider
 #python-ldap
+
+# when using the HTMLGenerator for frontpage generation
+# jinja2 >= 2.11
+# pdfkit >= 1.0

@@ -112,7 +112,7 @@ We have currently the following non-Python dependencies, which are available e.g
 
 .. code::
 
-  postgresql libldap2-dev libsasl2-dev slapd
+  postgresql libldap2-dev libsasl2-dev slapd wkhtmltopdf
 
 The Python dependencies (including developer dependencies) can be installed with pip using the following command:
 
