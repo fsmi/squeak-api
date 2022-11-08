@@ -106,7 +106,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA,
                   impl=core_data.create_lecture)
     def create_unvalidated_lecture(
-        self, name: str, faculty: FacultyId
+        self, name: str, faculty_id: FacultyId
     ) -> LectureResult:
         """
         Creates a new lecture that is not yet validated. A valid faculty id
@@ -119,7 +119,7 @@ class Mutation:
         permissions than "create_lecture".
         """
         return core_data.create_lecture(
-            LectureInput(name, faculty), validated=False
+            LectureInput(name, faculty_id), validated=False
         )
 
     @gql_mutation(perm=Permission.CREATE_DATA,
@@ -268,7 +268,10 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_deposit)
     def create_upload_for_deposit(
-        self, deposit: DepositId, data: RestrictedDocumentInput, file: Upload
+        self,
+        deposit_id: DepositId,
+        data: RestrictedDocumentInput,
+        file: Upload,
     ) -> UploadResult:
         """
         Creates a new document upload that is assigned to the specified
@@ -284,13 +287,13 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload_for_deposit(deposit, data, file)
+        return uploads.create_upload_for_deposit(deposit_id, data, file)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_data)
     def update_upload_data(
         self,
-        id: UploadId,
+        upload_id: UploadId,
         data: Optional[RestrictedDocumentInput] = None,
         file: Optional[Upload] = None,
     ) -> UploadResult:
@@ -310,12 +313,12 @@ class Mutation:
 
         Returns the updated upload or an according error.
         """
-        return uploads.update_upload_data(id, data, file)
+        return uploads.update_upload_data(upload_id, data, file)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_tag)
     def update_upload_tag(
-        self, id: UploadId, tag: Optional[str]
+        self, upload_id: UploadId, tag: Optional[str]
     ) -> UpdateUploadTagResult:
         """
         Reassigns the specified, already existing, upload by providing a new
@@ -323,12 +326,12 @@ class Mutation:
 
         Returns the updated upload or an according error.
         """
-        return uploads.update_upload_tag(id, tag)
+        return uploads.update_upload_tag(upload_id, tag)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_deposit)
     def update_upload_deposit(
-        self, id: UploadId, deposit: DepositId
+        self, upload_id: UploadId, deposit_id: DepositId
     ) -> UpdateUploadDepositResult:
         """
         Reassigns the specified, already existing, upload by providing a new
@@ -338,7 +341,7 @@ class Mutation:
 
         Returns the updated upload or an according error.
         """
-        return uploads.update_upload_deposit(id, deposit)
+        return uploads.update_upload_deposit(upload_id, deposit_id)
 
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)
@@ -357,7 +360,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_ORDERS,
                   impl=orders.update_order_documents)
     def update_order_documents(
-        self, id: OrderId, documents: List[DocumentId]
+        self, order_id: OrderId, documents: List[DocumentId]
     ) -> UpdateOrderResult:
         """
         Updates the documents of the specified, already existing, order. The
@@ -366,7 +369,7 @@ class Mutation:
 
         Returns the updated order or an according error.
         """
-        return orders.update_order_documents(id, documents)
+        return orders.update_order_documents(order_id, documents)
 
     @gql_mutation(impl=login.login)
     def login(

@@ -190,7 +190,7 @@ async def update_order_query(order_id, documents):
 
     query = f"""
         mutation {{
-            updateOrderDocuments(id: "{str(order_id)}",
+            updateOrderDocuments(orderId: "{str(order_id)}",
                                  documents: [{document_str}]) {{
                {ORDER_RESULT_QUERY}
             }}

@@ -80,7 +80,7 @@ def setup_data():
 async def _unvalidated_lecture_query(name, f_id=FACULTY_0):
     query = f"""
         mutation {{
-            createUnvalidatedLecture(name: "{name}", faculty: "{f_id}") {{
+            createUnvalidatedLecture(name: "{name}", facultyId: "{f_id}") {{
                 {_lecture_result}
             }}
         }}
@@ -129,7 +129,7 @@ async def _lecture_query(name, comment=None, f_id=FACULTY_0, validated=True):
         mutation {{
             createLecture(data: {{
                 name: "{name}",
-                faculty: "{f_id}",
+                facultyId: "{f_id}",
                 comment: {comment_str},
             }}, validated: {str(validated).lower()}) {{
                 {_lecture_result}
@@ -188,7 +188,7 @@ async def _update_lecture_query(l_id, name, comment=None, f_id=FACULTY_0):
             updateLecture(lectureId: "{l_id}",
                 data: {{
                     name: "{name}",
-                    faculty: "{f_id}",
+                    facultyId: "{f_id}",
                     comment: {comment_str},
                 }}) {{
                     {_lecture_result}

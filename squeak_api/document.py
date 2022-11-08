@@ -470,23 +470,23 @@ class Lecture:
 @gql_input
 class LectureInput:
     name: str
-    faculty: FacultyId
+    faculty_id: FacultyId
     comment: Optional[str]
 
     def __init__(
         self,
         name: str,
-        faculty: FacultyId,
+        faculty_id: FacultyId,
         comment: Optional[str] = None,
     ):
         self.name = name
-        self.faculty = faculty
+        self.faculty_id = faculty_id
         self.comment = comment
 
     def to_db(self) -> Dict[str, Any]:
         return {
             "name": self.name,
-            "faculty_id": self.faculty,
+            "faculty_id": self.faculty_id,
             "comment": self.comment or "",
         }
 

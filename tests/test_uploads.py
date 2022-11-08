@@ -451,7 +451,7 @@ def upload_query_by_deposit(
 
     query = f"""
         mutation($file: Upload!) {{
-            createUploadForDeposit(deposit: "{deposit}", data: {{
+            createUploadForDeposit(depositId: "{deposit}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
                 type: ORAL_EXAM,
@@ -528,7 +528,9 @@ def test_by_deposit(graphql_client):
 def _update_data_query(graphql_client, upload, data: str, filepath):
     query = f"""
         mutation($file: Upload) {{
-            updateUploadData(id: "{upload}", data: {data}, file: $file) {{
+            updateUploadData(uploadId: "{upload}",
+                             data: {data},
+                             file: $file) {{
                 ... on DocumentUpload {{
                     state
                     tag
@@ -597,7 +599,7 @@ def update_data_query(
 def update_data_query_no_data(graphql_client, upload, filepath=None):
     query = f"""
         mutation($file: Upload) {{
-            updateUploadData(id: "{upload}", file: $file) {{
+            updateUploadData(uploadId: "{upload}", file: $file) {{
                 ... on DocumentUpload {{
                     state
                     tag
@@ -828,7 +830,7 @@ def update_assignment_query(graphql_client, kind, upload, arg):
     query = f"""
         mutation {{
             updateUpload{kind}(
-                id: "{upload}", {arg}
+                uploadId: "{upload}", {arg}
             ) {{
                 ... on DocumentUpload {{
                     state
@@ -859,7 +861,7 @@ def update_tag_query(graphql_client, upload, tag):
 
 def update_deposit_query(graphql_client, upload, deposit):
     return update_assignment_query(
-        graphql_client, "Deposit", upload, f'deposit: "{deposit}"'
+        graphql_client, "Deposit", upload, f'depositId: "{deposit}"'
     )
 
 
