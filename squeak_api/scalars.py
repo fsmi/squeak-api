@@ -194,6 +194,13 @@ class Money:
             * target.value
         )
 
+    def round_to_minor(self, mode: RoundingMode) -> Money:
+        from . import cfg
+        return self.round(
+            Money(Decimal(1) / cfg.pricing.currency.minor_fraction),
+            mode,
+        )
+
     def inversed(self) -> Money:
         return Money(-self.value)
 
@@ -221,6 +228,18 @@ class Money:
             Decimal(input)
             / cfg.pricing.currency.minor_fraction
         )
+
+    def formatted(
+        self, separator: str = ".", include_symbol: bool = True
+    ) -> str:
+        """Formats with the correct number of minor digits (e.g. "1,00 €")."""
+
+        from . import cfg
+        format_str = f"{{0:.{cfg.pricing.currency.minor_digits}f}}"
+        result = format_str.format(self.value).replace(".", separator)
+        if include_symbol:
+            result += f" {cfg.pricing.currency.symbol}"
+        return result
 
 
 class CursorKind(Enum):

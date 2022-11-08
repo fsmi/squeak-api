@@ -119,6 +119,26 @@ def test_parse_money():
     assert Money.parse(1500) == Money(Decimal("0.015"))
 
 
+def test_format_money():
+    with override_config({
+        "pricing.currency.symbol": "€",
+    }):
+        assert Money(Decimal(0)).formatted() == "0.00 €"
+        assert Money(Decimal(1.1)).formatted() == "1.10 €"
+        assert Money(Decimal(14.56)).formatted() == "14.56 €"
+        assert Money(Decimal(-3.02)).formatted() == "-3.02 €"
+        assert Money(Decimal(7.77)).formatted(include_symbol=False) == "7.77"
+        assert Money(Decimal(7.77)).formatted(
+            separator=",", include_symbol=False
+        ) == "7,77"
+
+    with override_config({
+        "pricing.currency.symbol": "€",
+        "pricing.currency.minor_digits": 1,
+    }):
+        assert Money(Decimal(14.5)).formatted() == "14.5 €"
+
+
 def test_compare_money():
     assert Money(Decimal(10)) == Money(Decimal("10"))
     assert Money(Decimal(9)) < Money(Decimal(10))
