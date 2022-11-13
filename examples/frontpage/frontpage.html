@@ -1,0 +1,144 @@
+{#
+    This is a templated HTML file which uses the Jinja template syntax.
+    The Jinja documentation can be found at
+    https://jinja.palletsprojects.com/en/3.1.x/templates/
+#}
+
+{% macro billing_table(start, end=-1) -%}
+    <table style="border-collapse: collapse; width: 70%; font-size: 18px;">
+        <thead style="border-bottom: 2px solid black;">
+            <th style="width: 65%;">Artikel</th>
+            <th style="text-align: right">MwSt.</th>
+            <th style="text-align: right">Preis (brutto)</th>
+        </thead>
+        <tbody>
+            {% for entry in billing[start:end] %}
+            <tr style="height: 0.4em;"></tr>
+            <tr>
+                <td>
+                    {% if entry.type == "PRINT" %}
+                        Druck von {{ entry.num_pages }} Seiten ({{ entry.num_documents}} Dokumente)
+                    {% endif %}
+                    {% if entry.type == "DEPOSIT" %}
+                        Protokollpfand für {{ entry.lecture }}
+                    {% endif %}
+                    {% if entry.type == "DONATION" %}
+                        Spende/Trinkgeld
+                    {% endif %}
+                </td>
+                <td style="text-align: right;">
+                    {% if entry.tax == "FULL" %} 19% {% endif %}
+                    {% if entry.tax == "REDUCED" %} 7% {% endif %}
+                    {% if entry.tax == "NONE" %} - {% endif %}
+                </td>
+                <td style="text-align: right;">
+                    {{ entry.value.formatted(separator=",") }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{%- endmacro %}
+
+
+<!DOCTYPE html>
+<html lang="en">
+
+    <head>
+        <meta charset="UTF-8">
+    </head>
+
+    <body>
+        <br>
+        <p>
+            <center>
+                <img src="FS-Eule-KIT.svg" style="width: 45%;"/>
+            </center>
+        </p>
+        <br>
+        <p>
+            <center>
+                <h2>Druck für</h2>
+                {# we restrict the size of the tag to 30 characters so it fits in one line #}
+                <h1 style="font-size: 50px;">{{ tag[0:30] }}</h1>
+                <h2>Viel Erfolg!</h2>
+            </center>
+        </p>
+
+        {% if billing %}
+            <br><br>
+            <center>
+                <h2>Kassenbeleg</h2>
+                <table style="width: 70%;">
+                    <tbody>
+                        <tr>
+                            <td style="width: 65%;"></td>
+                            <td>Datum:</td> <td>{{ date }}</td>
+                        </tr>
+                        <tr>
+                            <td style="width: 65%;"></td>
+                            <td>Zeitpunkt:</td> <td>{{ time }} Uhr</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <br><br>
+
+                {#
+                    Create the billing table. We hardcode a maximum of 6 entries
+                    for a single page and use two pages otherwise.
+                #}
+                {% if (billing|length) <= 6 %}
+                    {{ billing_table(0, 6) }}
+                {% else %}
+                    {{ billing_table(0, 8) }}
+                {% endif %}
+
+                {% if (billing|length) > 6 %}
+                    {# this is a hacky way to ensure appropriate margin for the second page #}
+                    <br><br><br><br><br><br><br><br>
+                    <br><br><br><br><br><br><br><br>
+
+                    {% if (billing|length) > 8 %}
+                        {{ billing_table(8) }}
+                    {% endif %}
+                {% endif %}
+
+                <br><br>
+
+                <table style="border-collapse: collapse; width: 70%; font-size: 18px;">
+                    <thead style="border-top: 2px solid black;">
+                        <th style="width: 65%; text-align: left;">Gesamtbetrag inkl. MwSt.</th>
+                        <th style="text-align: right;">{{ sum.formatted(separator=",") }}</th>
+                    </thead>
+                    <tbody>
+                        {% if full_tax %}
+                            <tr style="height: 0.5em;"></tr>
+                            <tr>
+                                <td style="width: 65%; text-align: left;">MwSt. 19%</td>
+                                <td style="text-align: right;">{{ full_tax.formatted(separator=",") }}</td>
+                            </tr>
+                        {% endif %}
+                        {% if reduced_tax %}
+                            <tr style="height: 0.5em;"></tr>
+                            <tr>
+                                <td style="width: 65%; text-align: left;">MwSt. 7%</td>
+                                <td style="text-align: right;">{{ reduced_tax.formatted(separator=",") }}</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+
+                <br>
+
+                <table style="width: 70%; text-align: right;">
+                    <tbody>
+                        <tr><td>Fachschaft Mathematik/Informatik Karlsruhe Kasse e.V.</td></tr>
+                        <tr><td>Am Fasanengarten 5 - 76131 Karlsruhe</td></tr>
+                    </tbody>
+                </table>
+            </center>
+        {% endif %}
+    </body>
+
+</html>
