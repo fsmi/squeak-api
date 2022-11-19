@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from typing import BinaryIO
 
 from squeak_api.scalars import DocumentId
-from squeak_api.utils.typing import StrPath
+from squeak_api.utils.typing import AnyPath
 
 
 class FileHandler(ABC):
@@ -16,8 +16,11 @@ class FileHandler(ABC):
     """
 
     @abstractmethod
-    def set_file(self, id: DocumentId, input_path: StrPath) -> None:
-        """Creates (or overwrites) the file for the specified document id."""
+    def set_file(self, id: DocumentId, input_path: AnyPath) -> None:
+        """
+        Creates (or overwrites) the file for the specified document id.
+        Note that this method may move or delete the input file.
+        """
         pass
 
     @abstractmethod

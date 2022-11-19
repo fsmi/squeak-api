@@ -28,6 +28,10 @@ def test_set_and_get_file():
         file_handler.set_file(id, "file")
         with file_handler.get_file(id) as file:
             assert expected == file.read()
+        with open(TEXTFILE, "rb") as file:
+            file_handler.set_file(id, file.read())
+        with file_handler.get_file(id) as file:
+            assert expected == file.read()
 
 
 def test_get_url():
