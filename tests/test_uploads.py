@@ -405,7 +405,7 @@ def test_invalid_file(graphql_client):
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "FILE_TOO_LARGE"
-        assert error["maximumFileSize"] == cfg.files.max_size_as_kilobyte()
+        assert error["maximumFileSize"] == 100
 
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0], [EXAMINER_0], filepath=TEXTFILE

@@ -395,7 +395,7 @@ class FilesConfig:
         self.file_handler = file_handler
 
     def max_size_as_kilobyte(self) -> int:
-        return 1000 * self.max_size
+        return self.max_size // 1000
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> FilesConfig:
