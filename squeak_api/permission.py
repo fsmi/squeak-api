@@ -1,37 +1,38 @@
-
 from enum import Enum
 
 import strawberry
 from strawberry.schema_directive import Location
 
 
+# note: @gql_enum can not be used here because of cyclic import issues
+@strawberry.enum(description="Set of available permissions for users.")
 class Permission(Enum):
-    ACCESS_INTERNAL_DOCUMENT_DATA = "access-internal-document-data"
-    QUERY_DOCUMENTS_BY_ID = "query-documents-by-id"
-    QUERY_DOCUMENTS = "query-documents"
-    QUERY_NON_PUBLIC_DOCUMENTS = "query-non-public-documents"
-    QUERY_ORDERS = "query-orders"
-    QUERY_ORDERS_BY_ID = "query-orders-by-id"
-    CREATE_ORDERS = "create-orders"
-    UPDATE_ORDERS = "update-orders"
-    QUERY_DEPOSITS = "query-deposits"
-    QUERY_DEPOSITS_BY_ID = "query-deposits-by-id"
-    CREATE_DEPOSITS = "create-deposits"
-    RETURN_DEPOSITS = "return-deposits"
-    UPDATE_DEPOSITS = "update-deposits"
-    QUERY_UPLOADS = "query-uploads"
-    QUERY_UPLOADS_BY_ID = "query-uploads-by-id"
-    QUERY_PRICE = "query-price"
-    CREATE_UNVALIDATED_DATA = "create-unvalidated-data"
-    CREATE_DATA = "create-data"
-    UPDATE_DATA = "update-data"
-    VALIDATE_DATA = "validate-data"
-    CREATE_UPLOADS = "create-uploads"
-    UPDATE_UPLOADS = "update-uploads"
-    QUERY_REQUESTS = "query-requests"
-    QUERY_REQUESTS_BY_ID = "query-requests-by-id"
-    RECORD_TRANSACTIONS = "record-transaction"
-    UNDO_TRANSACTIONS = "undo-transactions"
+    ACCESS_INTERNAL_DOCUMENT_DATA = "ACCESS_INTERNAL_DOCUMENT_DATA"
+    QUERY_DOCUMENTS_BY_ID = "QUERY_DOCUMENTS_BY_ID"
+    QUERY_DOCUMENTS = "QUERY_DOCUMENTS"
+    QUERY_NON_PUBLIC_DOCUMENTS = "QUERY_NON_PUBLIC_DOCUMENTS"
+    QUERY_ORDERS = "QUERY_ORDERS"
+    QUERY_ORDERS_BY_ID = "QUERY_ORDERS_BY_ID"
+    CREATE_ORDERS = "CREATE_ORDERS"
+    UPDATE_ORDERS = "UPDATE_ORDERS"
+    QUERY_DEPOSITS = "QUERY_DEPOSITS"
+    QUERY_DEPOSITS_BY_ID = "QUERY_DEPOSITS_BY_ID"
+    CREATE_DEPOSITS = "CREATE_DEPOSITS"
+    RETURN_DEPOSITS = "RETURN_DEPOSITS"
+    UPDATE_DEPOSITS = "UPDATE_DEPOSITS"
+    QUERY_UPLOADS = "QUERY_UPLOADS"
+    QUERY_UPLOADS_BY_ID = "QUERY_UPLOADS_BY_ID"
+    QUERY_PRICE = "QUERY_PRICE"
+    CREATE_UNVALIDATED_DATA = "CREATE_UNVALIDATED_DATA"
+    CREATE_DATA = "CREATE_DATA"
+    UPDATE_DATA = "UPDATE_DATA"
+    VALIDATE_DATA = "VALIDATE_DATA"
+    CREATE_UPLOADS = "CREATE_UPLOADS"
+    UPDATE_UPLOADS = "UPDATE_UPLOADS"
+    QUERY_REQUESTS = "QUERY_REQUESTS"
+    QUERY_REQUESTS_BY_ID = "QUERY_REQUESTS_BY_ID"
+    RECORD_TRANSACTIONS = "RECORD_TRANSACTIONS"
+    UNDO_TRANSACTIONS = "UNDO_TRANSACTIONS"
 
     def __str__(self) -> str:
         return self.value
@@ -45,7 +46,7 @@ class Permission(Enum):
 class Access:
     """Directive that represents the required permission for a field."""
 
-    permission: str
+    permission: Permission
 
     def __init__(self, permission: Permission) -> None:
-        self.permission = str(permission)
+        self.permission = permission

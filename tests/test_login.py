@@ -83,7 +83,7 @@ def test_unauthorized_query():
         # Due to the missing token in the request, the response errors should
         # contain an error message
         assert (
-            "Access denied. Required permission: query-documents"
+            "Access denied. Required permission: QUERY_DOCUMENTS"
             in result.errors[0]["message"]
         )
 
@@ -109,7 +109,7 @@ def test_invalid_token():
         # Due to the missing token in the request, the response errors should
         # contain an error message
         assert (
-            "Access denied. Required permission: query-documents"
+            "Access denied. Required permission: QUERY_DOCUMENTS"
             in result.errors[0]["message"]
         )
 
@@ -121,7 +121,7 @@ def test_invalid_token():
         )
         assert result.data is None
         assert (
-            "Access denied. Required permission: query-documents"
+            "Access denied. Required permission: QUERY_DOCUMENTS"
             in result.errors[0]["message"]
         )
 
@@ -204,7 +204,7 @@ def test_authorized_query_with_group_mapping():
             "user": {
                 "username": "jonarbuckle",
                 "displayName": "Jonarbuckle",
-                "permissions": ["query-documents"],
+                "permissions": ["QUERY_DOCUMENTS"],
             },
         }
 

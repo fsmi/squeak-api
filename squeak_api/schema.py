@@ -726,6 +726,6 @@ class Query:
 schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
-    types=[WrittenExam, OralExam],
+    types=[WrittenExam, OralExam, Permission],
     extensions=[MaskErrors, InitializeDBSchema],
 )
