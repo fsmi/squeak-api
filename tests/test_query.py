@@ -14,6 +14,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lectures,
                                  order_document, orders, uploads)
+from squeak_api.document import DocumentType
 from squeak_api.order import RequestState
 from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
                                          createFilter, matchingClause)
@@ -468,6 +469,61 @@ def test_orders_by_id():
 
     result = schema.execute_sync(
         query, context_value=_context(Permission.QUERY_ORDERS_BY_ID)
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def test_documents_by_id():
+    query = f"""
+        {{
+            documentsById(ids: ["{str(DOCUMENT_0)}",
+                "{str(uuid.uuid4())}",
+                "{str(DOCUMENT_1)}"]) {{
+                id
+                semester
+                publicComment
+                numPages
+                publishedOn
+                public
+                downloadable
+                rating
+                lastUpdated
+                type
+                file
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS_BY_ID)
+    ).data["documentsById"]
+
+    assert _restrict(result, ["id", "type"]) == [
+        {
+            "id": to_data(DOCUMENT_0),
+            "type": to_data(DocumentType.WRITTEN_EXAM),
+        },
+        None,
+        {
+            "id": to_data(DOCUMENT_1),
+            "type": to_data(DocumentType.ORAL_EXAM),
+        },
+    ]
+
+    result = schema.execute_sync(query, context_value=_context())
+    assert _permission_denied(result)
+
+    query = """
+        {
+            documentsById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(
+        query, context_value=_context(Permission.QUERY_DOCUMENTS_BY_ID)
     )
     assert result.data is None
     assert len(result.errors) > 0

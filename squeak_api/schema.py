@@ -206,6 +206,45 @@ class Query:
                 len(documents), num_pages, num_oral_exam_deposits
             )
 
+    @gql_field(perm=Permission.QUERY_DOCUMENTS_BY_ID)
+    def documents_by_id(
+        self, ids: List[DocumentId]
+    ) -> List[Optional[Document]]:
+        """
+        Returns the documents with the specified ids. If no document
+        with that id exists, the corresponding entry in the list is null.
+        """
+
+        with database.connect() as connection:
+            stmt = (
+                select(
+                    documents.c.document_id,
+                    documents.c.exam_date,
+                    documents.c.semester,
+                    documents.c.public_comment,
+                    documents.c.internal_comment,
+                    documents.c.document_type,
+                    documents.c.file_exists,
+                    documents.c.num_pages,
+                    documents.c.published_on,
+                    documents.c.downloadable,
+                    documents.c.rating,
+                    documents.c.last_updated,
+                    # hstore_to_json is needed to work around
+                    # an hstore parsing bug in sqlalchemy
+                    func.hstore_to_json(documents.c.data).label("data"),
+                )
+                .select_from(documents)
+                .where(documents.c.document_id.in_(ids))
+            )
+            result = connection.execute(stmt)
+
+            mapping = {}
+            for row in result:
+                mapping[row.document_id] = Document.from_db(row)
+
+        return [mapping.get(id) for id in ids]
+
     @gql_field(perm=Permission.QUERY_DOCUMENTS)
     def documents(
         self,

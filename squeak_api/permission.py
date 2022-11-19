@@ -7,6 +7,7 @@ from strawberry.schema_directive import Location
 
 class Permission(Enum):
     ACCESS_INTERNAL_DOCUMENT_DATA = "access-internal-document-data"
+    QUERY_DOCUMENTS_BY_ID = "query-documents-by-id"
     QUERY_DOCUMENTS = "query-documents"
     QUERY_NON_PUBLIC_DOCUMENTS = "query-non-public-documents"
     QUERY_ORDERS = "query-orders"
