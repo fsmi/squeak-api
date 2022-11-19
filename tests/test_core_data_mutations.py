@@ -304,6 +304,10 @@ async def test_update_aliases():
     assert error["dataKind"] == "LECTURE"
     assert error["invalidId"] == str(random_id)
 
+    response = await _update_aliases_query(random_id, ["alias1"])
+    error = response.data["updateLectureAliases"]
+    assert error["errorCode"] == "DUPLICATE_NAME"
+
 
 async def _validate_lecture_query(l_id):
     query = f"""

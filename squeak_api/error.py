@@ -317,6 +317,7 @@ _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 _mapper.unique_mapping_by_column(
     "name_prename_institute", GeneralError("DUPLICATE_NAME")
 )
+_mapper.unique_mapping_by_column("alias", GeneralError("DUPLICATE_NAME"))
 _mapper.unique_mapping_by_column(
     "deposit_id", GeneralError("DEPOSIT_ALREADY_REFERENCED")
 )
