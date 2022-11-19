@@ -18,6 +18,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.order import UploadState
 from squeak_api.permission import Permission
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_examiner,
@@ -34,6 +35,7 @@ TEST_FOLDER = "documents"
 
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
+DOCUMENT_2 = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
@@ -44,6 +46,7 @@ DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
+UPLOAD_2 = uuid.uuid4()
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -97,8 +100,13 @@ def setup_data():
         con.execute(
             documents.insert(),
             [
-                create_document(DOCUMENT_0, "oral", data={}),
-                create_document(DOCUMENT_1, "oral", data={}),
+                create_document(
+                    DOCUMENT_0, "oral", data={}, published_on=None
+                ),
+                create_document(
+                    DOCUMENT_1, "oral", data={}, published_on=None
+                ),
+                create_document(DOCUMENT_2),
             ],
         )
         con.execute(
@@ -110,8 +118,23 @@ def setup_data():
         con.execute(
             uploads.insert(),
             [
-                create_upload(UPLOAD_0, DOCUMENT_0, user_identifier="u0"),
-                create_upload(UPLOAD_1, DOCUMENT_1, user_identifier="u1"),
+                create_upload(
+                    UPLOAD_0,
+                    DOCUMENT_0,
+                    user_identifier="u0",
+                    state=UploadState.REJECTED,
+                ),
+                create_upload(
+                    UPLOAD_1,
+                    DOCUMENT_1,
+                    user_identifier="u1",
+                    state=UploadState.APPROVED,
+                ),
+                create_upload(
+                    UPLOAD_2,
+                    DOCUMENT_2,
+                    state=UploadState.APPROVED,
+                ),
             ],
         )
         con.execute(
@@ -119,6 +142,7 @@ def setup_data():
             [
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
+                {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
             ],
         )
         con.execute(
@@ -126,6 +150,7 @@ def setup_data():
             [
                 {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_1},
+                {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
             ],
         )
         con.execute(
@@ -144,7 +169,7 @@ def graphql_client():
 
 
 @contextmanager
-def setup_config():
+def setup_config(setup_file: bool = False):
     with tempdir() as tmpdir:
         # write config
         with open(os.path.join(tmpdir, "config.cfg"), "w") as f, open_text(
@@ -152,12 +177,22 @@ def setup_config():
         ) as config:
             shutil.copyfileobj(config, f)
         cfg.initialize("squeak_api", "config.cfg")
+        if setup_file:
+            with open(MINIMAL_PDF, 'rb') as file:
+                cfg.files.file_handler.set_file(DOCUMENT_0, file.read())
+                cfg.files.file_handler.set_file(DOCUMENT_1, file.read())
         yield tmpdir
 
 
 def _assert_no_file_saved():
     if os.path.exists(TEST_FOLDER):
         assert len(os.listdir(TEST_FOLDER)) == 0
+
+
+def _file_is_min_pdf(document_id=DOCUMENT_0):
+    with open(MINIMAL_PDF, 'rb') as file:
+        min_pdf = file.read()
+        return cfg.files.file_handler.get_file(document_id).read() == min_pdf
 
 
 def test_simple_request(graphql_client):
@@ -412,6 +447,7 @@ def upload_query_by_deposit(
                 examiners: [{examiner_str}]
             }}, file: $file) {{
                 ... on DocumentUpload {{
+                    state
                     tag
                     document {{
                         id
@@ -475,6 +511,7 @@ def _update_data_query(graphql_client, upload, data: str, filepath):
         mutation($file: Upload) {{
             updateUploadData(id: "{upload}", data: {data}, file: $file) {{
                 ... on DocumentUpload {{
+                    state
                     tag
                     document {{
                         id
@@ -543,6 +580,7 @@ def update_data_query_no_data(graphql_client, upload, filepath=None):
         mutation($file: Upload) {{
             updateUploadData(id: "{upload}", file: $file) {{
                 ... on DocumentUpload {{
+                    state
                     tag
                     document {{
                         id
@@ -572,14 +610,14 @@ def update_data_query_no_data(graphql_client, upload, filepath=None):
 
 
 def test_update_data_basic(graphql_client):
-    with setup_config():
+    with setup_config(True), override_config({"files.max_size": 1000000}):
         response = update_data_query_no_data(graphql_client, UPLOAD_0)
         result = response.data["updateUploadData"]
         document = result["document"]
         assert result["tag"] == "u0"
+        assert result["state"] == "PENDING"
         assert document["id"] == str(DOCUMENT_0)
-        path = cfg.files.file_handler._path(document["id"])
-        assert not os.path.exists(path)
+        assert _file_is_min_pdf()
 
         date = "2020-02-20"
         semester = "WS 2020"
@@ -602,15 +640,14 @@ def test_update_data_basic(graphql_client):
         assert document["type"] == "WRITTEN_MOCK"
         assert document["lectures"] == [{"id": str(LECTURE_1)}]
         assert document["examiners"] == [{"id": str(EXAMINER_1)}]
-        path = cfg.files.file_handler._path(document["id"])
-        assert not os.path.exists(path)
+        assert _file_is_min_pdf()
 
         response = update_data_query(
             graphql_client,
             UPLOAD_0,
             [LECTURE_0],
             [EXAMINER_0],
-            filepath=MINIMAL_PDF,
+            filepath=MEDIUM_PDF,
         )
         result = response.data["updateUploadData"]
         document = result["document"]
@@ -620,17 +657,18 @@ def test_update_data_basic(graphql_client):
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
         assert document["examiners"] == [{"id": str(EXAMINER_0)}]
         path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path)
+        assert os.path.exists(path) and not _file_is_min_pdf()
 
         response = update_data_query_no_data(
-            graphql_client, UPLOAD_1, filepath=MINIMAL_PDF
+            graphql_client, UPLOAD_1, filepath=MEDIUM_PDF
         )
         result = response.data["updateUploadData"]
         document = result["document"]
         assert result["tag"] == "u1"
+        assert result["state"] == "PENDING"
         assert document["id"] == str(DOCUMENT_1)
         path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path)
+        assert os.path.exists(path) and not _file_is_min_pdf(DOCUMENT_1)
 
         with override_config({"documents.allowed_upload_types": []}):
             response = update_data_query(
@@ -641,7 +679,7 @@ def test_update_data_basic(graphql_client):
 
 
 def test_update_data_missing_id(graphql_client):
-    with setup_config():
+    with setup_config(True):
         response = update_data_query(
             graphql_client, UPLOAD_0, [], [EXAMINER_0]
         )
@@ -663,12 +701,12 @@ def test_update_data_missing_id(graphql_client):
         )
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
-        _assert_no_file_saved()
+        assert _file_is_min_pdf()
 
 
 def test_update_data_invalid_id(graphql_client):
     new_id = uuid.uuid4()
-    with setup_config():
+    with setup_config(True):
         response = update_data_query(
             graphql_client, UPLOAD_0, [LECTURE_0, new_id], [EXAMINER_0]
         )
@@ -708,7 +746,7 @@ def test_update_data_invalid_id(graphql_client):
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.LECTURE.name
-        _assert_no_file_saved()
+        assert _file_is_min_pdf()
 
         response = update_data_query_no_data(graphql_client, new_id)
         error = response.data["updateUploadData"]
@@ -723,10 +761,11 @@ def test_update_data_invalid_id(graphql_client):
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.UPLOAD.name
+        assert _file_is_min_pdf()
 
 
 def test_update_data_invalid_file(graphql_client):
-    with setup_config():
+    with setup_config(True):
         response = update_data_query_no_data(
             graphql_client, UPLOAD_0, filepath=MEDIUM_PDF
         )
@@ -743,7 +782,15 @@ def test_update_data_invalid_file(graphql_client):
         )
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "PDF_PROCESSING"
-        _assert_no_file_saved()
+        assert _file_is_min_pdf()
+
+
+def test_update_data_already_published(graphql_client):
+    with setup_config(True):
+        response = update_data_query_no_data(graphql_client, UPLOAD_2)
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "UPLOAD_ALREADY_PUBLISHED"
+        assert _file_is_min_pdf()
 
 
 def update_assignment_query(graphql_client, kind, upload, arg):
@@ -753,6 +800,7 @@ def update_assignment_query(graphql_client, kind, upload, arg):
                 id: "{upload}", {arg}
             ) {{
                 ... on DocumentUpload {{
+                    state
                     tag
                     deposit {{
                         id

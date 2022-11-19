@@ -21,7 +21,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               map_error, possible_errors)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.mutation_impl.common import delete_by_id
-from squeak_api.order import DocumentUpload
+from squeak_api.order import DocumentUpload, UploadState
 from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
                                 UploadId)
 from squeak_api.utils.general import new_tmp_path
@@ -124,7 +124,8 @@ def _create_upload(
 
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
-    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD"
+    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD",
+    "UPLOAD_ALREADY_PUBLISHED"
 ])
 def update_upload_data(
     upload_id: UploadId,
@@ -132,9 +133,29 @@ def update_upload_data(
     file: Optional[Upload],
 ) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
     with database.connect() as connection, new_tmp_path() as filepath:
-        document_id = None
+        old_file = None
         try:
-            if data is not None:
+            # load upload data
+            stmt = (
+                select(documents.c.document_id, documents.c.published_on)
+                .select_from(documents)
+                .where(_is_associated_document(upload_id))
+            )
+            document_row = connection.execute(stmt).one()
+            document_id = document_row.document_id
+            public = (document_row.published_on is not None)
+
+            if public:
+                return GeneralError("UPLOAD_ALREADY_PUBLISHED")
+
+            # update state
+            stmt = uploads.update(
+                uploads.c.upload_id == upload_id,
+                values={"state": UploadState.PENDING.to_db_str()},
+            )
+            connection.execute(stmt)
+
+            if data is not None:  # update data
                 _check_type_is_valid_for_upload(data.type)
                 stmt = documents.update(
                     _is_associated_document(upload_id),
@@ -146,15 +167,8 @@ def update_upload_data(
                 _insert_document_lectures_and_examiners(
                     connection, document_id, data.lectures, data.examiners
                 )
-            elif file is not None:
-                stmt = (
-                    select(documents.c.document_id)
-                    .select_from(documents)
-                    .where(_is_associated_document(upload_id))
-                )
-                document_id = connection.execute(stmt).scalar_one()
 
-            if file is not None:
+            if file is not None:  # update file
                 assert document_id is not None
                 num_pages = process_pdf(file.file, filepath)
                 stmt = documents.update(
@@ -165,6 +179,8 @@ def update_upload_data(
                     },
                 )
                 connection.execute(stmt)
+                # preserve old file for error case
+                old_file = cfg.files.file_handler.get_file(document_id).read()
                 cfg.files.file_handler.set_file(document_id, filepath)
             result = _read_upload_from_db(connection, upload_id)
             connection.commit()
@@ -172,7 +188,8 @@ def update_upload_data(
 
         except Exception as e:
             connection.rollback()
-            _cleanup_document(document_id)
+            if old_file is not None:
+                cfg.files.file_handler.set_file(document_id, old_file)
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(e, upload_errors, {NoResultFound: invalid_id})
 

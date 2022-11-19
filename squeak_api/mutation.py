@@ -291,6 +291,13 @@ class Mutation:
         to change the data of the upload. Both the data and the file are
         subject to same restrictions as if creating a new upload.
 
+        This will always reset the state of the upload to PENDING. Further, the
+        update is rejected if the associated document is already published.
+
+        Note: The endpoint is intended for users to update uploads created by
+        themselves. For general purpose document editing, "updateDocumentData"
+        should be used instead.
+
         Returns the updated upload or an according error.
         """
         return uploads.update_upload_data(id, data, file)

@@ -267,6 +267,13 @@ define_error(
     "separately."
 )
 define_error(
+    "UPLOAD_ALREADY_PUBLISHED",
+    GeneralError,
+    "The upload is already published, thus its data can not be updated "
+    "anymore.",
+    client_notes="For published documents, updateDocumentData must be used."
+)
+define_error(
     "INTERNAL_AUTHENTICATION",
     GeneralError,
     "Internal error during authentication. The authentication "
