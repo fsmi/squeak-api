@@ -128,6 +128,12 @@ def _parse_schema(schema: str) -> Tuple[List[str], Dict[str, str]]:
                 definitions[name] = line + "\n"
                 current = ""
                 in_type = False
+            elif first_word == "directive":
+                name = line.split(" ")[1].split("(")[0]
+                name = name[1].upper() + name[2:]
+                definitions[name] = line + "\n"
+                current = ""
+                in_type = False
 
     return (scalars, definitions)
 

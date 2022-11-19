@@ -38,11 +38,7 @@ class Permission(Enum):
         return self.value
 
 
-# Note: At the moment, the definition of the directive is not printed in
-# the schema. See https://github.com/strawberry-graphql/strawberry/issues/1374
-@strawberry.schema_directive(
-    locations=[Location.FIELD_DEFINITION], name="access"
-)
+@strawberry.schema_directive(locations=[Location.FIELD_DEFINITION])
 class Access:
     """Directive that represents the required permission for a field."""
 
