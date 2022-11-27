@@ -21,7 +21,8 @@ from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, UserError, map_error,
                               possible_errors)
 from squeak_api.order import Deposit, DepositInput, UploadState
-from squeak_api.scalars import AccountingPositionId, DepositId, Money, UploadId
+from squeak_api.scalars import (AccountingPositionId, DepositId, Money,
+                                TransactionId, UploadId)
 
 from .common import delete_by_id
 
@@ -54,7 +55,7 @@ def _get_lectures_of_deposit(
 
 @possible_errors(error_codes=["DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"])
 def undo_transaction(
-    context: GQLContext, transaction_id: int
+    context: GQLContext, transaction_id: TransactionId
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         try:

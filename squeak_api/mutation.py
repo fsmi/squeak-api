@@ -20,7 +20,8 @@ from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import Deposit, DepositInput, DocumentUpload, Order
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
-                      FacultyId, LectureId, Money, OrderId, UploadId)
+                      FacultyId, LectureId, Money, OrderId, TransactionId,
+                      UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -374,7 +375,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
                   impl=transactions.undo_transaction)
     def undo_transaction(
-        self, info: Info[GQLContext, Any], transaction_id: int
+        self, info: Info[GQLContext, Any], transaction_id: TransactionId
     ) -> TransactionResult:
         """
         Undo the transaction with the specified id.

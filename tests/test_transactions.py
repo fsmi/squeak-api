@@ -137,7 +137,7 @@ def setup_data():
 async def undo_query(transaction_id):
     query = f"""
         mutation {{
-            undoTransaction(transactionId: {transaction_id}) {{
+            undoTransaction(transactionId: "{transaction_id}") {{
                 ... on Transaction {{
                     id
                     value
@@ -181,7 +181,7 @@ async def test_undo_transaction():
         assert result["value"] == Money(Decimal(1)).serialize()
         assert result["transactionType"] == "EXAM_PRINTED"
 
-        response = await undo_query(-1)
+        response = await undo_query(uuid.uuid4())
         error = response.data["undoTransaction"]
         assert error["errorCode"] == "UNDO_TRANSACTION_FAILED"
 

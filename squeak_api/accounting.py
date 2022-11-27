@@ -19,7 +19,7 @@ from . import cfg
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
-from .scalars import AccountingPositionId, Money
+from .scalars import AccountingPositionId, Money, TransactionId
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 
 
@@ -96,7 +96,7 @@ class Transaction:
     this can be achieved via a new (cancellation) transaction.
     """
 
-    id: int
+    id: TransactionId
     value: Money = gql_field(
         """
         The monetary value of the transaction. A positive sign represents
@@ -124,7 +124,7 @@ class Transaction:
 
     def __init__(
         self,
-        id: int,
+        id: TransactionId,
         value: Money,
         transaction_type: TransactionType,
         associated_tag: Optional[str],
@@ -132,7 +132,7 @@ class Transaction:
         lectures: Optional[List[Lecture]] = None,
     ):
         assert (
-            isinstance(id, int)
+            isinstance(id, UUID)
             and isinstance(value, Money)
             and isinstance(transaction_type, TransactionType)
             and (not associated_tag or isinstance(associated_tag, str))
@@ -148,7 +148,7 @@ class Transaction:
     @staticmethod
     def from_db(row: Any) -> Transaction:
         return Transaction(
-            row.transaction_id,
+            row.public_id,
             Money.from_db(row.value),
             TransactionType.from_db_str(row.transaction_type),
             row.user_identifier,
@@ -272,7 +272,7 @@ def _record_transaction_impl(
             },
         }
     ).returning(
-        transactions.c.transaction_id,
+        transactions.c.public_id,
         transactions.c.value,
         transactions.c.transaction_type,
         transactions.c.user_identifier,
@@ -318,7 +318,7 @@ def record_transaction(
 
 def undo_transaction(
     connection: Connection,
-    transaction_id: int,
+    transaction_id: TransactionId,
     username: Optional[str],
 ) -> Transaction:
     if username is None:
@@ -329,6 +329,7 @@ def undo_transaction(
     # read the data of the transaction
     stmt = (
         select(
+            transactions.c.transaction_id,
             transactions.c.value,
             transactions.c.taxes,
             transactions.c.transaction_type,
@@ -337,7 +338,7 @@ def undo_transaction(
             transactions.c.undo_data,
         )
         .select_from(transactions)
-        .where(transactions.c.transaction_id == transaction_id)
+        .where(transactions.c.public_id == transaction_id)
     )
     row = connection.execute(stmt).one_or_none()
     if row is None:
@@ -368,6 +369,6 @@ def undo_transaction(
         username,
         row.user_identifier,
         undo_data=new_undo_data,
-        storno_transaction=transaction_id,
+        storno_transaction=row.transaction_id,
         override_taxes=row.taxes,
     )

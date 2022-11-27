@@ -424,6 +424,7 @@ CREATE TABLE IF NOT EXISTS accounting_positions (
 
 CREATE TABLE IF NOT EXISTS transactions (
 	transaction_id serial PRIMARY KEY,
+	public_id uuid UNIQUE DEFAULT gen_random_uuid (),
 	timestamp timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL,
 	-- Taxes are specified in the database as tenth percent, i.e. 7% = 70.

@@ -239,5 +239,5 @@ def test_undo_basic():
         with pytest.raises(ValueError) as e:
             undo_transaction(con, result.id, None)
         with pytest.raises(UserError) as e:
-            undo_transaction(con, -1, "admin")
+            undo_transaction(con, uuid.uuid4(), "admin")
         assert e.value.error.error_code == "UNDO_TRANSACTION_FAILED"
