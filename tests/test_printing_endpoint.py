@@ -1,0 +1,585 @@
+import os
+import shutil
+import uuid
+from contextlib import contextmanager
+from decimal import Decimal
+from typing import Any, Dict, List, Optional
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
+
+from squeak_api import cfg, database
+from squeak_api.context import UserContext, create_context
+from squeak_api.database import (accounting_positions, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lectures,
+                                 printer_accounting_position, printers,
+                                 transactions)
+from squeak_api.error import DataKind
+from squeak_api.frontpage import FrontpageGenerator
+from squeak_api.permission import Permission
+from squeak_api.printing.simple import DoNothingPrinter
+from squeak_api.scalars import (AccountingPositionId, DocumentId, LectureId,
+                                Money, PrinterId)
+from tests.utils.config import override_config
+from tests.utils.general import tempdir
+
+from .schematest import schema
+from .test_db import create_document, create_examiner, create_lecture, setup_db
+
+MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
+
+PRINTER_0 = uuid.uuid4()
+PRINTER_1 = uuid.uuid4()
+ACCOUNTING_POSITION = uuid.uuid4()
+DOCUMENT_0 = uuid.uuid4()
+DOCUMENT_1 = uuid.uuid4()
+DOCUMENT_2 = uuid.uuid4()
+DOCUMENT_3 = uuid.uuid4()
+FACULTY_0 = uuid.uuid4()
+LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
+EXAMINER_0 = uuid.uuid4()
+EXAMINER_1 = uuid.uuid4()
+FACULTY = uuid.uuid4()
+LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
+
+_all_permissions = [p for p in Permission.__members__.values()]
+
+long_string = "".join(["x" for x in range(0, 1000)])
+
+
+def _context():
+    return create_context(UserContext(_all_permissions, "user", "name"))
+
+
+def _restrict(
+    input: List[Optional[Dict[str, Any]]], keys: List[str]
+) -> List[Optional[Dict[str, Any]]]:
+    """
+    Returns new dicts containing only entries with one of the specified keys.
+    """
+
+    def mapping(dict):
+        if dict is not None:
+            return {k: dict[k] for k in keys}
+        return None
+
+    return list(map(mapping, input))
+
+
+def _check_transactions(
+    con: Connection, sum: Money, *, n_prints=0, n_deposits=0, n_donations=0
+):
+    stmt = select(
+        transactions.c.value,
+        transactions.c.transaction_type,
+    ).select_from(transactions)
+
+    for (val, t_type) in con.execute(stmt):
+        sum -= Money.from_db(val)
+        if t_type == "exam_printed":
+            n_prints -= 1
+        elif t_type == "deposit_taken":
+            n_deposits -= 1
+        elif t_type == "donation":
+            n_donations -= 1
+        else:
+            raise ValueError(f"Unexpected type: {t_type}")
+    assert (
+        sum.value == 0 and n_prints == 0
+        and n_deposits == 0 and n_donations == 0
+    )
+
+
+# use function scope to avoid interference of database values
+@pytest.fixture(scope="function", autouse=True)
+@setup_db(dbname="test_printing_endpoint")
+def setup_data():
+    with database.connect() as con:
+        con.execute(
+            printers.insert(),
+            [
+                {"printer_id": PRINTER_0, "display_name": "main", "data": {}},
+                {"printer_id": PRINTER_1, "display_name": "none", "data": {}},
+            ],
+        )
+        con.execute(
+            accounting_positions.insert(),
+            [{"accounting_position_id": ACCOUNTING_POSITION, "name": "POS"}],
+        )
+        con.execute(
+            printer_accounting_position.insert(),
+            [{
+                "printer_id": PRINTER_0,
+                "accounting_position_id": ACCOUNTING_POSITION,
+            }],
+        )
+        con.execute(
+            faculties.insert(),
+            [
+                {"faculty_id": FACULTY_0, "name": "Faculty"},
+            ],
+        )
+        con.execute(
+            lectures.insert(),
+            [
+                create_lecture(LECTURE_0, "GBI", FACULTY_0),
+                create_lecture(LECTURE_1, "LA", FACULTY_0),
+            ],
+        )
+        con.execute(
+            examiners.insert(),
+            [
+                create_examiner(EXAMINER_0, "Prof. X"),
+                create_examiner(EXAMINER_1, "Dr. Y"),
+            ],
+        )
+        con.execute(
+            documents.insert(),
+            [
+                create_document(DOCUMENT_0, num_pages=1),
+                create_document(DOCUMENT_1, num_pages=2),
+                create_document(DOCUMENT_2, num_pages=3),
+                create_document(
+                    DOCUMENT_3, file_exists=False, published_on=None
+                ),
+            ],
+        )
+        con.execute(
+            document_lecture.insert(),
+            [
+                {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
+                {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_3, "lecture_id": LECTURE_1},
+            ],
+        )
+        con.execute(
+            document_examiner.insert(),
+            [
+                {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_1},
+                {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_1},
+            ],
+        )
+        con.commit()
+
+
+@contextmanager
+def setup_tmpdir():
+    with tempdir() as tmpdir:
+        with open(MINIMAL_PDF, "rb") as file:
+            content = file.read()
+            cfg.files.file_handler.set_file(DOCUMENT_0, content)
+            cfg.files.file_handler.set_file(DOCUMENT_1, content)
+            cfg.files.file_handler.set_file(DOCUMENT_2, content)
+        yield tmpdir
+
+
+async def undo_query(transaction_id):
+    query = f"""
+        mutation {{
+            undoTransaction(transactionId: "{transaction_id}") {{
+                ... on Transaction {{
+                    id
+                    value
+                    transactionType
+                    timestamp
+                    associatedTag
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+async def print_query(
+    documents: List[DocumentId],
+    deposits: List[List[LectureId]],
+    total_price: Money,
+    tag="abc",
+    printer_id: PrinterId = PRINTER_0,
+    accounting_position_id: AccountingPositionId = ACCOUNTING_POSITION,
+    donation: Money = Money(Decimal(0)),
+    print_frontpage: bool = True,
+):
+    document_str = ", ".join([f'"{doc}"' for doc in documents])
+    deposit_str = ", ".join([
+        f"""[{
+            ", ".join([f'"{lec}"' for lec in lectures])
+        }]""" for lectures in deposits
+    ])
+    query = f"""
+        mutation {{
+            printDocuments(
+                documentList: [{document_str}],
+                deposits: [{deposit_str}],
+                tag: "{tag}",
+                totalPrice: "{total_price.serialize()}",
+                printerId: "{printer_id}",
+                accountingPositionId: "{accounting_position_id}",
+                donation: "{donation.serialize()}",
+                printFrontpage: {str(print_frontpage).lower()},
+            ) {{
+                ... on TransactionList {{
+                    transactions {{
+                        id
+                        value
+                        transactionType
+                        associatedTag
+                        lectures {{
+                            id
+                        }}
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on PriceError {{
+                    errorCode
+                    correctPrice
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+class FrontpageGeneratorMock(FrontpageGenerator):
+    def __init__(self):
+        self.was_used = False
+        self.used_billing = False
+
+    def create_frontpage(self, tag, output_path, billing=None) -> None:
+        shutil.copyfile(MINIMAL_PDF, output_path)
+        self.was_used = True
+        self.used_billing = billing is not None
+
+
+@pytest.mark.asyncio
+async def test_printing_basic():
+    printer = DoNothingPrinter({})
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+    }), setup_tmpdir(), database.connect() as con:
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False
+        )
+        result = response.data["printDocuments"]["transactions"]
+        assert _restrict(result, ["value", "transactionType"]) == [{
+            "value": Money(Decimal("0.1")).serialize(),
+            "transactionType": "EXAM_PRINTED",
+        }]
+        assert not fp_test.was_used
+        _check_transactions(con, Money(Decimal("0.1")), n_prints=1)
+
+        response = await print_query(
+            [DOCUMENT_1, DOCUMENT_2],
+            [[LECTURE_0]],
+            Money(Decimal("6")),
+            donation=Money(Decimal("0.5")),
+            print_frontpage=True,
+        )
+        result = response.data["printDocuments"]["transactions"]
+        assert _restrict(result, ["value", "transactionType"]) == [{
+            "value": Money(Decimal("0.5")).serialize(),
+            "transactionType": "EXAM_PRINTED",
+        }, {
+            "value": Money(Decimal("5")).serialize(),
+            "transactionType": "DEPOSIT_TAKEN",
+        }, {
+            "value": Money(Decimal("0.5")).serialize(),
+            "transactionType": "DONATION",
+        }]
+        assert fp_test.was_used
+        fp_test.was_used = False
+        assert fp_test.used_billing
+        _check_transactions(
+            con, Money(Decimal("6.1")), n_prints=2, n_deposits=1, n_donations=1
+        )
+
+        with override_config({
+            "printing.print_billing": False,
+        }):
+            response = await print_query(
+                [DOCUMENT_2],
+                [[LECTURE_0], [LECTURE_0, LECTURE_1]],
+                Money(Decimal("10.4")),
+                donation=Money(Decimal("0.1")),
+                print_frontpage=True,
+            )
+            result = response.data["printDocuments"]["transactions"]
+            assert _restrict(result, ["value", "transactionType"]) == [{
+                "value": Money(Decimal("0.3")).serialize(),
+                "transactionType": "EXAM_PRINTED",
+            }, {
+                "value": Money(Decimal("5")).serialize(),
+                "transactionType": "DEPOSIT_TAKEN",
+            }, {
+                "value": Money(Decimal("5")).serialize(),
+                "transactionType": "DEPOSIT_TAKEN",
+            }, {
+                "value": Money(Decimal("0.1")).serialize(),
+                "transactionType": "DONATION",
+            }]
+            assert fp_test.was_used
+            fp_test.was_used = False
+            assert not fp_test.used_billing
+            _check_transactions(
+                con,
+                Money(Decimal("16.5")),
+                n_prints=3,
+                n_deposits=3,
+                n_donations=2,
+            )
+
+        with override_config({
+            "printing.print_frontpage": False,
+        }):
+            response = await print_query(
+                [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=True
+            )
+            result = response.data["printDocuments"]["transactions"]
+            assert _restrict(result, ["value", "transactionType"]) == [{
+                "value": Money(Decimal("0.1")).serialize(),
+                "transactionType": "EXAM_PRINTED",
+            }]
+            assert not fp_test.was_used
+            _check_transactions(
+                con,
+                Money(Decimal("16.6")),
+                n_prints=4,
+                n_deposits=3,
+                n_donations=2,
+            )
+
+
+@pytest.mark.asyncio
+async def test_printing_errors():
+    printer = DoNothingPrinter({})
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+    }), setup_tmpdir(), database.connect() as con:
+        response = await print_query([], [], Money(Decimal(0)))
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "NO_DOCUMENT_PROVIDED"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), tag=""
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "EMPTY_TAG"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), tag=long_string
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "STRING_TOO_LARGE"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0],
+            [],
+            Money(Decimal("0")),
+            donation=Money(Decimal("-0.1")),
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "INCORRECT_PRICE"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query([DOCUMENT_0], [], Money(Decimal("0")))
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "INCORRECT_PRICE"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), printer_id=PRINTER_1
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "ACCOUNTING_POSITION_NOT_AVAILABLE"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query([DOCUMENT_0], [[]], Money(Decimal("5.1")))
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query([DOCUMENT_3], [], Money(Decimal("0")))
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "FILE_DOES_NOT_EXIST"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0, DOCUMENT_0], [], Money(Decimal("0.2"))
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [[LECTURE_0, LECTURE_0]], Money(Decimal("5.1"))
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+        _check_transactions(con, Money(Decimal(0)))
+
+        new_id = uuid.uuid4()
+        response = await print_query([new_id], [], Money(Decimal("0")))
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.DOCUMENT.name
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [[new_id]], Money(Decimal("5.1"))
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.LECTURE.name
+        _check_transactions(con, Money(Decimal(0)))
+
+        class UnavailablePrinter(DoNothingPrinter):
+            def printer_available(self, id: PrinterId) -> bool:
+                return False
+
+        with override_config({
+            "printing.printer_connection": UnavailablePrinter({}),
+        }):
+            response = await print_query(
+                [DOCUMENT_0], [], Money(Decimal("0.1"))
+            )
+            error = response.data["printDocuments"]
+            assert error["errorCode"] == "PRINTER_UNAVAILABLE"
+            _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")),
+            accounting_position_id=new_id
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] in [
+            "INVALID_ID", "ACCOUNTING_POSITION_NOT_AVAILABLE"
+        ]
+        _check_transactions(con, Money(Decimal(0)))
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), printer_id=new_id
+        )
+        error = response.data["printDocuments"]
+        assert error["errorCode"] in [
+            "INVALID_ID", "ACCOUNTING_POSITION_NOT_AVAILABLE"
+        ]
+        _check_transactions(con, Money(Decimal(0)))
+
+        class InvalidFrontpageGenerator(FrontpageGeneratorMock):
+            def create_frontpage(self, tag, output_path, billing=None) -> None:
+                raise RuntimeError()
+
+        with override_config({
+            "printing.frontpage_generator": InvalidFrontpageGenerator(),
+        }):
+            # it is an internal error if frontpage generation fails
+            response = await print_query(
+                [DOCUMENT_0], [], Money(Decimal("0.1"))
+            )
+            assert response.data is None
+            assert str(response.errors[0]).startswith("Internal error")
+            _check_transactions(con, Money(Decimal(0)))
+
+        class InvalidPrinter(DoNothingPrinter):
+            def print_exams(self, id, tag, frontpage_file, exam_files) -> None:
+                raise RuntimeError()
+
+        with override_config({
+            "printing.printer_connection": InvalidPrinter({}),
+        }):
+            # it is an internal error if printing fails
+            response = await print_query(
+                [DOCUMENT_0], [], Money(Decimal("0.1"))
+            )
+            assert response.data is None
+            assert str(response.errors[0]).startswith("Internal error")
+            # the transactions are already created but then undone
+            _check_transactions(con, Money(Decimal(0)), n_prints=2)
+
+            response = await print_query(
+                [DOCUMENT_0],
+                [[LECTURE_0]],
+                Money(Decimal("6")),
+                donation=Money(Decimal("0.9")),
+            )
+            assert response.data is None
+            assert str(response.errors[0]).startswith("Internal error")
+            # the transactions are already created but then undone
+            _check_transactions(
+                con, Money(Decimal(0)), n_prints=4, n_deposits=2, n_donations=2
+            )
+
+
+@pytest.mark.asyncio
+async def test_undo_printing():
+    printer = DoNothingPrinter({})
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+    }), setup_tmpdir(), database.connect() as con:
+        response = await print_query(
+                [DOCUMENT_0],
+                [[LECTURE_0]],
+                Money(Decimal("6")),
+                donation=Money(Decimal("0.9")),
+            )
+        transactions1 = response.data["printDocuments"]["transactions"]
+        _check_transactions(
+            con, Money(Decimal(6)), n_prints=1, n_deposits=1, n_donations=1
+        )
+
+        transactions2 = []
+        for transaction in transactions1:
+            response = await undo_query(transaction["id"])
+            transactions2.append(response.data["undoTransaction"])
+        _check_transactions(
+            con, Money(Decimal(0)), n_prints=2, n_deposits=2, n_donations=2
+        )
+
+        for transaction in transactions2:
+            await undo_query(transaction["id"])
+        _check_transactions(
+            con, Money(Decimal(6)), n_prints=3, n_deposits=3, n_donations=3
+        )

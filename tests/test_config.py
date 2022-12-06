@@ -76,6 +76,36 @@ def test_invalid_list_in_config():
         ])
 
 
+def test_invalid_bool_in_config():
+    """
+    Test invalid bool in [printing]
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[printing] print-frontpage:"),
+    ):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/invalid_bool.cfg",
+        ])
+
+
+def test_invalid_printing_flags():
+    """
+    Test invalid flags in [printing]
+    """
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[printing] print-billing implies print-frontpage"),
+    ):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/invalid_printing_flags.cfg",
+        ])
+
+
 def test_no_config():
     """
     A config file that doesn't exist is not an error

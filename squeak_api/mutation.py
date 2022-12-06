@@ -5,13 +5,14 @@ the :code:`mutation_impl` module.
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, List, Optional
 
 import strawberry
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
-from .accounting import Transaction
+from .accounting import Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
@@ -20,8 +21,8 @@ from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import Deposit, DepositInput, DocumentUpload, Order
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
-                      FacultyId, LectureId, Money, OrderId, TransactionId,
-                      UploadId)
+                      FacultyId, LectureId, Money, OrderId, PrinterId,
+                      TransactionId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -93,6 +94,10 @@ ReturnDepositResult: Any = strawberry.union(
 PayoutRewardResult: Any = strawberry.union(
     "PayoutRewardResult",
     types=(Transaction,) + transactions.payout_reward_errors,
+)
+PrintResult: Any = strawberry.union(
+    "PrintResult",
+    types=(TransactionList,) + transactions.print_errors,
 )
 
 
@@ -533,4 +538,55 @@ class Mutation:
         """
         return transactions.payout_reward(
             info.context, upload_id, accounting_position_id, force
+        )
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
+                  impl=transactions.print_documents)
+    def print_documents(
+        self,
+        info: Info[GQLContext, Any],
+        document_list: List[DocumentId],
+        deposits: List[List[LectureId]],
+        tag: str,
+        total_price: Money,
+        printer_id: PrinterId,
+        accounting_position_id: AccountingPositionId,
+        donation: Money = Money(Decimal(0)),
+        print_frontpage: bool = True,
+    ) -> PrintResult:
+        """
+        Prints the given list of documents. In addition, the endpoint allows to
+        specify deposits that are created (via the lectures of each deposit)
+        as well as a (positive) donation. To ensure that the price displayed by
+        the client is correct, the total price must be specified
+        (i.e., printing + deposits + donation) and an error is returned if the
+        price is incorrect. Clients can either calculate the price themselves
+        with the values in config.price or use the "price" endpoint.
+
+        Depending on the configuration, the server per default prints a
+        frontpage before the documents are printed. The client can explicitly
+        request that no frontpage is printed using the according flag.
+
+        The tag is used for the created deposits and possibly printed on the
+        frontpage. Further, a valid combination of a printer and an accounting
+        position must be specified (see config.printers).
+
+        Note that it is not possible to print a document multiple times. At
+        least one document must be provided and a file must be available for
+        each of the documents.
+
+        One transaction is created for the printing, one for each of the
+        deposits and one for the donation (if not zero). Returns a list of the
+        created transactions or an according error.
+        """
+        return transactions.print_documents(
+            info.context,
+            document_list,
+            deposits,
+            tag,
+            total_price,
+            printer_id,
+            accounting_position_id,
+            donation,
+            print_frontpage,
         )

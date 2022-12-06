@@ -14,6 +14,7 @@ from uuid import UUID
 import sqlalchemy  # type: ignore[import]
 
 from .error_mapper import DatabaseErrorMapper
+from .scalars import Money
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
 from .utils.mask_errors import ExplicitError
 
@@ -114,6 +115,17 @@ class FileTooLargeError(Error):
         self.maximum_file_size = maximum_file_size
 
 
+@gql_type
+class PriceError(Error):
+    """Returned by print endpoints if the provided price is wrong."""
+
+    correct_price: Money
+
+    def __init__(self, correct_price: Money):
+        super().__init__("INCORRECT_PRICE")
+        self.correct_price = correct_price
+
+
 @gql_enum
 class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
@@ -166,6 +178,12 @@ define_error(
     "displayed."
 )
 define_error(
+    "DUPLICATE_ID",
+    GeneralError,
+    "A list that is supposed to consist of different ids contains an id "
+    "twice (e.g. the lectures of a document or a deposit)."
+)
+define_error(
     "EMPTY_TAG",
     GeneralError,
     "Empty tag (user identifier): at least one character required",
@@ -194,7 +212,7 @@ define_error(
 define_error(
     "NO_DOCUMENT_PROVIDED",
     GeneralError,
-    "No document provided for the given order",
+    "No document provided for the given order or print request",
 )
 define_error(
     "DUPLICATE_NAME",
@@ -226,6 +244,35 @@ define_error(
     "the server might be out of disk space.",
 )
 
+define_error(
+    "INCORRECT_PRICE",
+    PriceError,
+    "Returned by print endpoints if the provided price is wrong (including a "
+    "donation with negative value). The goal is to avoid that the actually "
+    "paid money is different from the price recorded in the database. Also "
+    "contains the correct price.",
+    client_notes="Use the price() endpoint to query the price beforehand or "
+    "use the values provided in the config to calculate it yourself. "
+    "For correcting donations (via a donation with negative value) use the "
+    "recordDonation endpoint."
+)
+define_error(
+    "PRINTER_UNAVAILABLE",
+    GeneralError,
+    "The specified printer is not available at the moment (e.g. it might be "
+    "turned off)."
+)
+define_error(
+    "ACCOUNTING_POSITION_NOT_AVAILABLE",
+    GeneralError,
+    "The accounting position is not available for the provided printer "
+    "(or either the accounting position or printer does not exist).",
+)
+define_error(
+    "FILE_DOES_NOT_EXIST",
+    GeneralError,
+    "Attempted to print a document that has no file."
+)
 define_error(
     "INVALID_TYPE_FOR_UPLOAD",
     GeneralError,
@@ -340,6 +387,9 @@ _mapper.unique_mapping_by_column("storno_id", GeneralError("DOUBLE_UNDO"))
 
 _mapper.primary_key_mapping_by_table(
     "lecture_alias", GeneralError("DUPLICATE_NAME")
+)
+_mapper.primary_key_mapping_by_table(
+    "deposit_lecture", GeneralError("DUPLICATE_ID")
 )
 
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))

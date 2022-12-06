@@ -15,8 +15,6 @@ import strawberry
 
 from squeak_api.utils.gql_annotations import gql_scalar
 
-from .error import GeneralError, UserError
-
 if TYPE_CHECKING:
     from squeak_api.config import RoundingMode
 
@@ -179,6 +177,16 @@ class Money:
     def __hash__(self) -> int:
         return hash(self.value)
 
+    def __add__(self, other: Money) -> Money:
+        if type(other) is type(self):
+            return Money(self.value + other.value)
+        raise TypeError(f"expected type Money, got {type(other)}")
+
+    def __sub__(self, other: Money) -> Money:
+        if type(other) is type(self):
+            return Money(self.value - other.value)
+        raise TypeError(f"expected type Money, got {type(other)}")
+
     def serialize(self) -> int:
         from . import cfg
         return int((
@@ -215,6 +223,8 @@ class Money:
 
     def to_db(self) -> int:
         from . import cfg
+        from .error import GeneralError, UserError
+
         minor_currency_val = self.value * cfg.pricing.currency.minor_fraction
         if minor_currency_val != minor_currency_val.to_integral_exact():
             raise UserError(GeneralError("INVALID_MONETARY_VALUE"))

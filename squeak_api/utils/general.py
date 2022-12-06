@@ -13,6 +13,15 @@ def check_value_non_empty(value: str, section: str, key: str) -> None:
         raise ValueError(f"[{section}] {key}: must not be empty.")
 
 
+def bool_from_str(val: str, section: str, key: str) -> bool:
+    if val in ["True", "true", "1"]:
+        return True
+    elif val in ["False", "false", "0"]:
+        return False
+    else:
+        raise ValueError(f"[{section}] {key}: not a valid boolean value.")
+
+
 def none_if_empty(val: str) -> Optional[str]:
     if val == "":
         return None

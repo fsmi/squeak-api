@@ -4,26 +4,32 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from datetime import datetime
+from typing import BinaryIO, Iterable, List, Optional
 
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import accounting, cfg, database
-from squeak_api.accounting import (Transaction, TransactionType, UndoOperation,
+from squeak_api.accounting import (Transaction, TransactionList,
+                                   TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import GQLContext
-from squeak_api.database import (deposit_lecture, deposits,
-                                 insert_if_not_empty, lectures, upload_lecture,
+from squeak_api.database import (deposit_lecture, deposits, documents,
+                                 insert_if_not_empty, lectures,
+                                 printer_accounting_position, upload_lecture,
                                  uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
-                              StringTooLargeError, UserError, map_error,
-                              possible_errors)
+                              PriceError, StringTooLargeError, UserError,
+                              map_error, possible_errors)
+from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
 from squeak_api.order import Deposit, DepositInput, UploadState
-from squeak_api.scalars import (AccountingPositionId, DepositId, Money,
-                                TransactionId, UploadId)
+from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
+                                LectureId, Money, PrinterId, TransactionId,
+                                UploadId)
+from squeak_api.utils.general import new_tmp_path
 
 from .common import delete_by_id
 
@@ -32,6 +38,7 @@ create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, GeneralError)
 payout_reward_errors = (InvalidIdError, GeneralError)
+print_errors = (InvalidIdError, StringTooLargeError, PriceError, GeneralError)
 
 
 def _get_lectures_of_deposit(
@@ -74,6 +81,43 @@ def _get_lectures_of_upload(
         .where(upload_lecture.c.upload_id == upload_id)
     )
     return [Lecture.from_db(row) for row in connection.execute(stmt)]
+
+
+def _create_deposit_impl(
+    context: GQLContext,
+    connection: Connection,
+    data: DepositInput,
+    accounting_position_id: AccountingPositionId,
+) -> Transaction:
+    value = cfg.pricing.price.per_oral_exam_deposit
+    stmt = deposits.insert(dict(data.to_db(), value=value.to_db())).returning(
+        deposits.c.deposit_id
+    )
+    deposit_id = connection.execute(stmt).scalar_one()
+    insert_if_not_empty(
+        connection,
+        deposit_lecture,
+        [
+            {"deposit_id": deposit_id, "lecture_id": lec}
+            for lec in data.lectures
+        ],
+    )
+
+    result_lectures = _get_lectures_of_deposit(connection, deposit_id)
+    if len(result_lectures) == 0:
+        raise UserError(GeneralError("NO_LECTURE_PROVIDED"))
+
+    undo_data = {UndoOperation.DEPOSIT_DELETED: str(deposit_id)}
+    return record_transaction(
+        connection,
+        value,
+        TransactionType.DEPOSIT_TAKEN,
+        accounting_position_id,
+        context.user.username,
+        associated_tag=data.tag,
+        lectures=result_lectures,
+        undo_data=undo_data,
+    )
 
 
 @possible_errors(error_codes=["DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"])
@@ -149,31 +193,8 @@ def create_deposit(
 ) -> Transaction | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            value = cfg.pricing.price.per_oral_exam_deposit
-            stmt = deposits.insert(
-                dict(data.to_db(), value=value.to_db())
-            ).returning(deposits.c.deposit_id)
-            deposit_id = connection.execute(stmt).scalar_one()
-            insert_if_not_empty(
-                connection,
-                deposit_lecture,
-                [
-                    {"deposit_id": deposit_id, "lecture_id": lec}
-                    for lec in data.lectures
-                ],
-            )
-
-            result_lectures = _get_lectures_of_deposit(connection, deposit_id)
-            undo_data = {UndoOperation.DEPOSIT_DELETED: str(deposit_id)}
-            result = record_transaction(
-                connection,
-                value,
-                TransactionType.DEPOSIT_TAKEN,
-                accounting_position_id,
-                context.user.username,
-                associated_tag=data.tag,
-                lectures=result_lectures,
-                undo_data=undo_data,
+            result = _create_deposit_impl(
+                context, connection, data, accounting_position_id
             )
             connection.commit()
             return result
@@ -372,3 +393,190 @@ def payout_reward(
             return map_error(
                 e, payout_reward_errors, {NoResultFound: invalid_id}
             )
+
+
+@possible_errors(error_codes=[
+    "EMPTY_TAG", "NO_DOCUMENT_PROVIDED", "NO_LECTURE_PROVIDED", "INVALID_ID",
+    "DUPLICATE_ID", "STRING_TOO_LARGE", "ACCOUNTING_POSITION_NOT_AVAILABLE",
+    "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE"
+])
+def print_documents(
+    context: GQLContext,
+    document_list: List[DocumentId],
+    deposits: List[List[LectureId]],
+    tag: str,
+    total_price: Money,
+    printer_id: PrinterId,
+    accounting_position_id: AccountingPositionId,
+    donation: Money,
+    print_frontpage: bool,
+) -> (TransactionList | InvalidIdError
+      | StringTooLargeError | PriceError | GeneralError):
+    """Important note: Does not support printing a document multiple times."""
+
+    with database.connect() as connection, new_tmp_path() as fp_path:
+        # check that the accounting position is available for the printer
+        stmt = (
+            select(func.count()).select_from(
+                printer_accounting_position
+            ).where(
+                printer_accounting_position.c.printer_id == printer_id,
+                printer_accounting_position.c.accounting_position_id
+                == accounting_position_id,
+            )
+        )
+        if connection.execute(stmt).scalar_one() == 0:
+            # Note: For now, this error is also returned if one of the ids is
+            # invalid. Providing an InvalidIdError would complicate the code
+            # and require additional database requests.
+            return GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE")
+
+        # check that at least one document is provided
+        if len(document_list) == 0:
+            return GeneralError("NO_DOCUMENT_PROVIDED")
+
+        stmt = (
+            select(
+                documents.c.document_id,
+                documents.c.num_pages,
+                documents.c.file_exists,
+            )
+            .select_from(documents)
+            .where(documents.c.document_id.in_(document_list))
+        )
+        document_result = connection.execute(stmt).all()
+
+        # check for invalid (or duplicate) ids
+        if len(document_result) < len(document_list):
+            valid_ids = {row.document_id for row in document_result}
+            for id in document_list:
+                if id not in valid_ids:
+                    return InvalidIdError(DataKind.DOCUMENT, id)
+            return GeneralError("DUPLICATE_ID")
+
+        # check for missing files
+        for row in document_result:
+            if not row.file_exists:
+                return GeneralError("FILE_DOES_NOT_EXIST")
+
+        # check that the price is correct
+        num_pages = 0
+        for row in document_result:
+            num_pages += row.num_pages
+        correct_price = cfg.pricing.price.calculate_price(
+            len(document_list), num_pages, len(deposits)
+        ) + donation
+        if total_price != correct_price or donation.value < 0:
+            return PriceError(correct_price)
+
+        # check that the printer is available
+        if not cfg.printing.printer_connection.printer_available(printer_id):
+            return GeneralError("PRINTER_UNAVAILABLE")
+
+        done_transactions = []
+        try:
+            # create transaction for printing
+            exam_price = cfg.pricing.price.calculate_price(
+                len(document_list), num_pages, 0
+            )
+            exam_transaction = record_transaction(
+                connection,
+                exam_price,
+                TransactionType.EXAM_PRINTED,
+                accounting_position_id,
+                context.user.username,
+                tag,
+                # TODO: lectures?
+            )
+
+            # create new deposits and according transactions
+            deposit_transactions = [
+                # Note: This uses separate SQL queries for each deposit. This
+                # should be okay, as the print endpoint is expected to be
+                # comparatively slow
+                _create_deposit_impl(
+                    context,
+                    connection,
+                    DepositInput(tag, lecture_list),
+                    accounting_position_id,
+                )
+                for lecture_list in deposits
+            ]
+
+            # create transaction for donation
+            if donation.value > 0:
+                donation_transaction = record_transaction(
+                    connection,
+                    donation,
+                    TransactionType.DONATION,
+                    accounting_position_id,
+                    context.user.username,
+                    tag,
+                )
+
+            # create frontpage: we do this here so in case of failure we can
+            # still rollback the transaction
+            if print_frontpage and cfg.printing.print_frontpage:
+                billing = None
+                if cfg.printing.print_billing:
+                    exam_entry = BillingEntry.print(
+                        exam_price,
+                        TaxType.REDUCED,
+                        len(document_list),
+                        num_pages,
+                    )
+                    lectures = [
+                        # t.lectures can not be None as guaranteed by
+                        # _create_deposit_impl (but we need to convince mypy)
+                        (t.lectures or [])[0] for t in deposit_transactions
+                    ]
+                    price_per_deposit = cfg.pricing.price.per_oral_exam_deposit
+                    deposit_entries = [
+                        BillingEntry.deposit(
+                            price_per_deposit, lecture.display_name
+                        ) for lecture in lectures
+                    ]
+                    entries = [exam_entry] + deposit_entries
+                    if donation.value > 0:
+                        donation_entry = BillingEntry.donation(donation)
+                        entries.append(donation_entry)
+                    billing = BillingInformation(datetime.now(), entries)
+                cfg.printing.frontpage_generator.create_frontpage(
+                    tag, fp_path, billing
+                )
+
+            connection.commit()
+
+            # set done transactions to allow undoing them if the printing fails
+            done_transactions = [exam_transaction] + deposit_transactions
+            if donation.value > 0:
+                done_transactions.append(donation_transaction)
+
+            # we access the files one by one using a generator
+            def get_document_files() -> Iterable[BinaryIO]:
+                for document_id in document_list:
+                    with cfg.files.file_handler.get_file(document_id) as file:
+                        yield file
+
+            # print the files
+            if print_frontpage and cfg.printing.print_frontpage:
+                with open(fp_path, "rb") as frontpage_file:
+                    cfg.printing.printer_connection.print_exams(
+                        printer_id, tag, frontpage_file, get_document_files()
+                    )
+            else:
+                cfg.printing.printer_connection.print_exams(
+                    printer_id, tag, None, get_document_files()
+                )
+            return TransactionList(done_transactions)
+
+        except Exception as e:
+            if len(done_transactions) == 0:
+                connection.rollback()
+            else:
+                for transaction in done_transactions:
+                    accounting.undo_transaction(
+                        connection, transaction.id, context.user.username
+                    )
+                connection.commit()
+            return map_error(e, print_errors)

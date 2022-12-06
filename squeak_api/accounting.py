@@ -165,6 +165,19 @@ class Transaction:
         )
 
 
+@gql_type
+class TransactionList:
+    """
+    A list of transactions. Needed for endpoints that return either multiple
+    transaction or an error, as lists can not be used directly in GQL unions.
+    """
+
+    def __init__(self, transactions: List[Transaction]):
+        self.transactions = transactions
+
+    transactions: List[Transaction]
+
+
 class UndoOperation(Enum):
     """
     An operation that defines state that needs to be reset when undoing a

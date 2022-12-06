@@ -34,6 +34,7 @@ class Permission(Enum):
     QUERY_REQUESTS_BY_ID = "QUERY_REQUESTS_BY_ID"
     RECORD_TRANSACTIONS = "RECORD_TRANSACTIONS"
     UNDO_TRANSACTIONS = "UNDO_TRANSACTIONS"
+    PRINT_DOCUMENTS = "PRINT_DOCUMENTS"
 
     def __str__(self) -> str:
         return self.value

@@ -17,7 +17,8 @@ from .permission import Permission
 from .printing import PrinterConnection
 from .rewards import UploadRewardPolicy
 from .scalars import Money
-from .utils.general import check_value_non_empty, str_to_enum_list
+from .utils.general import (bool_from_str, check_value_non_empty,
+                            str_to_enum_list)
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 from .utils.typing import AnyPath
 
@@ -411,15 +412,26 @@ class FilesConfig:
 class PrintingConfig:
     printer_connection: PrinterConnection
     frontpage_generator: FrontpageGenerator
+    print_frontpage: bool
+    print_billing: bool
 
     def __init__(
         self,
         *,
         printer_connection: PrinterConnection,
         frontpage_generator: FrontpageGenerator,
+        print_frontpage: bool,
+        print_billing: bool,
     ):
+        if print_billing and not print_frontpage:
+            raise ValueError(
+                "[printing] print-billing implies print-frontpage"
+            )
+
         self.printer_connection = printer_connection
         self.frontpage_generator = frontpage_generator
+        self.print_frontpage = print_frontpage
+        self.print_billing = print_billing
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> PrintingConfig:
@@ -434,6 +446,12 @@ class PrintingConfig:
         return PrintingConfig(
             printer_connection=printer_connection,
             frontpage_generator=frontpage_generator,
+            print_frontpage=bool_from_str(
+                s["print-frontpage"], "printing", "print-frontpage"
+            ),
+            print_billing=bool_from_str(
+                s["print-billing"], "printing", "print-billing"
+            ),
         )
 
 
