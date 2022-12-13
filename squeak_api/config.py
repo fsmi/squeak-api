@@ -14,6 +14,7 @@ from .document import DocumentType
 from .files import FileHandler
 from .frontpage import FrontpageGenerator
 from .permission import Permission
+from .printing import PrinterConnection
 from .rewards import UploadRewardPolicy
 from .scalars import Money
 from .utils.general import check_value_non_empty, str_to_enum_list
@@ -103,6 +104,7 @@ class Config:
         files = FilesConfig._parse(cfg)
         printing = PrintingConfig._parse(cfg)
         auth = AuthConfig._parse(cfg)
+        printing = PrintingConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
         # config from being updated
@@ -115,6 +117,7 @@ class Config:
         self.files = files
         self.printing = printing
         self.auth = auth
+        self.printing = printing
         self._init = True
 
 
@@ -406,24 +409,31 @@ class FilesConfig:
 
 @gql_type
 class PrintingConfig:
+    printer_connection: PrinterConnection
     frontpage_generator: FrontpageGenerator
 
     def __init__(
         self,
         *,
-        frontpage_generator: FrontpageGenerator
+        printer_connection: PrinterConnection,
+        frontpage_generator: FrontpageGenerator,
     ):
+        self.printer_connection = printer_connection
         self.frontpage_generator = frontpage_generator
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> PrintingConfig:
         s = cfg["printing"]
 
+        printer_connection = load_class_from_path(
+            s["printer-connection"], PrinterConnection, s
+        )
         frontpage_generator = load_class_from_path(
             s["frontpage-generator"], FrontpageGenerator, s
         )
         return PrintingConfig(
-            frontpage_generator=frontpage_generator
+            printer_connection=printer_connection,
+            frontpage_generator=frontpage_generator,
         )
 
 
