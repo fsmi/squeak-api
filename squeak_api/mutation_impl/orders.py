@@ -23,7 +23,8 @@ update_order_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
-    "EMPTY_TAG", "STRING_TOO_LARGE", "NO_DOCUMENT_PROVIDED", "INVALID_ID"
+    "EMPTY_TAG", "STRING_TOO_LARGE", "NO_DOCUMENT_PROVIDED", "INVALID_ID",
+    "DUPLICATE_ID"
 ])
 def create_order(
     tag: Optional[str], documents: List[DocumentId]
@@ -54,7 +55,9 @@ def create_order(
             return map_error(e, create_order_errors)
 
 
-@possible_errors(error_codes=["NO_DOCUMENT_PROVIDED", "INVALID_ID"])
+@possible_errors(error_codes=[
+    "NO_DOCUMENT_PROVIDED", "INVALID_ID", "DUPLICATE_ID"
+])
 def update_order_documents(
     order_id: OrderId, documents: List[DocumentId]
 ) -> Order | InvalidIdError | GeneralError:

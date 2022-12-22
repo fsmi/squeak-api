@@ -161,7 +161,7 @@ async def test_create_order_invalid_input():
 
 
 @pytest.mark.asyncio
-async def test_create_order_invalid_id():
+async def test_create_order_invalid_or_duplicate_id():
     new_id = uuid.uuid4()
     response = await create_order_query('"abc"', [new_id])
     error = response.data["createOrder"]
@@ -176,6 +176,12 @@ async def test_create_order_invalid_id():
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(new_id)
     assert error["dataKind"] == DataKind.DOCUMENT.name
+
+    response = await create_order_query(
+        '"abc"', [DOCUMENT_0, DOCUMENT_0]
+    )
+    error = response.data["createOrder"]
+    assert error["errorCode"] == "DUPLICATE_ID"
 
 
 @pytest.mark.asyncio
@@ -224,6 +230,10 @@ async def test_update_order_invalid():
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(new_id)
     assert error["dataKind"] == DataKind.DOCUMENT.name
+
+    response = await update_order_query(ORDER_0, [DOCUMENT_0, DOCUMENT_0])
+    error = response.data["updateOrderDocuments"]
+    assert error["errorCode"] == "DUPLICATE_ID"
 
     response = await update_order_query(new_id, [])
     error = response.data["updateOrderDocuments"]

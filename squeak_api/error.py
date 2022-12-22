@@ -389,6 +389,15 @@ _mapper.primary_key_mapping_by_table(
     "lecture_alias", GeneralError("DUPLICATE_NAME")
 )
 _mapper.primary_key_mapping_by_table(
+    "document_lecture", GeneralError("DUPLICATE_ID")
+)
+_mapper.primary_key_mapping_by_table(
+    "document_examiner", GeneralError("DUPLICATE_ID")
+)
+_mapper.primary_key_mapping_by_table(
+    "order_document", GeneralError("DUPLICATE_ID")
+)
+_mapper.primary_key_mapping_by_table(
     "deposit_lecture", GeneralError("DUPLICATE_ID")
 )
 

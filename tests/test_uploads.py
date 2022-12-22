@@ -335,7 +335,7 @@ def test_missing_id(graphql_client):
         _assert_no_file_saved()
 
 
-def test_invalid_id(graphql_client):
+def test_invalid_or_duplicate_id(graphql_client):
     new_id = uuid.uuid4()
     with setup_config():
         response = upload_query_by_tag(graphql_client, [new_id], [EXAMINER_0])
@@ -344,11 +344,23 @@ def test_invalid_id(graphql_client):
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.LECTURE.name
 
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0, LECTURE_0], [EXAMINER_0]
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+
         response = upload_query_by_tag(graphql_client, [LECTURE_0], [new_id])
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.EXAMINER.name
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0, EXAMINER_0]
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "DUPLICATE_ID"
 
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0, new_id], [EXAMINER_0]
@@ -485,6 +497,13 @@ def test_by_deposit(graphql_client):
         error = response.data["createUploadForDeposit"]
         assert error["errorCode"] == "INVALID_ID"
         assert error["dataKind"] == DataKind.DEPOSIT.name
+        _assert_no_file_saved()
+
+        response = upload_query_by_deposit(
+            graphql_client, [LECTURE_0, LECTURE_0], [EXAMINER_0], DEPOSIT_0
+        )
+        error = response.data["createUploadForDeposit"]
+        assert error["errorCode"] == "DUPLICATE_ID"
         _assert_no_file_saved()
 
         response = upload_query_by_deposit(
@@ -704,7 +723,7 @@ def test_update_data_missing_id(graphql_client):
         assert _file_is_min_pdf()
 
 
-def test_update_data_invalid_id(graphql_client):
+def test_update_data_invalid_or_duplicate_id(graphql_client):
     new_id = uuid.uuid4()
     with setup_config(True):
         response = update_data_query(
@@ -716,12 +735,24 @@ def test_update_data_invalid_id(graphql_client):
         assert error["dataKind"] == DataKind.LECTURE.name
 
         response = update_data_query(
+            graphql_client, UPLOAD_0, [LECTURE_0, LECTURE_0], [EXAMINER_0]
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+
+        response = update_data_query(
             graphql_client, UPLOAD_0, [LECTURE_0], [new_id]
         )
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.EXAMINER.name
+
+        response = update_data_query(
+            graphql_client, UPLOAD_0, [LECTURE_0], [EXAMINER_0, EXAMINER_0]
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "DUPLICATE_ID"
 
         response = update_data_query(
             graphql_client,

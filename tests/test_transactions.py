@@ -380,6 +380,10 @@ async def test_create_deposit():
         assert error["errorCode"] == "INVALID_ID"
         assert error["dataKind"] == "LECTURE"
 
+        response = await create_deposit_query("abc", [LECTURE_0, LECTURE_0])
+        error = response.data["createDeposit"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+
         response = await create_deposit_query(long_string, [LECTURE_0])
         error = response.data["createDeposit"]
         assert error["errorCode"] == "STRING_TOO_LARGE"
@@ -483,6 +487,12 @@ async def test_update_deposit():
     error = response.data["updateDeposit"]
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "DEPOSIT"
+
+    response = await update_deposit_query(
+        DEPOSIT_0, "x", [LECTURE_0, LECTURE_0]
+    )
+    error = response.data["updateDeposit"]
+    assert error["errorCode"] == "DUPLICATE_ID"
 
     response = await update_deposit_query(DEPOSIT_0, long_string, [LECTURE_0])
     error = response.data["updateDeposit"]

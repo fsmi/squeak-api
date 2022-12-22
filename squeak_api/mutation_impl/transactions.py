@@ -184,7 +184,8 @@ def record_accounting_correction(
 
 
 @possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "STRING_TOO_LARGE"
+    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
+    "STRING_TOO_LARGE"
 ])
 def create_deposit(
     context: GQLContext,
@@ -205,7 +206,8 @@ def create_deposit(
 
 
 @possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "STRING_TOO_LARGE"
+    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
+    "STRING_TOO_LARGE"
 ])
 def update_deposit(
     deposit_id: DepositId, data: DepositInput

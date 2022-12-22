@@ -40,7 +40,7 @@ update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
-    "STRING_TOO_LARGE", "FILE_TOO_LARGE", "PDF_PROCESSING",
+    "DUPLICATE_ID", "STRING_TOO_LARGE", "FILE_TOO_LARGE", "PDF_PROCESSING",
     "INVALID_TYPE_FOR_UPLOAD"
 ])
 def create_upload_for_tag(
@@ -54,8 +54,8 @@ def create_upload_for_tag(
 
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
-    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD",
-    "DEPOSIT_ALREADY_REFERENCED"
+    "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
+    "INVALID_TYPE_FOR_UPLOAD", "DEPOSIT_ALREADY_REFERENCED"
 ])
 def create_upload_for_deposit(
     deposit: DepositId,
@@ -125,8 +125,8 @@ def _create_upload(
 
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
-    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_TYPE_FOR_UPLOAD",
-    "UPLOAD_ALREADY_PUBLISHED"
+    "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
+    "INVALID_TYPE_FOR_UPLOAD", "UPLOAD_ALREADY_PUBLISHED"
 ])
 def update_upload_data(
     upload_id: UploadId,
