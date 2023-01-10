@@ -1,3 +1,4 @@
+import datetime
 import os
 import shutil
 import uuid
@@ -18,8 +19,9 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
-from squeak_api.order import UploadState
+from squeak_api.order import UploadState, UploadStateInput
 from squeak_api.permission import Permission
+from squeak_api.rewards.no_rewards import NoRewards
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_examiner,
                            create_lecture, create_upload, setup_db)
@@ -37,17 +39,23 @@ TEST_FOLDER = "documents"
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
+DOCUMENT_3 = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 FACULTY_1 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
+LECTURE_2 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+EXAMINER_2 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
+UPLOAD_3 = uuid.uuid4()
+
+PAST_WEEK = datetime.datetime.now() - datetime.timedelta(days=7)
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -72,6 +80,11 @@ class UploadTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
+class RewardAvailablePolicy(NoRewards):
+    def reward_available(self, connection, upload_ids):
+        return [True for _ in upload_ids]
+
+
 @pytest.fixture(scope="module", autouse=True)
 @setup_db(dbname="test_uploads")
 def setup_data():
@@ -88,6 +101,7 @@ def setup_data():
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
                 create_lecture(LECTURE_1, "LA", FACULTY_1),
+                create_lecture(LECTURE_2, "-", FACULTY_1, validated=False),
             ],
         )
         con.execute(
@@ -95,6 +109,7 @@ def setup_data():
             [
                 create_examiner(EXAMINER_0, "Prof. X"),
                 create_examiner(EXAMINER_1, "Dr. Y"),
+                create_examiner(EXAMINER_2, "-", validated=False),
             ],
         )
         con.execute(
@@ -107,6 +122,7 @@ def setup_data():
                     DOCUMENT_1, "oral", data={}, published_on=None
                 ),
                 create_document(DOCUMENT_2),
+                create_document(DOCUMENT_3, published_on=PAST_WEEK),
             ],
         )
         con.execute(
@@ -135,6 +151,11 @@ def setup_data():
                     DOCUMENT_2,
                     state=UploadState.APPROVED,
                 ),
+                create_upload(
+                    UPLOAD_3,
+                    DOCUMENT_3,
+                    state=UploadState.PENDING,
+                ),
             ],
         )
         con.execute(
@@ -143,6 +164,7 @@ def setup_data():
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_3, "lecture_id": LECTURE_0},
             ],
         )
         con.execute(
@@ -151,6 +173,7 @@ def setup_data():
                 {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_1},
                 {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
             ],
         )
         con.execute(
@@ -238,6 +261,7 @@ def upload_query_by_tag(
                 writtenExamData: {written_exam_data}
             }}, file: $file) {{
                 ... on DocumentUpload {{
+                    id
                     tag
                     depositAvailable
                     document {{
@@ -943,3 +967,142 @@ def test_update_deposit(graphql_client):
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.DEPOSIT.name
+
+
+def update_state_query(
+    graphql_client,
+    upload_id,
+    upload_data,
+    public=None,
+):
+    state = "null"
+    if upload_data.state is not None:
+        state = upload_data.state.name
+    deposit_available = "null"
+    if upload_data.deposit_available is not None:
+        deposit_available = str(upload_data.deposit_available).lower()
+    reward_available = "null"
+    if upload_data.reward_available is not None:
+        reward_available = str(upload_data.reward_available).lower()
+    upload_data_str = f"""
+    {{
+        state: {state},
+        depositAvailable: {deposit_available},
+        rewardAvailable: {reward_available},
+    }}
+    """
+    public_str = "null"
+    if public is not None:
+        public_str = str(public).lower()
+
+    query = f"""
+        mutation {{
+            updateUploadState(
+                uploadId: "{upload_id}",
+                uploadInput: {upload_data_str},
+                public: {public_str},
+            ) {{
+                ... on DocumentUpload {{
+                    state
+                    tag
+                    depositAvailable
+                    rewardAvailable
+                    document {{
+                        public
+                        publishedOn
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(query=query)
+
+
+def test_update_upload_state(graphql_client):
+    with setup_config():
+        response = update_state_query(
+            graphql_client, UPLOAD_3, UploadStateInput()
+        )
+        result = response.data["updateUploadState"]
+
+        response = update_state_query(
+            graphql_client,
+            UPLOAD_3,
+            UploadStateInput(state=UploadState.APPROVED),
+        )
+        result = response.data["updateUploadState"]
+        assert result["state"] == "APPROVED"
+        assert result["depositAvailable"]
+        assert result["rewardAvailable"]
+        assert result["document"]["public"]
+
+        response = update_state_query(
+            graphql_client,
+            UPLOAD_3,
+            UploadStateInput(
+                state=UploadState.REJECTED,
+                deposit_available=False,
+                reward_available=False,
+            ),
+            True,
+        )
+        result = response.data["updateUploadState"]
+        assert result["state"] == "REJECTED"
+        assert not result["depositAvailable"]
+        assert not result["rewardAvailable"]
+        assert result["document"]["public"]
+        # assert that date is not overwritten
+        assert result["document"]["publishedOn"] == str(PAST_WEEK.date())
+
+        response = update_state_query(
+            graphql_client, UPLOAD_3, UploadStateInput(), False
+        )
+        result = response.data["updateUploadState"]
+        assert not result["document"]["public"]
+
+        response = update_state_query(
+            graphql_client, UPLOAD_3, UploadStateInput(), True
+        )
+        result = response.data["updateUploadState"]
+        assert result["document"]["public"]
+        assert result["document"]["publishedOn"] == str(datetime.date.today())
+
+
+def test_update_upload_state_invalid(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = update_state_query(
+            graphql_client, new_id, UploadStateInput()
+        )
+        error = response.data["updateUploadState"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_2], [EXAMINER_0]
+        )
+        upload_id = response.data["createUploadForTag"]["id"]
+        response = update_state_query(
+            graphql_client, upload_id, UploadStateInput(), True
+        )
+        error = response.data["updateUploadState"]
+        assert error["errorCode"] == "LECTURE_NOT_VALIDATED"
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_2]
+        )
+        upload_id = response.data["createUploadForTag"]["id"]
+        response = update_state_query(
+            graphql_client, upload_id, UploadStateInput(), True
+        )
+        error = response.data["updateUploadState"]
+        assert error["errorCode"] == "EXAMINER_NOT_VALIDATED"

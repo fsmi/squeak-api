@@ -369,6 +369,44 @@ class UploadCursor:
         self.total_available = total_available
 
 
+@gql_input
+class UploadStateInput:
+    """
+    Input for updating data related to the state of an upload.
+    Values that are null are not updated.
+    """
+
+    state: Optional[UploadState]
+    deposit_available: Optional[bool]
+    reward_available: Optional[bool] = gql_field(
+        """
+        Warning: Setting rewardAvailable to true might be ignored (i.e., the
+        reward might still not be available) depending on the reward policy of
+        the server.
+        """
+    )
+
+    def to_db(self) -> Dict[str, Any]:
+        data: Dict[str, Any] = {}
+        if self.state is not None:
+            data["state"] = self.state.to_db_str()
+        if self.deposit_available is not None:
+            data["deposit_available"] = self.deposit_available
+        if self.reward_available is not None:
+            data["reward_available"] = self.reward_available
+        return data
+
+    def __init__(
+        self,
+        state: Optional[UploadState] = None,
+        deposit_available: Optional[bool] = None,
+        reward_available: Optional[bool] = None,
+    ) -> None:
+        self.state = state
+        self.deposit_available = deposit_available
+        self.reward_available = reward_available
+
+
 @gql_enum
 class UploadState(Enum):
     """

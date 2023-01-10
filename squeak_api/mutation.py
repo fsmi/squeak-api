@@ -20,7 +20,7 @@ from .document import (Examiner, ExaminerInput, ExaminerUpdateInput, Lecture,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput)
 from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
-                    Order)
+                    Order, UploadStateInput)
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, PrinterId,
@@ -64,6 +64,10 @@ UpdateUploadDepositResult: Any = strawberry.union(
 UpdateUploadTagResult: Any = strawberry.union(
     "UpdateUploadTagResult",
     types=(DocumentUpload,) + uploads.update_tag_errors,
+)
+UpdateUploadStateResult: Any = strawberry.union(
+    "UpdateUploadStateResult",
+    types=(DocumentUpload,) + uploads.update_state_errors,
 )
 CreateOrderResult: Any = strawberry.union(
     "CreateOrderResult",
@@ -316,6 +320,23 @@ class Mutation:
         Returns the updated upload or an according error.
         """
         return uploads.update_upload_data(upload_id, data, file)
+
+    @gql_mutation(perm=Permission.VALIDATE_UPLOADS,
+                  impl=uploads.update_upload_state)
+    def update_upload_state(
+        self,
+        upload_id: UploadId,
+        upload_input: UploadStateInput,
+        public: Optional[bool] = None,
+    ) -> UpdateUploadStateResult:
+        """
+        Updates data related to the state of the specified, already existing,
+        upload. Additionally, the endpoint allows to publish or unpublish the
+        associated document.
+
+        Returns the updated upload or an according error.
+        """
+        return uploads.update_upload_state(upload_id, upload_input, public)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_tag)

@@ -281,6 +281,16 @@ define_error(
     "config -> documents -> allowedUploadTypes."
 )
 define_error(
+    "EXAMINER_NOT_VALIDATED",
+    GeneralError,
+    "Tried to make a document public which has an unvalidated examiner.",
+)
+define_error(
+    "LECTURE_NOT_VALIDATED",
+    GeneralError,
+    "Tried to make a document public which has an unvalidated lecture.",
+)
+define_error(
     "INVALID_DOCUMENT_DATA",
     GeneralError,
     "The data for the document does not match the document type ",
@@ -423,10 +433,16 @@ _mapper.exception_mapping(
     "[document_examiner_deleted]", GeneralError("NO_EXAMINER_PROVIDED")
 )
 _mapper.exception_mapping(
+    "[examiner_not_validated]", GeneralError("EXAMINER_NOT_VALIDATED")
+)
+_mapper.exception_mapping(
     "[document_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
 )
 _mapper.exception_mapping(
     "[document_lecture_deleted]", GeneralError("NO_LECTURE_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[lecture_not_validated]", GeneralError("LECTURE_NOT_VALIDATED")
 )
 _mapper.exception_mapping(
     "[deposit_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")

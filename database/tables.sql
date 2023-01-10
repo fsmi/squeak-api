@@ -59,10 +59,24 @@ CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 	END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION document_check_update_validity() RETURNS trigger AS $$
+	BEGIN
+		IF NEW.published_on IS NOT NULL AND OLD.published_on IS NOT NULL AND NEW.published_on != OLD.published_on THEN
+			RAISE EXCEPTION '[document_already_public] Tried to make document with id % public, but it is already public.', NEW.document_id;
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
 CREATE CONSTRAINT TRIGGER document_insert
 	AFTER INSERT OR UPDATE ON documents INITIALLY DEFERRED
 	FOR EACH ROW
 	EXECUTE FUNCTION document_check_validity();
+
+CREATE CONSTRAINT TRIGGER document_update
+	AFTER UPDATE ON documents INITIALLY DEFERRED
+	FOR EACH ROW
+	EXECUTE FUNCTION document_check_update_validity();
 
 
 CREATE TABLE IF NOT EXISTS orders (

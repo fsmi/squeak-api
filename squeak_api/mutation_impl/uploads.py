@@ -22,11 +22,12 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, UserError,
                               map_error, possible_errors)
 from squeak_api.files.pdf import process_pdf
-from squeak_api.mutation_impl.common import delete_by_id
-from squeak_api.order import DocumentUpload, UploadState
+from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
                                 UploadId)
 from squeak_api.utils.general import new_tmp_path
+
+from .common import delete_by_id, set_document_is_public
 
 # define possible errors
 upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
@@ -38,6 +39,7 @@ upload_with_tag_errors = (
 )
 update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
+update_state_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -241,6 +243,37 @@ def _update_upload_assignment(
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(e, update_tag_errors, {NoResultFound: invalid_id})
+
+
+@possible_errors(error_codes=[
+    "INVALID_ID", "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED"
+])
+def update_upload_state(
+    upload_id: UploadId,
+    upload_input: UploadStateInput,
+    public: Optional[bool]
+) -> DocumentUpload | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            document_id = _get_associated_document(connection, upload_id)
+            update_if_not_empty(
+                connection, uploads,
+                uploads.c.upload_id == upload_id,
+                values=upload_input.to_db(),
+            )
+            if public is not None:
+                set_document_is_public(connection, document_id, public)
+
+            result = _read_upload_from_db(connection, upload_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(
+                e, update_state_errors, {NoResultFound: invalid_id}
+            )
 
 
 def _cleanup_document(document_id: Optional[DocumentId]) -> None:
