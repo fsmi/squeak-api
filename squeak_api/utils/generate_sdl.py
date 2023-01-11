@@ -125,7 +125,7 @@ def _parse_schema(schema: str) -> Tuple[List[str], Dict[str, str]]:
                 name = line.split(" ")[1]
             elif first_word == "union":
                 name = line.split(" ")[1]
-                definitions[name] = line + "\n"
+                definitions[name] = current
                 current = ""
                 in_type = False
             elif first_word == "directive":

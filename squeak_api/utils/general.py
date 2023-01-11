@@ -44,21 +44,24 @@ def new_tmp_path() -> Iterator[str]:
 
 
 def break_line(
-    line: str, max_len: int, paranthese_indendation: bool = True
+    line: str, max_len: int, symbol_indendation: bool = True
 ) -> str:
     """
     Breaks a line that exceeds the specified length into multiple lines at
-    spaces. Has basic indentation awareness (spaces and parentheses).
+    spaces. Has basic indentation awareness (spaces and parentheses/equal).
     """
 
-    return "\n".join(break_line_to_list(line, max_len, paranthese_indendation))
+    return "\n".join(break_line_to_list(line, max_len, symbol_indendation))
 
 
 def break_line_to_list(
-    line: str, max_len: int, paranthese_indendation: bool = True
+    line: str, max_len: int, symbol_indendation: bool = True
 ) -> List[str]:
-    if paranthese_indendation and "(" in line:
-        indentation = line.find("(") + 1
+    if symbol_indendation and "(" in line or "=" in line:
+        if "(" in line:
+            indentation = line.find("(") + 1
+        else:
+            indentation = line.find("=") + 2
     else:
         indentation = len(line) - len(line.lstrip())
     # prefix = #indentation spaces
