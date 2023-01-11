@@ -116,7 +116,7 @@ class Mutation:
         Returns the created lecture or an according error.
 
         Note: This endpoint is more restricted, but can be used with less
-        permissions than "create_lecture".
+        permissions than "createLecture".
         """
         return core_data.create_lecture(
             LectureInput(name, faculty_id), validated=False
@@ -197,7 +197,7 @@ class Mutation:
         Returns the created examiner or an according error.
 
         Note: This endpoint is more restricted, but can be used with less
-        permissions than "create_examiner".
+        permissions than "createExaminer".
         """
         return core_data.create_examiner(
             ExaminerInput(name, prename, institute), validated=False
