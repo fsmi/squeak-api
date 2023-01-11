@@ -5,19 +5,25 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
+from strawberry.file_uploads import Upload
 
 from squeak_api import database
-from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
-                                 lectures, update_if_not_empty)
-from squeak_api.document import (Examiner, ExaminerInput, ExaminerUpdateInput,
-                                 Lecture, LectureInput, LectureUpdateInput)
-from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
-                              StringTooLargeError, map_error, possible_errors)
-from squeak_api.scalars import ExaminerId, LectureId
+from squeak_api.database import (documents, examiners, insert_if_not_empty,
+                                 lecture_alias, lectures, update_if_not_empty)
+from squeak_api.document import (Document, DocumentInput, Examiner,
+                                 ExaminerInput, ExaminerUpdateInput, Lecture,
+                                 LectureInput, LectureUpdateInput)
+from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
+                              InvalidIdError, StringTooLargeError, map_error,
+                              possible_errors)
+from squeak_api.scalars import DocumentId, ExaminerId, LectureId
+
+from .common import cleanup_document, insert_document_with_file
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
@@ -28,6 +34,11 @@ update_examiner_errors = (
     StringTooLargeError,
 )
 validate_errors = (InvalidIdError,)
+create_document_errors = (
+    InvalidIdError,
+    FileTooLargeError,
+    GeneralError,
+)
 
 
 @possible_errors(error_codes=[
@@ -236,3 +247,52 @@ def validate_examiner(examiner_id: ExaminerId) -> Examiner | InvalidIdError:
         except NoResultFound:
             connection.rollback()
             return InvalidIdError(DataKind.EXAMINER, examiner_id)
+
+
+@possible_errors(error_codes=[
+    "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED", "DUPLICATE_ID",
+    "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_DOCUMENT_DATA",
+    "NO_FILE_AVAILABLE"
+])
+def create_document(
+    data: DocumentInput, file: Optional[Upload]
+) -> (Document | InvalidIdError | FileTooLargeError | GeneralError):
+    with database.connect() as connection:
+        document_id = None
+        try:
+            document_id = insert_document_with_file(connection, data, file)
+            result = _read_document_from_db(connection, document_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            cleanup_document(document_id)
+            return map_error(e, create_document_errors)
+
+
+def _read_document_from_db(
+    connection: Connection, document_id: DocumentId
+) -> Document:
+    stmt = (
+        select(
+            documents.c.document_id,
+            documents.c.exam_date,
+            documents.c.semester,
+            documents.c.public_comment,
+            documents.c.internal_comment,
+            documents.c.document_type,
+            documents.c.file_exists,
+            documents.c.num_pages,
+            documents.c.published_on,
+            documents.c.downloadable,
+            documents.c.rating,
+            documents.c.last_updated,
+            documents.c.data,
+        )
+        .select_from(documents)
+        .where(documents.c.document_id == document_id)
+    )
+    result = connection.execute(stmt).one()
+    return Document.from_db(result)

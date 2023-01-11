@@ -1,6 +1,6 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import and_, func  # type: ignore[import]
@@ -11,7 +11,7 @@ from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
                                  documents, insert_if_not_empty,
                                  update_if_not_empty)
-from squeak_api.document import (RestrictedDocumentInput,
+from squeak_api.document import (DocumentInput, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
@@ -29,7 +29,9 @@ def delete_by_id(
 
 
 def insert_document_with_file(
-    connection: Connection, data: RestrictedDocumentInput, file: Upload
+    connection: Connection,
+    data: Union[DocumentInput, RestrictedDocumentInput],
+    file: Optional[Upload],
 ) -> DocumentId:
     """
     Note: Using an ASGI server, the runtime type for the Upload scalar is
@@ -40,13 +42,15 @@ def insert_document_with_file(
     """
 
     with new_tmp_path() as filepath:
-        num_pages = process_pdf(file.file, filepath)
+        num_pages = 0
+        if file:
+            num_pages = process_pdf(file.file, filepath)
+
         stmt = documents.insert(
             dict(
                 data.to_db(),
-                file_exists=True,
-                num_pages=num_pages,
-                published_on=None,
+                file_exists=(file is not None),
+                num_pages=num_pages
             )
         ).returning(documents.c.document_id)
         document_id = connection.execute(stmt).scalar_one()
@@ -54,7 +58,8 @@ def insert_document_with_file(
             connection, document_id, data.lecture_ids, data.examiner_ids
         )
 
-        cfg.files.file_handler.set_file(document_id, filepath)
+        if file:
+            cfg.files.file_handler.set_file(document_id, filepath)
         assert isinstance(document_id, UUID)
         return DocumentId(document_id)
 

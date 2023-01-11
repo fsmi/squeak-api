@@ -301,6 +301,7 @@ class RestrictedDocumentInput:
             "exam_date": self.date,
             "semester": self.semester.to_db_str(),
             "document_type": self.type.to_db_str(),
+            "published_on": None,
             "data": data,
         }
 
@@ -366,6 +367,75 @@ class RestrictedDocumentUpdateInput:
         self.date = date
         self.semester = semester
         self.type = type
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
+        self.writtenExamData = writtenExamData
+
+
+@gql_input
+class DocumentInput:
+    """
+    Input for creating documents.
+    The writtenExamData field must be present if and only if the type is a
+    written exam.
+    """
+
+    date: datetime.date
+    semester: Semester
+    public_comment: Optional[str]
+    internal_comment: Optional[str]
+    type: DocumentType
+    public: bool
+    downloadable: bool
+    rating: Rating
+    lecture_ids: List[LectureId]
+    examiner_ids: List[ExaminerId]
+
+    writtenExamData: Optional[WrittenExamData]
+
+    def to_db(self) -> Dict[str, Any]:
+        published_on = None
+        if self.public:
+            published_on = datetime.datetime.now()
+        data = {}
+        if self.writtenExamData is not None:
+            data = {
+                "solution": self.writtenExamData.solution_type.to_db_str()
+            }
+        return {
+            "exam_date": self.date,
+            "semester": self.semester.to_db_str(),
+            "public_comment": self.public_comment or "",
+            "internal_comment": self.internal_comment or "",
+            "document_type": self.type.to_db_str(),
+            "published_on": published_on,
+            "downloadable": self.downloadable,
+            "rating": self.rating.to_db_str(),
+            "data": data,
+        }
+
+    def __init__(
+        self,
+        date: datetime.date,
+        semester: Semester,
+        public_comment: Optional[str],
+        internal_comment: Optional[str],
+        type: DocumentType,
+        public: bool,
+        downloadable: bool,
+        rating: Rating,
+        lecture_ids: List[LectureId],
+        examiner_ids: List[ExaminerId],
+        writtenExamData: Optional[WrittenExamData] = None,
+    ) -> None:
+        self.date = date
+        self.semester = semester
+        self.public_comment = public_comment
+        self.internal_comment = internal_comment
+        self.type = type
+        self.public = public
+        self.downloadable = downloadable
+        self.rating = rating
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
         self.writtenExamData = writtenExamData

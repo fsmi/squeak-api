@@ -15,9 +15,10 @@ from strawberry.types import Info
 from .accounting import Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
-from .document import (Examiner, ExaminerInput, ExaminerUpdateInput, Lecture,
-                       LectureInput, LectureUpdateInput,
-                       RestrictedDocumentInput, RestrictedDocumentUpdateInput)
+from .document import (DocumentInput, Examiner, ExaminerInput,
+                       ExaminerUpdateInput, Lecture, LectureInput,
+                       LectureUpdateInput, OralExam, RestrictedDocumentInput,
+                       RestrictedDocumentUpdateInput, WrittenExam)
 from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     Order, UploadStateInput)
@@ -48,6 +49,12 @@ UpdateExaminerResult: Any = strawberry.union(
 ValidateExaminer: Any = strawberry.union(
     "ValidateExaminer",
     types=(Examiner,) + core_data.validate_errors,
+)
+CreateDocumentResult: Any = strawberry.union(
+    "CreateDocumentResult",
+    # this is suboptimal, but interfaces are not allowed in GQL unions
+    types=(WrittenExam, OralExam) + core_data.create_document_errors,
+    description="Note that it is possible here to use `... on Document`.",
 )
 UploadResult: Any = strawberry.union(
     "UploadResult",
@@ -248,6 +255,21 @@ class Mutation:
         Note: Validation can not be undone.
         """
         return core_data.validate_examiner(examiner_id)
+
+    @gql_mutation(perm=Permission.CREATE_DATA,
+                  impl=core_data.create_document)
+    def create_document(
+        self, data: DocumentInput, file: Optional[Upload]
+    ) -> CreateDocumentResult:
+        """
+        Creates a new document with the provided data and file (or no file).
+        In the data, at least one lecture and at least one examiner must be
+        provided. For public documents, the lectures and examiners must be
+        validated and a file must be present. The file must be a valid PDF.
+
+        Returns the created document or an according error.
+        """
+        return core_data.create_document(data, file)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)

@@ -303,6 +303,12 @@ define_error(
     "upload.",
 )
 define_error(
+    "NO_FILE_AVAILABLE",
+    GeneralError,
+    "The document can not be published because it does not have an associated "
+    "file.",
+)
+define_error(
     "DOUBLE_UNDO",
     GeneralError,
     "Tried to undo a transaction that already was undone.",
@@ -420,6 +426,9 @@ _mapper.primary_key_mapping_by_table(
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
 _mapper.constraint_mapping("non_empty_name", GeneralError("EMPTY_NAME"))
 _mapper.constraint_mapping("non_empty_alias", GeneralError("EMPTY_NAME"))
+_mapper.constraint_mapping(
+    "public_requires_file", GeneralError("NO_FILE_AVAILABLE")
+)
 _mapper.constraint_mapping(
     "valid_document", GeneralError("INVALID_DOCUMENT_DATA")
 )

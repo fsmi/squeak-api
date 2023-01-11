@@ -1,19 +1,37 @@
+import os
 import uuid
+from contextlib import contextmanager
 
 import pytest
+from starlette.testclient import TestClient
+from strawberry.asgi import GraphQL
+from strawberry.asgi.test import GraphQLTestClient
+from strawberry.schema import Schema
 
-from squeak_api import database
+from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import examiners, faculties, lecture_alias, lectures
+from squeak_api.error import DataKind
+from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
+from tests.utils.config import override_config
+from tests.utils.general import tempdir
 
 from .test_db import create_examiner, create_lecture, setup_db
 from .utils.auth import context_with_permissions
 
+MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
+MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
+TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
+
+TEST_FOLDER = "documents"
+
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
+EXAMINER_1 = uuid.uuid4()
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -50,9 +68,39 @@ _examiner_result = """
 """
 
 
+class DocumentTestFileHandler(DefaultFileHandler):
+    def __init__(self):
+        self.file_path = "."
+
+    def _folder(self, id) -> str:
+        return TEST_FOLDER
+
+
+@contextmanager
+def setup_config():
+    with tempdir() as tmpdir, override_config(
+        {"files.file_handler": DocumentTestFileHandler()}
+    ):
+        yield tmpdir
+
+
 def _context() -> GQLContext:
     all_permissions = [p for p in Permission.__members__.values()]
     return context_with_permissions(all_permissions)
+
+
+class GraphQLWithContext(GraphQL):
+    def __init__(self, schema: Schema):
+        super().__init__(schema, graphiql=False)
+
+    async def get_context(self, request, response=None) -> GQLContext:
+        return _context()
+
+
+@pytest.fixture()
+def graphql_client():
+    application = GraphQLWithContext(schema)
+    yield GraphQLTestClient(TestClient(application))
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -65,7 +113,10 @@ def setup_data():
         )
         con.execute(
             lectures.insert(),
-            [create_lecture(LECTURE_0, "GBI", FACULTY_0)],
+            [
+                create_lecture(LECTURE_0, "GBI", FACULTY_0),
+                create_lecture(LECTURE_1, "GdI", FACULTY_0, validated=False),
+            ],
         )
         con.execute(
             lecture_alias.insert(),
@@ -73,7 +124,10 @@ def setup_data():
         )
         con.execute(
             examiners.insert(),
-            [create_examiner(EXAMINER_0, "Worsch")],
+            [
+                create_examiner(EXAMINER_0, "Worsch"),
+                create_examiner(EXAMINER_1, "Thomas", validated=False),
+            ],
         )
         con.commit()
 
@@ -594,3 +648,195 @@ async def test_validate_examiner():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "EXAMINER"
     assert error["invalidId"] == str(random_id)
+
+
+def _create_document_query(
+    graphql_client,
+    lectures,
+    examiners,
+    public_comment=None,
+    internal_comment=None,
+    type="ORAL_EXAM",
+    public=False,
+    downloadable=False,
+    rating="NEUTRAL",
+    written_exam_data="null",
+    filepath=MINIMAL_PDF,
+    asserts_errors=True,
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+
+    public_comment_str = "null"
+    if public_comment:
+        public_comment_str = f'"{public_comment}"'
+    internal_comment_str = "null"
+    if internal_comment:
+        internal_comment_str = f'"{internal_comment}"'
+
+    query = f"""
+        mutation($file: Upload) {{
+            createDocument(data: {{
+                date: "2022-01-01",
+                semester: "WS 2021",
+                publicComment: {public_comment_str},
+                internalComment: {internal_comment_str},
+                type: {type},
+                public: {str(public).lower()},
+                downloadable: {str(downloadable).lower()},
+                rating: {rating},
+                lectureIds: [{lecture_str}],
+                examinerIds: [{examiner_str}],
+                writtenExamData: {written_exam_data}
+            }}, file: $file) {{
+                ... on Document {{
+                    id
+                    public
+                    publishedOn
+                    downloadable
+                    type
+                    examiners {{
+                        id
+                    }}
+                    lectures {{
+                        id
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on FileTooLargeError {{
+                    errorCode
+                    maximumFileSize
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    files = None
+    if filepath:
+        files = {"file": open(filepath, "rb")}
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files=files,
+        asserts_errors=asserts_errors,
+    )
+
+
+def test_create_document_basic(graphql_client):
+    with setup_config():
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=None
+        )
+        result = response.data["createDocument"]
+        assert result["type"] == "ORAL_EXAM"
+        assert result["lectures"] == [{"id": str(LECTURE_0)}]
+        assert result["examiners"] == [{"id": str(EXAMINER_0)}]
+        assert result["public"] is False
+        assert result["downloadable"] is False
+        _assert_no_file_saved()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            type="WRITTEN_EXAM",
+            public=True, downloadable=True,
+            public_comment="public", internal_comment="internal",
+            written_exam_data="{solutionType: NONE}"
+        )
+        result = response.data["createDocument"]
+        assert result["type"] == "WRITTEN_EXAM"
+        assert result["public"] is True
+        assert result["downloadable"] is True
+        path = cfg.files.file_handler._path(result["id"])
+        assert os.path.exists(path)
+
+
+def _assert_no_file_saved():
+    if os.path.exists(TEST_FOLDER):
+        assert len(os.listdir(TEST_FOLDER)) == 0
+
+
+def test_create_document_invalid_ids(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = _create_document_query(graphql_client, [], [EXAMINER_0])
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+        response = _create_document_query(graphql_client, [LECTURE_0], [])
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
+        _assert_no_file_saved()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0, new_id], [EXAMINER_0]
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.LECTURE.name
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [new_id]
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.EXAMINER.name
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0, EXAMINER_0]
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+        _assert_no_file_saved()
+
+
+def test_create_document_invalid_data(graphql_client):
+    with setup_config(), override_config({
+        "files.max_size": 100000
+    }):
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="WRITTEN_EXAM"
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            public=True, filepath=None,
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "NO_FILE_AVAILABLE"
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_1], [EXAMINER_0], public=True
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "LECTURE_NOT_VALIDATED"
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_1], public=True
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "EXAMINER_NOT_VALIDATED"
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=MEDIUM_PDF
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "FILE_TOO_LARGE"
+        assert error["maximumFileSize"] == 100
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=TEXTFILE
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "PDF_PROCESSING"
+        _assert_no_file_saved()
