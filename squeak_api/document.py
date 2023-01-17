@@ -17,7 +17,6 @@ from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
 from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
-from .utils.mask_errors import ExplicitError
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -298,12 +297,56 @@ class RestrictedDocumentInput:
         examiner_ids: List[ExaminerId],
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
-        if type.is_written() != (writtenExamData is not None):
-            raise ExplicitError(
-                "Invalid document data: writtenExamData must be present "
-                "exactly if the the type is a written exam."
-            )
+        self.date = date
+        self.semester = semester
+        self.type = type
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
+        self.writtenExamData = writtenExamData
 
+
+@gql_input
+class RestrictedDocumentUpdateInput:
+    """
+    Input for updating documents with restricted permissions.
+    Values that are null are not updated. The writtenExamData field can be
+    used if and only if the type of the document is a written exam.
+    """
+
+    date: Optional[datetime.date]
+    semester: Optional[Semester]
+    type: Optional[DocumentType]
+    lecture_ids: Optional[List[LectureId]]
+    examiner_ids: Optional[List[ExaminerId]]
+
+    writtenExamData: Optional[WrittenExamData]
+
+    def to_db(self) -> Dict[str, Any]:
+        result: Dict[str, Any] = {}
+        if self.date is not None:
+            result["exam_date"] = self.date
+        if self.semester is not None:
+            result["semester"] = self.semester.to_db_str()
+        if self.type is not None:
+            result["document_type"] = self.type.to_db_str()
+        if self.writtenExamData is not None:
+            result["data"] = {
+                "solution": self.writtenExamData.solution_type.to_db_str()
+            }
+        elif self.type is not None and not self.type.is_written():
+            # delete any written exam data when the type is changed
+            result["data"] = {}
+        return result
+
+    def __init__(
+        self,
+        date: Optional[datetime.date] = None,
+        semester: Optional[Semester] = None,
+        type: Optional[DocumentType] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
+        examiner_ids: Optional[List[ExaminerId]] = None,
+        writtenExamData: Optional[WrittenExamData] = None,
+    ) -> None:
         self.date = date
         self.semester = semester
         self.type = type

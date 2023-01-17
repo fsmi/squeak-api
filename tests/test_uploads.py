@@ -304,8 +304,8 @@ def test_upload_basic(graphql_client):
             type="WRITTEN_EXAM",
             asserts_errors=False,
         )
-        [error] = response.errors
-        assert error["message"].startswith("Invalid document data")
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
 
         response = upload_query_by_tag(
             graphql_client,
@@ -573,23 +573,33 @@ def _update_data_query(graphql_client, upload, data: str, filepath):
 def update_data_query(
     graphql_client,
     upload,
-    lectures,
-    examiners,
+    lectures=None,
+    examiners=None,
     filepath=None,
-    date="2022-01-01",
-    semester="WS 2021",
-    type="ORAL_EXAM",
+    date=None,
+    semester=None,
+    type=None,
     written_exam_data="null",
 ):
-    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
-    examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+    lecture_str = "null"
+    if lectures is not None:
+        lecture_str = f"""[{", ".join([f'"{lec}"' for lec in lectures])}]"""
+    examiner_str = "null"
+    if examiners is not None:
+        examiner_str = f"""[{", ".join([f'"{ex}"' for ex in examiners])}]"""
+    date_str = "null"
+    if date:
+        date_str = f'"{date}"'
+    semester_str = "null"
+    if semester:
+        semester_str = f'"{semester}"'
     data = f"""
     {{
-        date: "{date}",
-        semester: "{semester}",
-        type: {type},
-        lectureIds: [{lecture_str}],
-        examinerIds: [{examiner_str}],
+        date: {date_str},
+        semester: {semester_str},
+        type: {type or "null"},
+        lectureIds: {lecture_str},
+        examinerIds: {examiner_str},
         writtenExamData: {written_exam_data}
     }}
     """
@@ -667,7 +677,7 @@ def test_update_data_basic(graphql_client):
             graphql_client,
             UPLOAD_0,
             [LECTURE_0],
-            [EXAMINER_0],
+            type="ORAL_EXAM",
             filepath=MEDIUM_PDF,
         )
         result = response.data["updateUploadData"]
@@ -676,7 +686,14 @@ def test_update_data_basic(graphql_client):
         assert document["id"] == str(DOCUMENT_0)
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
-        assert document["examiners"] == [{"id": str(EXAMINER_0)}]
+        path = cfg.files.file_handler._path(document["id"])
+        assert os.path.exists(path) and not _file_is_min_pdf()
+
+        response = update_data_query(graphql_client, UPLOAD_0, filepath=None)
+        result = response.data["updateUploadData"]
+        document = result["document"]
+        assert document["type"] == "ORAL_EXAM"
+        assert document["lectures"] == [{"id": str(LECTURE_0)}]
         path = cfg.files.file_handler._path(document["id"])
         assert os.path.exists(path) and not _file_is_min_pdf()
 
@@ -691,9 +708,17 @@ def test_update_data_basic(graphql_client):
         path = cfg.files.file_handler._path(document["id"])
         assert os.path.exists(path) and not _file_is_min_pdf(DOCUMENT_1)
 
+        response = update_data_query(
+            graphql_client,
+            UPLOAD_0,
+            written_exam_data="{solutionType: NONE}",
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
+
         with override_config({"documents.allowed_upload_types": []}):
             response = update_data_query(
-                graphql_client, UPLOAD_0, [LECTURE_0], [EXAMINER_0]
+                graphql_client, UPLOAD_0, type="ORAL_EXAM",
             )
             error = response.data["updateUploadData"]
             assert error["errorCode"] == "INVALID_TYPE_FOR_UPLOAD"

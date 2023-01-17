@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS documents (
 		(document_type IN ('written', 'written_mock') AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
 		) OR
-		document_type IN ('oral', 'oral_reexam')
+		(document_type IN ('oral', 'oral_reexam') AND NOT data ? 'solution')
 	)
 );
 

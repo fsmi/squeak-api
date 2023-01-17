@@ -151,7 +151,18 @@ def insert_if_not_empty(
     """
 
     if len(values) > 0:
-        conn.execute(table.insert(), values)
+        conn.execute(table.insert(values))
+
+
+def update_if_not_empty(
+    conn: Connection, table: Any, clause: Any, values: Dict[str, Any]
+) -> None:
+    """
+    Executes an update statement if at least one column is updated.
+    """
+
+    if len(values) > 0:
+        conn.execute(table.update(clause, values))
 
 
 class InitializeDBSchema(Extension):

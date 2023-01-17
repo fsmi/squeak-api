@@ -16,7 +16,7 @@ from .accounting import Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
 from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
-                       RestrictedDocumentInput)
+                       RestrictedDocumentInput, RestrictedDocumentUpdateInput)
 from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import Deposit, DepositInput, DocumentUpload, Order
 from .permission import Permission
@@ -294,7 +294,7 @@ class Mutation:
     def update_upload_data(
         self,
         upload_id: UploadId,
-        data: Optional[RestrictedDocumentInput] = None,
+        data: Optional[RestrictedDocumentUpdateInput] = None,
         file: Optional[Upload] = None,
     ) -> UploadResult:
         """

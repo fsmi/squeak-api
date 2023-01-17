@@ -5,6 +5,7 @@ Also defines the possible errors for the endpoints.
 from __future__ import annotations
 
 from typing import Any, List, Optional
+from uuid import UUID
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -13,9 +14,10 @@ from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
 from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, insert_if_not_empty, uploads,
-                                 uploads_unified)
-from squeak_api.document import DocumentType, RestrictedDocumentInput
+                                 documents, insert_if_not_empty,
+                                 update_if_not_empty, uploads, uploads_unified)
+from squeak_api.document import (DocumentType, RestrictedDocumentInput,
+                                 RestrictedDocumentUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, UserError,
                               map_error, possible_errors)
@@ -41,7 +43,7 @@ update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "STRING_TOO_LARGE", "FILE_TOO_LARGE", "PDF_PROCESSING",
-    "INVALID_TYPE_FOR_UPLOAD"
+    "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA"
 ])
 def create_upload_for_tag(
     tag: Optional[str],
@@ -55,7 +57,8 @@ def create_upload_for_tag(
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
-    "INVALID_TYPE_FOR_UPLOAD", "DEPOSIT_ALREADY_REFERENCED"
+    "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA",
+    "DEPOSIT_ALREADY_REFERENCED"
 ])
 def create_upload_for_deposit(
     deposit: DepositId,
@@ -126,11 +129,12 @@ def _create_upload(
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
-    "INVALID_TYPE_FOR_UPLOAD", "UPLOAD_ALREADY_PUBLISHED"
+    "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA",
+    "UPLOAD_ALREADY_PUBLISHED"
 ])
 def update_upload_data(
     upload_id: UploadId,
-    data: Optional[RestrictedDocumentInput],
+    data: Optional[RestrictedDocumentUpdateInput],
     file: Optional[Upload],
 ) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
     with database.connect() as connection, new_tmp_path() as filepath:
@@ -158,16 +162,21 @@ def update_upload_data(
 
             if data is not None:  # update data
                 _check_type_is_valid_for_upload(data.type)
-                stmt = documents.update(
-                    _is_associated_document(upload_id),
+
+                update_if_not_empty(
+                    connection, documents,
+                    documents.c.document_id == document_id,
                     values=data.to_db(),
-                ).returning(documents.c.document_id)
-                document_id = connection.execute(stmt).scalar_one()
-                delete_by_id(connection, document_id, "document_id",
-                             document_lecture, document_examiner)
+                )
+                if data.lecture_ids is not None:
+                    delete_by_id(connection, document_id, "document_id",
+                                 document_lecture)
+                if data.examiner_ids is not None:
+                    delete_by_id(connection, document_id, "document_id",
+                                 document_examiner)
                 _insert_document_lectures_and_examiners(
                     connection, document_id,
-                    data.lecture_ids, data.examiner_ids,
+                    data.lecture_ids or [], data.examiner_ids or [],
                 )
 
             if file is not None:  # update file
@@ -263,9 +272,21 @@ def _insert_document_lectures_and_examiners(
     )
 
 
-def _check_type_is_valid_for_upload(type: DocumentType) -> None:
-    if type not in cfg.documents.allowed_upload_types:
+def _check_type_is_valid_for_upload(type: Optional[DocumentType]) -> None:
+    if type is not None and type not in cfg.documents.allowed_upload_types:
         raise UserError(GeneralError("INVALID_TYPE_FOR_UPLOAD"))
+
+
+def _get_associated_document(
+    connection: Connection, upload_id: UploadId
+) -> DocumentId:
+    result = connection.execute(
+        select(uploads.c.document_id)
+        .select_from(uploads)
+        .where(uploads.c.upload_id == upload_id)
+    ).scalar_one()
+    assert isinstance(result, UUID)
+    return DocumentId(result)
 
 
 def _is_associated_document(upload_id: UploadId) -> Any:

@@ -281,6 +281,12 @@ define_error(
     "config -> documents -> allowedUploadTypes."
 )
 define_error(
+    "INVALID_DOCUMENT_DATA",
+    GeneralError,
+    "The data for the document does not match the document type ",
+    "(e.g., a solution type is provided for an oral exam)."
+)
+define_error(
     "DEPOSIT_ALREADY_REFERENCED",
     GeneralError,
     "The deposit that was specified for the upload already belongs to another "
@@ -404,6 +410,9 @@ _mapper.primary_key_mapping_by_table(
 _mapper.constraint_mapping("non_empty_identifier", GeneralError("EMPTY_TAG"))
 _mapper.constraint_mapping("non_empty_name", GeneralError("EMPTY_NAME"))
 _mapper.constraint_mapping("non_empty_alias", GeneralError("EMPTY_NAME"))
+_mapper.constraint_mapping(
+    "valid_document", GeneralError("INVALID_DOCUMENT_DATA")
+)
 
 # The messages of the custom exceptions in our database include a string
 # identifier that can be used to map it to an error
@@ -411,7 +420,13 @@ _mapper.exception_mapping(
     "[document_has_examiner]", GeneralError("NO_EXAMINER_PROVIDED")
 )
 _mapper.exception_mapping(
+    "[document_examiner_deleted]", GeneralError("NO_EXAMINER_PROVIDED")
+)
+_mapper.exception_mapping(
     "[document_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
+)
+_mapper.exception_mapping(
+    "[document_lecture_deleted]", GeneralError("NO_LECTURE_PROVIDED")
 )
 _mapper.exception_mapping(
     "[deposit_has_lecture]", GeneralError("NO_LECTURE_PROVIDED")
