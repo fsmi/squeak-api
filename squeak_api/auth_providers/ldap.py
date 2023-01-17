@@ -20,8 +20,6 @@ class LDAPAuthProvider(AuthProvider):
         cfg = config["ldap"]
 
         check_value_non_empty(cfg["host"], "auth::ldap", "host")
-        check_value_non_empty(cfg["bind-dn"], "auth::ldap", "bind-dn")
-        check_value_non_empty(cfg["bind-pass"], "auth::ldap", "bind-pass")
         check_value_non_empty(cfg["timeout"], "auth::ldap", "timeout")
         check_value_non_empty(cfg["users-dn"], "auth::ldap", "users-dn")
         check_value_non_empty(
@@ -42,8 +40,8 @@ class LDAPAuthProvider(AuthProvider):
         )
 
         self.host = cfg["host"]
-        self.bind_dn = cfg["bind-dn"]
-        self.bind_pass = cfg["bind-pass"]
+        self.bind_dn = cfg["bind-dn"] or None
+        self.bind_pass = cfg["bind-pass"] or None
         self.timeout = cfg["timeout"]
         self.users_dn = cfg["users-dn"]
         self.users_filter = cfg["users-filter"]
@@ -67,7 +65,7 @@ class LDAPAuthProvider(AuthProvider):
                     [username]
                 ),
                 attrlist=[self.users_attr_username, self.users_attr_fullname],
-                timeout=self.timeout
+                timeout=self.timeout,
             )
 
             if len(ldap_user) > 1:
