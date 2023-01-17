@@ -622,7 +622,7 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _document_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
+    result = _document_filter_query(f'{{lectureIds: ["{LECTURE_1}"]}}')
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
@@ -640,7 +640,7 @@ def test_documents():
     assert d_cursor["cursor"] is None
 
     result = _document_filter_query(
-        f'{{lectures: ["{LECTURE_0}", "{LECTURE_1}"]}}'
+        f'{{lectureIds: ["{LECTURE_0}", "{LECTURE_1}"]}}'
     )
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
@@ -653,7 +653,7 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _document_filter_query(f'{{examiners: ["{EXAMINER_1}"]}}')
+    result = _document_filter_query(f'{{examinerIds: ["{EXAMINER_1}"]}}')
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_1)},
@@ -889,7 +889,7 @@ def test_orders():
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query(
-        f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
+        f'{{lectureIds: ["{LECTURE_1}", "{LECTURE_0}"]}}'
     )
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [
@@ -899,7 +899,7 @@ def test_orders():
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query(
-        f'{{examiners: ["{EXAMINER_0}", "{EXAMINER_1}"]}}'
+        f'{{examinerIds: ["{EXAMINER_0}", "{EXAMINER_1}"]}}'
     )
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [
@@ -909,7 +909,7 @@ def test_orders():
     assert o_cursor["cursor"] is None
 
     result = _order_filter_query(
-        f'{{state: [PENDING], examiners: ["{EXAMINER_0}"]}}'
+        f'{{state: [PENDING], examinerIds: ["{EXAMINER_0}"]}}'
     )
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [
@@ -1068,7 +1068,7 @@ def test_deposits():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _deposit_filter_query(f'{{lectures: ["{LECTURE_1}"]}}')
+    result = _deposit_filter_query(f'{{lectureIds: ["{LECTURE_1}"]}}')
     d_cursor = result.data["deposits"]
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DEPOSIT_0)},
@@ -1077,7 +1077,7 @@ def test_deposits():
     assert d_cursor["cursor"] is None
 
     result = _deposit_filter_query(
-        f'{{lectures: ["{LECTURE_1}", "{LECTURE_0}"]}}'
+        f'{{lectureIds: ["{LECTURE_1}", "{LECTURE_0}"]}}'
     )
     d_cursor = result.data["deposits"]
     assert _restrict(d_cursor["results"], ["id"]) == [

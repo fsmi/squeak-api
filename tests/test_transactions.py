@@ -320,15 +320,15 @@ def _deposit_deleted(con, deposit_id):
 
 async def create_deposit_query(
     tag: str,
-    lectures: List[LectureId],
+    lecture_ids: List[LectureId],
     comment: Optional[str] = None,
 ):
-    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    lecture_str = ", ".join([f'"{lec}"' for lec in lecture_ids])
     query = f"""
         mutation {{
             createDeposit(data: {{
                 tag: "{tag}",
-                lectures: [{lecture_str}],
+                lectureIds: [{lecture_str}],
                 {f'comment: "{comment}",' if comment else ""}
               }},
               accountingPositionId: "{str(ACCOUNTING_POSITION)}"
@@ -413,17 +413,17 @@ async def test_create_deposit():
 async def update_deposit_query(
     id: DepositId,
     tag: str,
-    lectures: List[LectureId],
+    lecture_ids: List[LectureId],
     comment: Optional[str] = None,
 ):
-    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    lecture_str = ", ".join([f'"{lec}"' for lec in lecture_ids])
     query = f"""
         mutation {{
             updateDeposit(
                 depositId: "{str(id)}",
                 data: {{
                     tag: "{tag}",
-                    lectures: [{lecture_str}],
+                    lectureIds: [{lecture_str}],
                     {f'comment: "{comment}",' if comment else ""}
                 }}) {{
                 ... on Deposit {{

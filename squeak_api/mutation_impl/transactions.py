@@ -99,7 +99,7 @@ def _create_deposit_impl(
         deposit_lecture,
         [
             {"deposit_id": deposit_id, "lecture_id": lec}
-            for lec in data.lectures
+            for lec in data.lecture_ids
         ],
     )
 
@@ -220,7 +220,7 @@ def update_deposit(
                 deposit_lecture,
                 [
                     {"deposit_id": deposit_id, "lecture_id": lec}
-                    for lec in data.lectures
+                    for lec in data.lecture_ids
                 ],
             )
             stmt = deposits.update(

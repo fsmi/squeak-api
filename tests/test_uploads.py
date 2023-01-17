@@ -233,8 +233,8 @@ def upload_query_by_tag(
                 date: "2022-01-01",
                 semester: "WS 2021",
                 type: {type},
-                lectures: [{lecture_str}],
-                examiners: [{examiner_str}],
+                lectureIds: [{lecture_str}],
+                examinerIds: [{examiner_str}],
                 writtenExamData: {written_exam_data}
             }}, file: $file) {{
                 ... on DocumentUpload {{
@@ -455,8 +455,8 @@ def upload_query_by_deposit(
                 date: "2022-01-01",
                 semester: "WS 2021",
                 type: ORAL_EXAM,
-                lectures: [{lecture_str}],
-                examiners: [{examiner_str}]
+                lectureIds: [{lecture_str}],
+                examinerIds: [{examiner_str}]
             }}, file: $file) {{
                 ... on DocumentUpload {{
                     state
@@ -588,8 +588,8 @@ def update_data_query(
         date: "{date}",
         semester: "{semester}",
         type: {type},
-        lectures: [{lecture_str}],
-        examiners: [{examiner_str}],
+        lectureIds: [{lecture_str}],
+        examinerIds: [{examiner_str}],
         writtenExamData: {written_exam_data}
     }}
     """

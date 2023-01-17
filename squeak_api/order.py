@@ -216,17 +216,17 @@ class DepositCursor:
 @gql_input
 class DepositInput:
     tag: str
-    lectures: List[LectureId]
+    lecture_ids: List[LectureId]
     comment: Optional[str]
 
     def __init__(
         self,
         tag: str,
-        lectures: List[LectureId],
+        lecture_ids: List[LectureId],
         comment: Optional[str] = None,
     ):
         self.tag = tag
-        self.lectures = lectures
+        self.lecture_ids = lecture_ids
         self.comment = comment
 
     def to_db(self) -> Dict[str, Any]:

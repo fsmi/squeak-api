@@ -100,7 +100,7 @@ def _create_upload(
             ).returning(documents.c.document_id)
             document_id = connection.execute(stmt).scalar_one()
             _insert_document_lectures_and_examiners(
-                connection, document_id, data.lectures, data.examiners
+                connection, document_id, data.lecture_ids, data.examiner_ids
             )
             stmt = uploads.insert(
                 {
@@ -166,7 +166,8 @@ def update_upload_data(
                 delete_by_id(connection, document_id, "document_id",
                              document_lecture, document_examiner)
                 _insert_document_lectures_and_examiners(
-                    connection, document_id, data.lectures, data.examiners
+                    connection, document_id,
+                    data.lecture_ids, data.examiner_ids,
                 )
 
             if file is not None:  # update file

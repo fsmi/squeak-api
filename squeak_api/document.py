@@ -269,8 +269,8 @@ class RestrictedDocumentInput:
     date: datetime.date
     semester: Semester
     type: DocumentType
-    lectures: List[LectureId]
-    examiners: List[ExaminerId]
+    lecture_ids: List[LectureId]
+    examiner_ids: List[ExaminerId]
 
     writtenExamData: Optional[WrittenExamData]
 
@@ -292,8 +292,8 @@ class RestrictedDocumentInput:
         date: datetime.date,
         semester: Semester,
         type: DocumentType,
-        lectures: List[LectureId],
-        examiners: List[ExaminerId],
+        lecture_ids: List[LectureId],
+        examiner_ids: List[ExaminerId],
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
         if type.is_written() != (writtenExamData is not None):
@@ -305,8 +305,8 @@ class RestrictedDocumentInput:
         self.date = date
         self.semester = semester
         self.type = type
-        self.lectures = lectures
-        self.examiners = examiners
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
         self.writtenExamData = writtenExamData
 
 

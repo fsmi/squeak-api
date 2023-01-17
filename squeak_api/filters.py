@@ -37,11 +37,11 @@ class DocumentFilter:
     rating: Optional[List[Rating]]
     document_type: Optional[List[DocumentType]]
 
-    lectures: Optional[List[LectureId]] = gql_field(
+    lecture_ids: Optional[List[LectureId]] = gql_field(
         """Any document where one of its lectures is in this list."""
     )
 
-    examiners: Optional[List[ExaminerId]] = gql_field(
+    examiner_ids: Optional[List[ExaminerId]] = gql_field(
         """Any document where one of its examiners is in this list."""
     )
 
@@ -77,8 +77,8 @@ class DocumentFilter:
         published_after: Optional[datetime.date] = None,
         rating: Optional[List[Rating]] = None,
         document_type: Optional[List[DocumentType]] = None,
-        lectures: Optional[List[LectureId]] = None,
-        examiners: Optional[List[ExaminerId]] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
+        examiner_ids: Optional[List[ExaminerId]] = None,
         public: Optional[bool] = None,
         downloadable: Optional[bool] = None,
         written_solution_type: Optional[List[SolutionType]] = None,
@@ -95,8 +95,8 @@ class DocumentFilter:
         self.published_after = published_after
         self.rating = rating
         self.document_type = document_type
-        self.lectures = lectures
-        self.examiners = examiners
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
         self.public = public
         self.downloadable = downloadable
         self.written_solution_type = written_solution_type
@@ -161,8 +161,8 @@ class DocumentFilter:
                 self.document_type,
                 DocumentType.to_db_str,
             ),
-            inListClause(document_lecture.c.lecture_id, self.lectures),
-            inListClause(document_examiner.c.examiner_id, self.examiners),
+            inListClause(document_lecture.c.lecture_id, self.lecture_ids),
+            inListClause(document_examiner.c.examiner_id, self.examiner_ids),
             comparisonClause(
                 # map to boolean value (sqlalchemy overloads the != operator)
                 documents.c.published_on != None,  # noqa: E711
@@ -217,11 +217,11 @@ class OrderFilter:
         """Whether the tag is null."""
     )
 
-    lectures: Optional[List[LectureId]] = gql_field(
+    lecture_ids: Optional[List[LectureId]] = gql_field(
         """Any order where one of its lectures is in this list."""
     )
 
-    examiners: Optional[List[ExaminerId]] = gql_field(
+    examiner_ids: Optional[List[ExaminerId]] = gql_field(
         """Any order where one of its examiners is in this list."""
     )
 
@@ -233,16 +233,16 @@ class OrderFilter:
         self,
         tag: Optional[str] = None,
         tag_is_present: Optional[bool] = None,
-        lectures: Optional[List[LectureId]] = None,
-        examiners: Optional[List[ExaminerId]] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
+        examiner_ids: Optional[List[ExaminerId]] = None,
         state: Optional[List[OrderState]] = None,
         created_before: Optional[datetime.datetime] = None,
         created_after: Optional[datetime.datetime] = None,
     ):
         self.tag = tag
         self.tag_is_present = tag_is_present
-        self.lectures = lectures
-        self.examiners = examiners
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
         self.state = state
         self.created_before = created_before
         self.created_after = created_after
@@ -256,8 +256,8 @@ class OrderFilter:
                 self.tag_is_present,
                 FilterOperator.EQUAL,
             ),
-            inListClause(order_lecture.c.lecture_id, self.lectures),
-            inListClause(order_examiner.c.examiner_id, self.examiners),
+            inListClause(order_lecture.c.lecture_id, self.lecture_ids),
+            inListClause(order_examiner.c.examiner_id, self.examiner_ids),
             inListClause(orders.c.state, self.state, OrderState.to_db_str),
             comparisonClause(
                 orders.c.created,
@@ -284,7 +284,7 @@ class DepositFilter:
         """Any deposit where the tag matches the given pattern."""
     )
 
-    lectures: Optional[List[LectureId]] = gql_field(
+    lecture_ids: Optional[List[LectureId]] = gql_field(
         """Any deposit where one of its lectures is in this list."""
     )
 
@@ -294,19 +294,19 @@ class DepositFilter:
     def __init__(
         self,
         tag: Optional[str] = None,
-        lectures: Optional[List[LectureId]] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
         created_before: Optional[datetime.datetime] = None,
         created_after: Optional[datetime.datetime] = None,
     ):
         self.tag = tag
-        self.lectures = lectures
+        self.lecture_ids = lecture_ids
         self.created_before = created_before
         self.created_after = created_after
 
     def transform(self) -> Any:
         return createFilter(
             matchingClause(deposits.c.user_identifier, self.tag),
-            inListClause(deposit_lecture.c.lecture_id, self.lectures),
+            inListClause(deposit_lecture.c.lecture_id, self.lecture_ids),
             comparisonClause(
                 deposits.c.created,
                 self.created_before,
