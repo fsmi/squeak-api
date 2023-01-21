@@ -1,12 +1,21 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
+from typing import List, Optional
 from uuid import UUID
 
 from sqlalchemy import and_, func  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
+from strawberry.file_uploads import Upload
 
-from squeak_api.database import Table, documents, update_if_not_empty
-from squeak_api.scalars import DocumentId
+from squeak_api import cfg
+from squeak_api.database import (Table, document_examiner, document_lecture,
+                                 documents, insert_if_not_empty,
+                                 update_if_not_empty)
+from squeak_api.document import (RestrictedDocumentInput,
+                                 RestrictedDocumentUpdateInput)
+from squeak_api.files.pdf import process_pdf
+from squeak_api.scalars import DocumentId, ExaminerId, LectureId
+from squeak_api.utils.general import new_tmp_path
 
 
 def delete_by_id(
@@ -17,6 +26,102 @@ def delete_by_id(
 ) -> None:
     for table in tables:
         connection.execute(table.delete(table.c[column_name] == id))
+
+
+def insert_document_with_file(
+    connection: Connection, data: RestrictedDocumentInput, file: Upload
+) -> DocumentId:
+    """
+    Note: Using an ASGI server, the runtime type for the Upload scalar is
+    `starlette.datastructures.UploadFile` (link_). It has a member `file` which
+    is a file-like object and can be passed to functions that expect a file.
+
+    .. _link: https://www.starlette.io/requests/#request-files
+    """
+
+    with new_tmp_path() as filepath:
+        num_pages = process_pdf(file.file, filepath)
+        stmt = documents.insert(
+            dict(
+                data.to_db(),
+                file_exists=True,
+                num_pages=num_pages,
+                published_on=None,
+            )
+        ).returning(documents.c.document_id)
+        document_id = connection.execute(stmt).scalar_one()
+        _insert_document_lectures_and_examiners(
+            connection, document_id, data.lecture_ids, data.examiner_ids
+        )
+
+        cfg.files.file_handler.set_file(document_id, filepath)
+        assert isinstance(document_id, UUID)
+        return DocumentId(document_id)
+
+
+def update_document_data_impl(
+    connection: Connection,
+    document_id: DocumentId,
+    data: RestrictedDocumentUpdateInput
+) -> None:
+    update_if_not_empty(
+        connection, documents,
+        documents.c.document_id == document_id,
+        values=data.to_db(),
+    )
+    if data.lecture_ids is not None:
+        delete_by_id(connection, document_id, "document_id", document_lecture)
+    if data.examiner_ids is not None:
+        delete_by_id(connection, document_id, "document_id", document_examiner)
+    _insert_document_lectures_and_examiners(
+        connection, document_id,
+        data.lecture_ids or [], data.examiner_ids or [],
+    )
+
+
+def update_document_file_impl(
+    connection: Connection, document_id: DocumentId, file: Upload
+) -> bytes:
+    """Returns the old file, such that it can be restored in error cases."""
+
+    with new_tmp_path() as filepath:
+        num_pages = process_pdf(file.file, filepath)
+        stmt = documents.update(
+            documents.c.document_id == document_id,
+            values={
+                "num_pages": num_pages,
+                "last_updated": func.now(),
+            },
+        )
+        connection.execute(stmt)
+
+        old_file = cfg.files.file_handler.get_file(document_id).read()
+        cfg.files.file_handler.set_file(document_id, filepath)
+        return old_file
+
+
+def _insert_document_lectures_and_examiners(
+    connection: Connection,
+    document_id: DocumentId,
+    lectures: List[LectureId],
+    examiners: List[ExaminerId],
+) -> None:
+    insert_if_not_empty(
+        connection,
+        document_lecture,
+        [
+            {"document_id": document_id, "lecture_id": l_id}
+            for l_id in lectures
+        ],
+    )
+    insert_if_not_empty(
+        connection,
+        document_examiner,
+        [
+            {"document_id": document_id, "examiner_id": e_id}
+            for e_id in examiners
+        ],
+    )
 
 
 def set_document_is_public(
@@ -37,3 +142,8 @@ def set_document_is_public(
             documents.c.document_id == document_id,
             values={"published_on": None},
         )
+
+
+def cleanup_document(document_id: Optional[DocumentId]) -> None:
+    if document_id:
+        cfg.files.file_handler.delete_file(document_id)

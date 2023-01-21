@@ -4,30 +4,28 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
-from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, insert_if_not_empty,
-                                 update_if_not_empty, uploads, uploads_unified)
+from squeak_api.database import (documents, update_if_not_empty, uploads,
+                                 uploads_unified)
 from squeak_api.document import (DocumentType, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, UserError,
                               map_error, possible_errors)
-from squeak_api.files.pdf import process_pdf
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
-from squeak_api.scalars import (DepositId, DocumentId, ExaminerId, LectureId,
-                                UploadId)
-from squeak_api.utils.general import new_tmp_path
+from squeak_api.scalars import DepositId, DocumentId, UploadId
 
-from .common import delete_by_id, set_document_is_public
+from .common import (cleanup_document, insert_document_with_file,
+                     set_document_is_public, update_document_data_impl,
+                     update_document_file_impl)
 
 # define possible errors
 upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
@@ -81,32 +79,12 @@ def _create_upload(
     file: Upload,
 ) -> (DocumentUpload | InvalidIdError
       | FileTooLargeError | StringTooLargeError | GeneralError):
-    """
-    Note: Using an ASGI server, the runtime type for the Upload scalar is
-    `starlette.datastructures.UploadFile` (link_). It has a member `file` which
-    is a file-like object and can be passed to functions that expect a file.
-
-    .. _link: https://www.starlette.io/requests/#request-files
-    """
-
-    with database.connect() as connection, new_tmp_path() as filepath:
+    with database.connect() as connection:
         document_id = None
         try:
             _check_type_is_valid_for_upload(data.type)
-            num_pages = process_pdf(file.file, filepath)
+            document_id = insert_document_with_file(connection, data, file)
 
-            stmt = documents.insert(
-                dict(
-                    data.to_db(),
-                    file_exists=True,
-                    num_pages=num_pages,
-                    published_on=None,
-                )
-            ).returning(documents.c.document_id)
-            document_id = connection.execute(stmt).scalar_one()
-            _insert_document_lectures_and_examiners(
-                connection, document_id, data.lecture_ids, data.examiner_ids
-            )
             stmt = uploads.insert(
                 {
                     "document_id": document_id,
@@ -117,14 +95,13 @@ def _create_upload(
                 }
             ).returning(uploads.c.upload_id)
             upload_id = connection.execute(stmt).scalar_one()
-            cfg.files.file_handler.set_file(document_id, filepath)
             result = _read_upload_from_db(connection, upload_id)
             connection.commit()
             return result
 
         except Exception as e:
             connection.rollback()
-            _cleanup_document(document_id)
+            cleanup_document(document_id)
             return map_error(e, upload_with_tag_errors)
 
 
@@ -139,7 +116,7 @@ def update_upload_data(
     data: Optional[RestrictedDocumentUpdateInput],
     file: Optional[Upload],
 ) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
-    with database.connect() as connection, new_tmp_path() as filepath:
+    with database.connect() as connection:
         old_file = None
         try:
             # load upload data
@@ -162,39 +139,16 @@ def update_upload_data(
             )
             connection.execute(stmt)
 
-            if data is not None:  # update data
+            # update the document
+            if data is not None:
                 _check_type_is_valid_for_upload(data.type)
-
-                update_if_not_empty(
-                    connection, documents,
-                    documents.c.document_id == document_id,
-                    values=data.to_db(),
-                )
-                if data.lecture_ids is not None:
-                    delete_by_id(connection, document_id, "document_id",
-                                 document_lecture)
-                if data.examiner_ids is not None:
-                    delete_by_id(connection, document_id, "document_id",
-                                 document_examiner)
-                _insert_document_lectures_and_examiners(
-                    connection, document_id,
-                    data.lecture_ids or [], data.examiner_ids or [],
-                )
-
-            if file is not None:  # update file
-                assert document_id is not None
-                num_pages = process_pdf(file.file, filepath)
-                stmt = documents.update(
-                    _is_associated_document(upload_id),
-                    values={
-                        "num_pages": num_pages,
-                        "last_updated": func.now(),
-                    },
-                )
-                connection.execute(stmt)
+                update_document_data_impl(connection, document_id, data)
+            if file is not None:
                 # preserve old file for error case
-                old_file = cfg.files.file_handler.get_file(document_id).read()
-                cfg.files.file_handler.set_file(document_id, filepath)
+                old_file = update_document_file_impl(
+                    connection, document_id, file
+                )
+
             result = _read_upload_from_db(connection, upload_id)
             connection.commit()
             return result
@@ -274,35 +228,6 @@ def update_upload_state(
             return map_error(
                 e, update_state_errors, {NoResultFound: invalid_id}
             )
-
-
-def _cleanup_document(document_id: Optional[DocumentId]) -> None:
-    if document_id:
-        cfg.files.file_handler.delete_file(document_id)
-
-
-def _insert_document_lectures_and_examiners(
-    connection: Connection,
-    document_id: DocumentId,
-    lectures: List[LectureId],
-    examiners: List[ExaminerId],
-) -> None:
-    insert_if_not_empty(
-        connection,
-        document_lecture,
-        [
-            {"document_id": document_id, "lecture_id": l_id}
-            for l_id in lectures
-        ],
-    )
-    insert_if_not_empty(
-        connection,
-        document_examiner,
-        [
-            {"document_id": document_id, "examiner_id": e_id}
-            for e_id in examiners
-        ],
-    )
 
 
 def _check_type_is_valid_for_upload(type: Optional[DocumentType]) -> None:
