@@ -180,16 +180,29 @@ async def test_create_lecture():
     assert error["errorCode"] == "STRING_TOO_LARGE"
 
 
-async def _update_lecture_query(l_id, name, comment=None, f_id=FACULTY_0):
-    comment_str = "null"
-    if comment:
-        comment_str = f'"{comment}"'
+def _update_input_to_str(input):
+    result = "null"
+    if input:
+        result = "{value: null}"
+        if input["value"]:
+            result = f"""{{value: "{input['value']}" }}"""
+    return result
+
+
+async def _update_lecture_query(l_id, name=None, f_id=None, comment=None):
+    name_str = "null"
+    if name is not None:
+        name_str = f'"{name}"'
+    f_id_str = "null"
+    if f_id:
+        f_id_str = f'"{f_id}"'
+    comment_str = _update_input_to_str(comment)
     query = f"""
         mutation {{
             updateLecture(lectureId: "{l_id}",
                 data: {{
-                    name: "{name}",
-                    facultyId: "{f_id}",
+                    name: {name_str},
+                    facultyId: {f_id_str},
                     comment: {comment_str},
                 }}) {{
                     {_lecture_result}
@@ -210,10 +223,21 @@ async def test_update_lecture():
     assert result["comment"] is None
     assert result["validated"] is True
 
-    response = await _update_lecture_query(id, "third name", "comment")
+    response = await _update_lecture_query(
+        id, "third name", comment={"value": "comment"}
+    )
     result = response.data["updateLecture"]
     assert result["displayName"] == "third name"
     assert result["comment"] == "comment"
+
+    response = await _update_lecture_query(id)
+    result = response.data["updateLecture"]
+    assert result["displayName"] == "third name"
+    assert result["comment"] == "comment"
+
+    response = await _update_lecture_query(id, comment={"value": None})
+    result = response.data["updateLecture"]
+    assert result["comment"] is None
 
     response = await _update_lecture_query(id, "")
     error = response.data["updateLecture"]
@@ -450,18 +474,19 @@ async def test_create_examiner():
     assert error["errorCode"] == "STRING_TOO_LARGE"
 
 
-async def _update_examiner_query(e_id, name, prename=None, institute=None):
-    prename_str = "null"
-    if prename:
-        prename_str = f'"{prename}"'
-    institute_str = "null"
-    if institute:
-        institute_str = f'"{institute}"'
+async def _update_examiner_query(
+    e_id, name=None, prename=None, institute=None
+):
+    name_str = "null"
+    if name is not None:
+        name_str = f'"{name}"'
+    prename_str = _update_input_to_str(prename)
+    institute_str = _update_input_to_str(institute)
     query = f"""
         mutation {{
             updateExaminer(examinerId: "{e_id}",
                 data: {{
-                    name: "{name}",
+                    name: {name_str},
                     prename: {prename_str},
                     institute: {institute_str},
                 }}) {{
@@ -500,16 +525,26 @@ async def test_update_examiner():
     assert result["validated"] is True
 
     response = await _update_examiner_query(
-        id, "surname", "prename", "institute"
+        id, "surname", {"value": "prename"}, {"value": "institute"}
     )
     result = response.data["updateExaminer"]
     assert result["displayName"] == "prename surname (institute)"
+
+    response = await _update_examiner_query(
+        id, "surname", None, {"value": None}
+    )
+    result = response.data["updateExaminer"]
+    assert result["displayName"] == "prename surname"
+
+    response = await _update_examiner_query(id)
+    result = response.data["updateExaminer"]
+    assert result["displayName"] == "prename surname"
 
     response = await _update_examiner_query(id, "")
     error = response.data["updateExaminer"]
     assert error["errorCode"] == "EMPTY_NAME"
 
-    response = await _update_examiner_query(id, "Worsch")
+    response = await _update_examiner_query(id, "Worsch", {"value": None})
     error = response.data["updateExaminer"]
     assert error["errorCode"] == "DUPLICATE_NAME"
 

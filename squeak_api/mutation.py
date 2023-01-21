@@ -15,10 +15,12 @@ from strawberry.types import Info
 from .accounting import Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
-from .document import (Examiner, ExaminerInput, Lecture, LectureInput,
+from .document import (Examiner, ExaminerInput, ExaminerUpdateInput, Lecture,
+                       LectureInput, LectureUpdateInput,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput)
 from .mutation_impl import core_data, login, orders, transactions, uploads
-from .order import Deposit, DepositInput, DocumentUpload, Order
+from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
+                    Order)
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, PrinterId,
@@ -138,7 +140,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_DATA,
                   impl=core_data.update_lecture)
     def update_lecture(
-        self, lecture_id: LectureId, data: LectureInput
+        self, lecture_id: LectureId, data: LectureUpdateInput
     ) -> LectureResult:
         """
         Updates the data of the specified, already existing, lecture. The
@@ -219,7 +221,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_DATA,
                   impl=core_data.update_examiner)
     def update_examiner(
-        self, examiner_id: ExaminerId, data: ExaminerInput
+        self, examiner_id: ExaminerId, data: ExaminerUpdateInput
     ) -> UpdateExaminerResult:
         """
         Updates the data of the specified, already existing, examiner. The
@@ -472,7 +474,7 @@ class Mutation:
     @gql_mutation(perm=Permission.UPDATE_DEPOSITS,
                   impl=transactions.update_deposit)
     def update_deposit(
-        self, deposit_id: DepositId, data: DepositInput
+        self, deposit_id: DepositId, data: DepositUpdateInput
     ) -> UpdateDepositResult:
         """
         Updates the data of the specified, already existing, deposit. The

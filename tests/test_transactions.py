@@ -1,6 +1,6 @@
 import uuid
 from decimal import Decimal
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import pytest
 from sqlalchemy import select
@@ -413,21 +413,36 @@ async def test_create_deposit():
         assert not _deposit_deleted(con, deposit_id)
 
 
+def _update_input_to_str(input):
+    result = "null"
+    if input:
+        result = "{value: null}"
+        if input["value"]:
+            result = f"""{{value: "{input['value']}" }}"""
+    return result
+
+
 async def update_deposit_query(
     id: DepositId,
-    tag: str,
-    lecture_ids: List[LectureId],
-    comment: Optional[str] = None,
+    tag: Optional[str] = None,
+    lecture_ids: Optional[List[LectureId]] = None,
+    comment: Optional[Dict[str, str]] = None,
 ):
-    lecture_str = ", ".join([f'"{lec}"' for lec in lecture_ids])
+    tag_str = "null"
+    if tag is not None:
+        tag_str = f'"{tag}"'
+    lecture_str = "null"
+    if lecture_ids is not None:
+        lecture_str = f"""[{", ".join([f'"{lec}"' for lec in lecture_ids])}]"""
+    comment_str = _update_input_to_str(comment)
     query = f"""
         mutation {{
             updateDeposit(
                 depositId: "{str(id)}",
                 data: {{
-                    tag: "{tag}",
-                    lectureIds: [{lecture_str}],
-                    {f'comment: "{comment}",' if comment else ""}
+                    tag: {tag_str},
+                    lectureIds: {lecture_str},
+                    comment: {comment_str},
                 }}) {{
                 ... on Deposit {{
                     id
@@ -466,11 +481,21 @@ async def test_update_deposit():
     ]
 
     response = await update_deposit_query(
-        DEPOSIT_0, "x", [LECTURE_1], "a comment"
+        DEPOSIT_0, None, [LECTURE_1], {"value": "a comment"}
     )
     result = response.data["updateDeposit"]
-    assert result["tag"] == "x"
+    assert result["tag"] == "_|_"
     assert result["comment"] == "a comment"
+    assert result["lectures"] == [{"id": str(LECTURE_1)}]
+
+    response = await update_deposit_query(DEPOSIT_0, comment={"value": None})
+    result = response.data["updateDeposit"]
+    assert result["comment"] is None
+    assert result["lectures"] == [{"id": str(LECTURE_1)}]
+
+    response = await update_deposit_query(DEPOSIT_0)
+    result = response.data["updateDeposit"]
+    assert result["tag"] == "_|_"
     assert result["lectures"] == [{"id": str(LECTURE_1)}]
 
     response = await update_deposit_query(DEPOSIT_0, "", [LECTURE_0])

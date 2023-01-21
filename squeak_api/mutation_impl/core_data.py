@@ -12,8 +12,9 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import database
 from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
-                                 lectures)
-from squeak_api.document import Examiner, ExaminerInput, Lecture, LectureInput
+                                 lectures, update_if_not_empty)
+from squeak_api.document import (Examiner, ExaminerInput, ExaminerUpdateInput,
+                                 Lecture, LectureInput, LectureUpdateInput)
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error, possible_errors)
 from squeak_api.scalars import ExaminerId, LectureId
@@ -60,18 +61,21 @@ def create_lecture(
 ])
 def update_lecture(
     lecture_id: LectureId,
-    data: LectureInput,
+    data: LectureUpdateInput,
 ) -> Lecture | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = lectures.update(
-                lectures.c.lecture_id == lecture_id,
-                values=data.to_db(),
-            ).returning(
+            update_if_not_empty(
+                connection, lectures,
+                lectures.c.lecture_id == lecture_id, data.to_db(),
+            )
+            stmt = select(
                 lectures.c.lecture_id,
                 lectures.c.name,
                 lectures.c.validated,
                 lectures.c.comment,
+            ).select_from(lectures).where(
+                lectures.c.lecture_id == lecture_id
             )
             result = Lecture.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -182,20 +186,23 @@ def create_examiner(
 ])
 def update_examiner(
     examiner_id: ExaminerId,
-    data: ExaminerInput,
+    data: ExaminerUpdateInput,
 ) -> Examiner | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = examiners.update(
-                examiners.c.examiner_id == examiner_id,
-                values=data.to_db(),
-            ).returning(
+            update_if_not_empty(
+                connection, examiners,
+                examiners.c.examiner_id == examiner_id, data.to_db(),
+            )
+            stmt = select(
                 examiners.c.examiner_id,
                 examiners.c.name,
                 examiners.c.validated,
                 examiners.c.prename,
                 examiners.c.institute,
-            )
+            ).select_from(examiners).where(
+                examiners.c.examiner_id == examiner_id
+             )
             result = Examiner.from_db(connection.execute(stmt).one())
             connection.commit()
             return result

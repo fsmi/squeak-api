@@ -25,6 +25,22 @@ else:
     GQLContext = Any
 
 
+@gql_input
+class StringUpdateInput:
+    """
+    Input for either replacing or deleting an optional string. If `value` is
+    null, the string is deleted.
+    """
+
+    value: Optional[str]
+
+    def __init__(self, value: Optional[str] = None):
+        self.value = value
+
+    def to_db(self) -> str:
+        return self.value or ""
+
+
 @gql_interface
 class Document:
     """
@@ -536,6 +552,35 @@ class LectureInput:
         }
 
 
+@gql_input
+class LectureUpdateInput:
+    """Values that are null are not updated."""
+
+    name: Optional[str]
+    faculty_id: Optional[FacultyId]
+    comment: Optional[StringUpdateInput]
+
+    def __init__(
+        self,
+        name: Optional[str] = None,
+        faculty_id: Optional[FacultyId] = None,
+        comment: Optional[StringUpdateInput] = None,
+    ):
+        self.name = name
+        self.faculty_id = faculty_id
+        self.comment = comment
+
+    def to_db(self) -> Dict[str, Any]:
+        result: Dict[str, Any] = {}
+        if self.name is not None:
+            result["name"] = self.name
+        if self.faculty_id is not None:
+            result["faculty_id"] = self.faculty_id
+        if self.comment is not None:
+            result["comment"] = self.comment.to_db()
+        return result
+
+
 @gql_type
 class Examiner:
     id: ExaminerId
@@ -610,6 +655,35 @@ class ExaminerInput:
             "prename": self.prename or "",
             "institute": self.institute or "",
         }
+
+
+@gql_input
+class ExaminerUpdateInput:
+    """Values that are null are not updated."""
+
+    name: Optional[str]
+    prename: Optional[StringUpdateInput]
+    institute: Optional[StringUpdateInput]
+
+    def __init__(
+        self,
+        name: Optional[str] = None,
+        prename: Optional[StringUpdateInput] = None,
+        institute: Optional[StringUpdateInput] = None,
+    ):
+        self.name = name
+        self.prename = prename
+        self.institute = institute
+
+    def to_db(self) -> Dict[str, Any]:
+        result: Dict[str, Any] = {}
+        if self.name is not None:
+            result["name"] = self.name
+        if self.prename is not None:
+            result["prename"] = self.prename.to_db()
+        if self.institute is not None:
+            result["institute"] = self.institute.to_db()
+        return result
 
 
 @gql_enum

@@ -8,7 +8,7 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from .document import Document, Examiner, Lecture
+from .document import Document, Examiner, Lecture, StringUpdateInput
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
                       UploadId)
 from .utils.general import none_if_empty
@@ -234,6 +234,31 @@ class DepositInput:
             "user_identifier": self.tag,
             "comment": self.comment or "",
         }
+
+
+@gql_input
+class DepositUpdateInput:
+    tag: Optional[str]
+    lecture_ids: Optional[List[LectureId]]
+    comment: Optional[StringUpdateInput]
+
+    def __init__(
+        self,
+        tag: Optional[str] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
+        comment: Optional[StringUpdateInput] = None,
+    ):
+        self.tag = tag
+        self.lecture_ids = lecture_ids
+        self.comment = comment
+
+    def to_db(self) -> Dict[str, Any]:
+        result: Dict[str, Any] = {}
+        if self.tag is not None:
+            result["user_identifier"] = self.tag
+        if self.comment is not None:
+            result["comment"] = self.comment.to_db()
+        return result
 
 
 @gql_type

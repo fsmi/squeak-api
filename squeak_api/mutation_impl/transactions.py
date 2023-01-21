@@ -18,14 +18,15 @@ from squeak_api.accounting import (Transaction, TransactionList,
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, documents,
                                  insert_if_not_empty, lectures,
-                                 printer_accounting_position, upload_lecture,
-                                 uploads)
+                                 printer_accounting_position,
+                                 update_if_not_empty, upload_lecture, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               PriceError, StringTooLargeError, UserError,
                               map_error, possible_errors)
 from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
-from squeak_api.order import Deposit, DepositInput, UploadState
+from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
+                              UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PrinterId, TransactionId,
                                 UploadId)
@@ -210,28 +211,34 @@ def create_deposit(
     "STRING_TOO_LARGE"
 ])
 def update_deposit(
-    deposit_id: DepositId, data: DepositInput
+    deposit_id: DepositId, data: DepositUpdateInput
 ) -> Deposit | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            delete_by_id(connection, deposit_id, "deposit_id", deposit_lecture)
-            insert_if_not_empty(
-                connection,
-                deposit_lecture,
-                [
-                    {"deposit_id": deposit_id, "lecture_id": lec}
-                    for lec in data.lecture_ids
-                ],
+            if data.lecture_ids is not None:
+                delete_by_id(
+                    connection, deposit_id, "deposit_id", deposit_lecture
+                )
+                insert_if_not_empty(
+                    connection,
+                    deposit_lecture,
+                    [
+                        {"deposit_id": deposit_id, "lecture_id": lec}
+                        for lec in data.lecture_ids
+                    ],
+                )
+            update_if_not_empty(
+                connection, deposits,
+                deposits.c.deposit_id == deposit_id, data.to_db()
             )
-            stmt = deposits.update(
-                deposits.c.deposit_id == deposit_id,
-                values=data.to_db(),
-            ).returning(
+            stmt = select(
                 deposits.c.deposit_id,
                 deposits.c.user_identifier,
                 deposits.c.created,
                 deposits.c.value,
                 deposits.c.comment,
+            ).select_from(deposits).where(
+                deposits.c.deposit_id == deposit_id
             )
             result = Deposit.from_db(connection.execute(stmt).one())
             connection.commit()
