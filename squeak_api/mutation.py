@@ -15,10 +15,11 @@ from strawberry.types import Info
 from .accounting import Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
-from .document import (DocumentInput, Examiner, ExaminerInput,
-                       ExaminerUpdateInput, Lecture, LectureInput,
-                       LectureUpdateInput, OralExam, RestrictedDocumentInput,
-                       RestrictedDocumentUpdateInput, WrittenExam)
+from .document import (DocumentInput, DocumentUpdateInput, Examiner,
+                       ExaminerInput, ExaminerUpdateInput, Lecture,
+                       LectureInput, LectureUpdateInput, OralExam,
+                       RestrictedDocumentInput, RestrictedDocumentUpdateInput,
+                       WrittenExam)
 from .mutation_impl import core_data, login, orders, transactions, uploads
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     Order, UploadStateInput)
@@ -54,6 +55,12 @@ CreateDocumentResult: Any = strawberry.union(
     "CreateDocumentResult",
     # this is suboptimal, but interfaces are not allowed in GQL unions
     types=(WrittenExam, OralExam) + core_data.create_document_errors,
+    description="Note that it is possible here to use `... on Document`.",
+)
+UpdateDocumentDataResult: Any = strawberry.union(
+    "UpdateDocumentDataResult",
+    # this is suboptimal, but interfaces are not allowed in GQL unions
+    types=(WrittenExam, OralExam) + core_data.update_document_data_errors,
     description="Note that it is possible here to use `... on Document`.",
 )
 UploadResult: Any = strawberry.union(
@@ -270,6 +277,20 @@ class Mutation:
         Returns the created document or an according error.
         """
         return core_data.create_document(data, file)
+
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.update_document_data)
+    def update_document_data(
+        self, document_id: DocumentId, data: DocumentUpdateInput
+    ) -> UpdateDocumentDataResult:
+        """
+        Updates the data of the specified, already existing, document.
+        The data is subject to the same restrictions as if creating a new
+        document.
+
+        Returns the updated document or an according error.
+        """
+        return core_data.update_document_data(document_id, data)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)

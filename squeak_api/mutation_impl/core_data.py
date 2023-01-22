@@ -15,15 +15,16 @@ from strawberry.file_uploads import Upload
 from squeak_api import database
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
                                  lecture_alias, lectures, update_if_not_empty)
-from squeak_api.document import (Document, DocumentInput, Examiner,
-                                 ExaminerInput, ExaminerUpdateInput, Lecture,
-                                 LectureInput, LectureUpdateInput)
+from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
+                                 Examiner, ExaminerInput, ExaminerUpdateInput,
+                                 Lecture, LectureInput, LectureUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, map_error,
                               possible_errors)
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 
-from .common import cleanup_document, insert_document_with_file
+from .common import (cleanup_document, insert_document_with_file,
+                     set_document_is_public, update_document_data_impl)
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
@@ -37,6 +38,10 @@ validate_errors = (InvalidIdError,)
 create_document_errors = (
     InvalidIdError,
     FileTooLargeError,
+    GeneralError,
+)
+update_document_data_errors = (
+    InvalidIdError,
     GeneralError,
 )
 
@@ -270,6 +275,31 @@ def create_document(
             connection.rollback()
             cleanup_document(document_id)
             return map_error(e, create_document_errors)
+
+
+@possible_errors(error_codes=[
+    "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "DUPLICATE_ID", "INVALID_DOCUMENT_DATA", "NO_FILE_AVAILABLE",
+    "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED"
+])
+def update_document_data(
+    document_id: DocumentId, data: DocumentUpdateInput
+) -> Document | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            update_document_data_impl(connection, document_id, data)
+            if data.public is not None:
+                set_document_is_public(connection, document_id, data.public)
+            result = _read_document_from_db(connection, document_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
+            return map_error(
+                e, update_document_data_errors, {NoResultFound: invalid_id}
+            )
 
 
 def _read_document_from_db(

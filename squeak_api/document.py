@@ -442,6 +442,84 @@ class DocumentInput:
 
 
 @gql_input
+class DocumentUpdateInput:
+    """
+    Input for updating documents.
+    Values that are null are not updated. The writtenExamData field can be
+    used if and only if the type of the document is a written exam.
+    """
+
+    date: Optional[datetime.date]
+    semester: Optional[Semester]
+    public_comment: Optional[StringUpdateInput]
+    internal_comment: Optional[StringUpdateInput]
+    type: Optional[DocumentType]
+    public: Optional[bool]
+    downloadable: Optional[bool]
+    rating: Optional[Rating]
+    lecture_ids: Optional[List[LectureId]]
+    examiner_ids: Optional[List[ExaminerId]]
+
+    writtenExamData: Optional[WrittenExamData]
+
+    def to_db(self) -> Dict[str, Any]:
+        """
+        Attention: Does not set a value for `published_on`, which must be
+        handled separately in the endpoint.
+        """
+
+        result: Dict[str, Any] = {}
+        if self.date is not None:
+            result["exam_date"] = self.date
+        if self.semester is not None:
+            result["semester"] = self.semester.to_db_str()
+        if self.public_comment is not None:
+            result["public_comment"] = self.public_comment.to_db()
+        if self.internal_comment is not None:
+            result["internal_comment"] = self.internal_comment.to_db()
+        if self.type is not None:
+            result["document_type"] = self.type.to_db_str()
+        if self.downloadable is not None:
+            result["downloadable"] = self.downloadable
+        if self.rating is not None:
+            result["rating"] = self.rating.to_db_str()
+        if self.writtenExamData is not None:
+            result["data"] = {
+                "solution": self.writtenExamData.solution_type.to_db_str()
+            }
+        elif self.type is not None and not self.type.is_written():
+            # delete any written exam data when the type is changed
+            result["data"] = {}
+        return result
+
+    def __init__(
+        self,
+        date: Optional[datetime.date] = None,
+        semester: Optional[Semester] = None,
+        public_comment: Optional[StringUpdateInput] = None,
+        internal_comment: Optional[StringUpdateInput] = None,
+        type: Optional[DocumentType] = None,
+        public: Optional[bool] = None,
+        downloadable: Optional[bool] = None,
+        rating: Optional[Rating] = None,
+        lecture_ids: Optional[List[LectureId]] = None,
+        examiner_ids: Optional[List[ExaminerId]] = None,
+        writtenExamData: Optional[WrittenExamData] = None,
+    ) -> None:
+        self.date = date
+        self.semester = semester
+        self.public_comment = public_comment
+        self.internal_comment = internal_comment
+        self.type = type
+        self.public = public
+        self.downloadable = downloadable
+        self.rating = rating
+        self.lecture_ids = lecture_ids
+        self.examiner_ids = examiner_ids
+        self.writtenExamData = writtenExamData
+
+
+@gql_input
 class WrittenExamData:
     """
     Provides input data that is specific to written exams

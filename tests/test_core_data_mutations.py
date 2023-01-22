@@ -10,7 +10,9 @@ from strawberry.schema import Schema
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
-from squeak_api.database import examiners, faculties, lecture_alias, lectures
+from squeak_api.database import (document_examiner, document_lecture,
+                                 documents, examiners, faculties,
+                                 lecture_alias, lectures)
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
@@ -18,7 +20,7 @@ from squeak_api.schema import schema
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
-from .test_db import create_examiner, create_lecture, setup_db
+from .test_db import create_document, create_examiner, create_lecture, setup_db
 from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
@@ -27,6 +29,9 @@ TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
 
 TEST_FOLDER = "documents"
 
+DOCUMENT_0 = uuid.uuid4()
+DOCUMENT_1 = uuid.uuid4()
+DOCUMENT_2 = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
@@ -127,6 +132,36 @@ def setup_data():
             [
                 create_examiner(EXAMINER_0, "Worsch"),
                 create_examiner(EXAMINER_1, "Thomas", validated=False),
+            ],
+        )
+        con.execute(
+            documents.insert(),
+            [
+                create_document(
+                    DOCUMENT_0, "oral", data={}, published_on=None
+                ),
+                create_document(
+                    DOCUMENT_1, published_on=None, file_exists=False
+                ),
+                create_document(
+                    DOCUMENT_2, published_on=None, file_exists=False
+                ),
+            ],
+        )
+        con.execute(
+            document_lecture.insert(),
+            [
+                {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_1, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
+            ],
+        )
+        con.execute(
+            document_examiner.insert(),
+            [
+                {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
             ],
         )
         con.commit()
@@ -840,3 +875,234 @@ def test_create_document_invalid_data(graphql_client):
         error = response.data["createDocument"]
         assert error["errorCode"] == "PDF_PROCESSING"
         _assert_no_file_saved()
+
+
+def _optional_str(value, quote=True):
+    if value is not None:
+        return f'"{value}"' if quote else value
+    return "null"
+
+
+def _update_str(value):
+    if value is not None:
+        return f'{{ value: {_optional_str(value["value"])} }}'
+    return "null"
+
+
+def _optional_bool(value):
+    if value is not None:
+        return f"{str(value).lower()}"
+    return "null"
+
+
+def _optional_list(values):
+    if values is not None:
+        return f"""[{", ".join([f'"{e}"' for e in values])}]"""
+    return "null"
+
+
+async def _update_document_data_query(
+    document_id,
+    lectures=None,
+    examiners=None,
+    date=None,
+    semester=None,
+    public_comment=None,
+    internal_comment=None,
+    type=None,
+    public=None,
+    downloadable=None,
+    rating=None,
+    written_exam_data="null",
+):
+    query = f"""
+        mutation {{
+            updateDocumentData(
+                documentId: "{str(document_id)}",
+                data: {{
+                    date: {_optional_str(date)},
+                    semester: {_optional_str(semester)},
+                    publicComment: {_update_str(public_comment)},
+                    internalComment: {_update_str(internal_comment)},
+                    type: {_optional_str(type, quote=False)},
+                    public: {_optional_bool(public)},
+                    downloadable: {_optional_bool(downloadable)},
+                    rating: {_optional_str(rating, quote=False)},
+                    lectureIds: {_optional_list(lectures)},
+                    examinerIds: {_optional_list(examiners)},
+                    writtenExamData: {written_exam_data}
+            }}) {{
+                ... on Document {{
+                    id
+                    date
+                    semester
+                    rating
+                    publicComment
+                    internalComment
+                    public
+                    publishedOn
+                    downloadable
+                    type
+                    examiners {{
+                        id
+                    }}
+                    lectures {{
+                        id
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_document_data_basic():
+    response = await _update_document_data_query(DOCUMENT_0)
+    result = response.data["updateDocumentData"]
+    assert result["lectures"] == [{"id": str(LECTURE_0)}]
+    assert result["examiners"] == [{"id": str(EXAMINER_0)}]
+    assert result["public"] is False
+    assert result["downloadable"] is False
+    assert result["type"] == "ORAL_EXAM"
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, date="2022-02-22",
+        public_comment={"value": "abc"}, internal_comment={"value": "-"},
+        lectures=[LECTURE_1], downloadable=True
+    )
+    result = response.data["updateDocumentData"]
+    assert result["date"] == "2022-02-22"
+    assert result["publicComment"] == "abc"
+    assert result["internalComment"] == "-"
+    assert result["lectures"] == [{"id": str(LECTURE_1)}]
+    assert result["examiners"] == [{"id": str(EXAMINER_0)}]
+    assert result["public"] is False
+    assert result["downloadable"] is True
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, semester="SS22", rating="EXCELLENT",
+        public_comment=None, internal_comment={"value": None},
+        lectures=[LECTURE_0], examiners=[EXAMINER_0], public=True
+    )
+    result = response.data["updateDocumentData"]
+    assert result["semester"] == "SS 2022"
+    assert result["rating"] == "EXCELLENT"
+    assert result["publicComment"] == "abc"
+    assert result["internalComment"] is None
+    assert result["lectures"] == [{"id": str(LECTURE_0)}]
+    assert result["examiners"] == [{"id": str(EXAMINER_0)}]
+    assert result["public"] is True
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, public_comment={"value": ""},
+        examiners=[EXAMINER_1], public=False,
+        type="WRITTEN_EXAM", written_exam_data='{solutionType: NONE}'
+    )
+    result = response.data["updateDocumentData"]
+    assert result["publicComment"] is None
+    assert result["lectures"] == [{"id": str(LECTURE_0)}]
+    assert result["examiners"] == [{"id": str(EXAMINER_1)}]
+    assert result["public"] is False
+    assert result["type"] == "WRITTEN_EXAM"
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, type="WRITTEN_MOCK"
+    )
+    result = response.data["updateDocumentData"]
+    assert result["type"] == "WRITTEN_MOCK"
+
+
+@pytest.mark.asyncio
+async def test_update_document_data_ids():
+    new_id = uuid.uuid4()
+    response = await _update_document_data_query(new_id)
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(new_id)
+    assert error["dataKind"] == DataKind.DOCUMENT.name
+
+    response = await _update_document_data_query(DOCUMENT_0, [], [EXAMINER_0])
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+    response = await _update_document_data_query(DOCUMENT_0, [LECTURE_0], [])
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, [new_id], [EXAMINER_0]
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(new_id)
+    assert error["dataKind"] == DataKind.LECTURE.name
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, [LECTURE_0], [EXAMINER_0, new_id]
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(new_id)
+    assert error["dataKind"] == DataKind.EXAMINER.name
+
+    response = await _update_document_data_query(
+        DOCUMENT_0, [LECTURE_0], [EXAMINER_0, EXAMINER_0]
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "DUPLICATE_ID"
+
+
+@pytest.mark.asyncio
+async def test_update_document_data_invalid_data():
+    response = await _update_document_data_query(
+        DOCUMENT_0, type="ORAL_EXAM", written_exam_data='{solutionType: NONE}'
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
+
+    await _update_document_data_query(DOCUMENT_0, type="ORAL_EXAM")
+    response = await _update_document_data_query(
+        DOCUMENT_0, type="WRITTEN_EXAM"
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
+
+    response = await _update_document_data_query(DOCUMENT_2, public=True)
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "NO_FILE_AVAILABLE"
+
+    with database.connect() as con:
+        con.execute(documents.update(
+            documents.c.document_id == DOCUMENT_2,
+            {"file_exists": True},
+        ))
+        con.commit()
+
+    response = await _update_document_data_query(
+        DOCUMENT_2, examiners=[EXAMINER_1]
+    )
+    assert response.data is not None
+
+    response = await _update_document_data_query(DOCUMENT_2, public=True)
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "EXAMINER_NOT_VALIDATED"
+
+    response = await _update_document_data_query(
+        DOCUMENT_2, examiners=[EXAMINER_0], public=True
+    )
+    assert response.data is not None
+
+    response = await _update_document_data_query(
+        DOCUMENT_2, lectures=[LECTURE_1]
+    )
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "LECTURE_NOT_VALIDATED"

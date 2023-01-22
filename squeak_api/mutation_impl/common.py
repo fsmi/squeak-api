@@ -11,7 +11,8 @@ from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
                                  documents, insert_if_not_empty,
                                  update_if_not_empty)
-from squeak_api.document import (DocumentInput, RestrictedDocumentInput,
+from squeak_api.document import (DocumentInput, DocumentUpdateInput,
+                                 RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.files.pdf import process_pdf
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
@@ -67,7 +68,7 @@ def insert_document_with_file(
 def update_document_data_impl(
     connection: Connection,
     document_id: DocumentId,
-    data: RestrictedDocumentUpdateInput
+    data: Union[DocumentUpdateInput, RestrictedDocumentUpdateInput],
 ) -> None:
     update_if_not_empty(
         connection, documents,
