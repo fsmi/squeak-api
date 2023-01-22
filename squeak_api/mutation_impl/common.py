@@ -1,3 +1,4 @@
+"""Common functionality shared among multiple different mutation endpoints."""
 
 from uuid import UUID
 

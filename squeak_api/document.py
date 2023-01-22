@@ -36,13 +36,10 @@ class Document:
     even belong to multiple lectures). Apart from that, each document has
     additional associated data (see the respective field documentation).
 
-    Note that as an interface Document is not instantiated itself,
-    but only its subclasses.
+    Documents are associated to a file which must be a valid PDF file.
+    For public documents, it is required that a file is present and that all
+    examiners and lectures are validated.
     """
-    # Implementation:
-    # The non-scalar fields "faculty", "lectures" and "examiners" should only
-    # be loaded if requested and are thus not contained in the class. Instead,
-    # we can load them lazily using the id of the document.
 
     id: DocumentId
 
@@ -108,7 +105,12 @@ class Document:
 
     rating: Rating = gql_field("""Rating for student-created documents.""")
 
-    last_updated: datetime.datetime
+    last_updated: datetime.datetime = gql_field(
+        """
+        Timestamp of last change to the associated file
+        (or the creation of the document, if no file exists).
+        """
+    )
 
     @gql_field
     async def validated(self, info: Info[GQLContext, Any]) -> bool:
