@@ -43,17 +43,22 @@ CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 		) AND NOT NEW.file_exists THEN
 			RAISE EXCEPTION '[upload_file_deleted] Tried to delete file of document with id %, although it is an upload.', NEW.document_id;
 		END IF;
-		IF NEW.published_on IS NOT NULL
-			AND EXISTS (SELECT FROM document_lecture
+
+		-- In the following condition, it is not sufficient to instead check NEW.published_on!
+		-- If a transaction involves multiple statements that update documents, an intermediate statement might
+		-- trigger this although the document is not public after all updates are applied
+		-- (NEW does not contain the value after committing, but the value after execution of the triggering statement).
+		IF EXISTS (SELECT FROM documents WHERE documents.document_id = NEW.document_id AND documents.published_on IS NOT NULL) THEN
+			IF EXISTS (SELECT FROM document_lecture
 						JOIN lectures ON document_lecture.lecture_id = lectures.lecture_id
 						WHERE document_id = NEW.document_id AND NOT lectures.validated) THEN
-			RAISE EXCEPTION '[lecture_not_validated] Tried to make document with id % public, but has a non-validated lecture.', NEW.document_id;
-		END IF;
-		IF NEW.published_on IS NOT NULL
-			AND EXISTS (SELECT FROM document_examiner
+				RAISE EXCEPTION '[lecture_not_validated] Tried to make document with id % public, but has a non-validated lecture.', NEW.document_id;
+			END IF;
+			IF EXISTS (SELECT FROM document_examiner
 						JOIN examiners ON document_examiner.examiner_id = examiners.examiner_id
 						WHERE document_id = NEW.document_id AND NOT examiners.validated) THEN
-			RAISE EXCEPTION '[examiner_not_validated] Tried to make document with id % public, but has a non-validated examiner.', NEW.document_id;
+				RAISE EXCEPTION '[examiner_not_validated] Tried to make document with id % public, but has a non-validated examiner.', NEW.document_id;
+			END IF;
 		END IF;
 		RETURN NEW;
 	END;
