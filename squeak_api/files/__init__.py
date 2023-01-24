@@ -30,7 +30,10 @@ class FileHandler(ABC):
 
     @abstractmethod
     def get_file(self, document_id: DocumentId) -> BinaryIO:
-        """Returns the file for the specified document id."""
+        """
+        Returns the file for the specified document id.
+        Raises a FileNotFoundError if the file does not exist.
+        """
         pass
 
     @abstractmethod

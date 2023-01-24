@@ -86,24 +86,38 @@ def update_document_data_impl(
 
 
 def update_document_file_impl(
-    connection: Connection, document_id: DocumentId, file: Upload
-) -> bytes:
+    connection: Connection, document_id: DocumentId, file: Optional[Upload]
+) -> Optional[bytes]:
     """Returns the old file, such that it can be restored in error cases."""
 
-    with new_tmp_path() as filepath:
-        num_pages = process_pdf(file.file, filepath)
+    old_file = None
+    try:
+        old_file = cfg.files.file_handler.get_file(document_id).read()
+    except FileNotFoundError:
+        pass  # return None
+
+    if file is not None:
+        with new_tmp_path() as filepath:
+            num_pages = process_pdf(file.file, filepath)
+            stmt = documents.update(
+                documents.c.document_id == document_id,
+                values={
+                    "num_pages": num_pages,
+                    "last_updated": func.now(),
+                    "file_exists": True,
+                },
+            )
+            connection.execute(stmt)
+            cfg.files.file_handler.set_file(document_id, filepath)
+    else:
         stmt = documents.update(
             documents.c.document_id == document_id,
-            values={
-                "num_pages": num_pages,
-                "last_updated": func.now(),
-            },
+            values={"file_exists": False},
         )
         connection.execute(stmt)
+        cfg.files.file_handler.delete_file(document_id)
 
-        old_file = cfg.files.file_handler.get_file(document_id).read()
-        cfg.files.file_handler.set_file(document_id, filepath)
-        return old_file
+    return old_file
 
 
 def _insert_document_lectures_and_examiners(

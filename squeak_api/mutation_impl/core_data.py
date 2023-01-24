@@ -12,7 +12,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
-from squeak_api import database
+from squeak_api import cfg, database
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
                                  lecture_alias, lectures, update_if_not_empty)
 from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
@@ -24,7 +24,8 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 
 from .common import (cleanup_document, insert_document_with_file,
-                     set_document_is_public, update_document_data_impl)
+                     set_document_is_public, update_document_data_impl,
+                     update_document_file_impl)
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
@@ -42,6 +43,11 @@ create_document_errors = (
 )
 update_document_data_errors = (
     InvalidIdError,
+    GeneralError,
+)
+update_document_file_errors = (
+    InvalidIdError,
+    FileTooLargeError,
     GeneralError,
 )
 
@@ -299,6 +305,30 @@ def update_document_data(
             invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
             return map_error(
                 e, update_document_data_errors, {NoResultFound: invalid_id}
+            )
+
+
+@possible_errors(error_codes=[
+    "INVALID_ID", "FILE_TOO_LARGE", "PDF_PROCESSING", "NO_FILE_AVAILABLE"
+])
+def update_document_file(
+    document_id: DocumentId, file: Optional[Upload],
+) -> Document | InvalidIdError | FileTooLargeError | GeneralError:
+    with database.connect() as connection:
+        old_file = None
+        try:
+            old_file = update_document_file_impl(connection, document_id, file)
+            result = _read_document_from_db(connection, document_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            if old_file is not None:
+                cfg.files.file_handler.set_file(document_id, old_file)
+            invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
+            return map_error(
+                e, update_document_file_errors, {NoResultFound: invalid_id}
             )
 
 

@@ -15,6 +15,7 @@ from squeak_api.database import (document_examiner, document_lecture,
                                  lecture_alias, lectures)
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.files.pdf import process_pdf
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.utils.config import override_config
@@ -26,6 +27,8 @@ from .utils.auth import context_with_permissions
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
 TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
+# processed variant of MINIMAL_PDF
+PROCESSED_FILE = "processed.pdf"
 
 TEST_FOLDER = "documents"
 
@@ -82,10 +85,15 @@ class DocumentTestFileHandler(DefaultFileHandler):
 
 
 @contextmanager
-def setup_config():
+def setup_config(setup_file: bool = False):
     with tempdir() as tmpdir, override_config(
         {"files.file_handler": DocumentTestFileHandler()}
     ):
+        if setup_file:
+            with open(MINIMAL_PDF, 'rb') as file:
+                process_pdf(file, PROCESSED_FILE)
+            with open(PROCESSED_FILE, 'rb') as file:
+                cfg.files.file_handler.set_file(DOCUMENT_0, file.read())
         yield tmpdir
 
 
@@ -797,6 +805,14 @@ def _assert_no_file_saved():
         assert len(os.listdir(TEST_FOLDER)) == 0
 
 
+def _file_is_processed_pdf(document_id=DOCUMENT_0):
+    with open(PROCESSED_FILE, 'rb') as file:
+        estimated = len(file.read())
+        actual = len(cfg.files.file_handler.get_file(document_id).read())
+        # the pdf processing is not idempotent, thus we only compare the size
+        return 0.9 * estimated <= actual and actual <= 1.1 * estimated
+
+
 def test_create_document_invalid_ids(graphql_client):
     new_id = uuid.uuid4()
     with setup_config():
@@ -1106,3 +1122,95 @@ async def test_update_document_data_invalid_data():
     )
     error = response.data["updateDocumentData"]
     assert error["errorCode"] == "LECTURE_NOT_VALIDATED"
+
+
+def _update_file_query(
+    graphql_client,
+    document_id,
+    filepath=MINIMAL_PDF,
+    asserts_errors=True,
+):
+    query = f"""
+        mutation($file: Upload) {{
+            updateDocumentFile(documentId: "{document_id}", file: $file) {{
+                ... on Document {{
+                    id
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on FileTooLargeError {{
+                    errorCode
+                    maximumFileSize
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    files = None
+    if filepath:
+        files = {"file": open(filepath, "rb")}
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files=files,
+        asserts_errors=asserts_errors,
+    )
+
+
+def test_update_document_file(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config(setup_file=True), override_config({
+        "files.max_size": 100000
+    }):
+        assert _file_is_processed_pdf()
+        response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
+        result = response.data["updateDocumentFile"]
+        assert result["id"] == str(DOCUMENT_0)
+        assert _file_is_processed_pdf()
+
+        response = _update_file_query(graphql_client, DOCUMENT_0, None)
+        result = response.data["updateDocumentFile"]
+        assert result["id"] == str(DOCUMENT_0)
+        _assert_no_file_saved()
+
+        response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
+        result = response.data["updateDocumentFile"]
+        assert result["id"] == str(DOCUMENT_0)
+        assert _file_is_processed_pdf()
+
+        response = _update_file_query(graphql_client, new_id, MINIMAL_PDF)
+        error = response.data["updateDocumentFile"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["dataKind"] == "DOCUMENT"
+        assert error["invalidId"] == str(new_id)
+        assert _file_is_processed_pdf()
+
+        response = _update_file_query(graphql_client, DOCUMENT_0, TEXTFILE)
+        error = response.data["updateDocumentFile"]
+        assert error["errorCode"] == "PDF_PROCESSING"
+        assert _file_is_processed_pdf()
+
+        response = _update_file_query(graphql_client, DOCUMENT_0, MEDIUM_PDF)
+        error = response.data["updateDocumentFile"]
+        assert error["errorCode"] == "FILE_TOO_LARGE"
+        assert error["maximumFileSize"] == 100
+        assert _file_is_processed_pdf()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            filepath=MINIMAL_PDF, public=True,
+        )
+        result = response.data["createDocument"]
+        document_id = result["id"]
+        assert _file_is_processed_pdf(document_id)
+
+        response = _update_file_query(graphql_client, document_id, None)
+        error = response.data["updateDocumentFile"]
+        assert error["errorCode"] == "NO_FILE_AVAILABLE"
+        assert _file_is_processed_pdf(document_id)

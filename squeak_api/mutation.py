@@ -63,6 +63,12 @@ UpdateDocumentDataResult: Any = strawberry.union(
     types=(WrittenExam, OralExam) + core_data.update_document_data_errors,
     description="Note that it is possible here to use `... on Document`.",
 )
+UpdateDocumentFileResult: Any = strawberry.union(
+    "UpdateDocumentFileResult",
+    # this is suboptimal, but interfaces are not allowed in GQL unions
+    types=(WrittenExam, OralExam) + core_data.update_document_file_errors,
+    description="Note that it is possible here to use `... on Document`.",
+)
 UploadResult: Any = strawberry.union(
     "UploadResult",
     types=(DocumentUpload,) + uploads.upload_errors,
@@ -291,6 +297,20 @@ class Mutation:
         Returns the updated document or an according error.
         """
         return core_data.update_document_data(document_id, data)
+
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.update_document_file)
+    def update_document_file(
+        self, document_id: DocumentId, file: Optional[Upload]
+    ) -> UpdateDocumentFileResult:
+        """
+        Updates or deletes (if the parameter is null) the file of the
+        specified, already existing, document. Files of public documents can
+        not be deleted.
+
+        Returns the updated document or an according error.
+        """
+        return core_data.update_document_file(document_id, file)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
