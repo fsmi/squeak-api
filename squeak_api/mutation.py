@@ -20,9 +20,10 @@ from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        LectureInput, LectureUpdateInput, OralExam,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput,
                        WrittenExam)
-from .mutation_impl import core_data, login, orders, transactions, uploads
+from .mutation_impl import (core_data, exam_requests, login, orders,
+                            transactions, uploads)
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
-                    Order, UploadStateInput)
+                    ExamRequest, Order, RequestState, UploadStateInput)
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, PrinterId,
@@ -68,6 +69,10 @@ UpdateDocumentFileResult: Any = strawberry.union(
     # this is suboptimal, but interfaces are not allowed in GQL unions
     types=(WrittenExam, OralExam) + core_data.update_document_file_errors,
     description="Note that it is possible here to use `... on Document`.",
+)
+CreateExamRequestResult: Any = strawberry.union(
+    "CreateExamRequestResult",
+    types=(ExamRequest,) + exam_requests.create_request_errors,
 )
 UploadResult: Any = strawberry.union(
     "UploadResult",
@@ -311,6 +316,23 @@ class Mutation:
         Returns the updated document or an according error.
         """
         return core_data.update_document_file(document_id, file)
+
+    @gql_mutation(perm=Permission.CREATE_EXAM_REQUESTS,
+                  impl=exam_requests.create_exam_request)
+    def create_exam_request(
+        self, state: RequestState, data: DocumentInput, file: Optional[Upload]
+    ) -> CreateExamRequestResult:
+        """
+        Creates a new exam request with the provided data and file (or no
+        file). In the data, at least one lecture and at least one examiner must
+        be provided. For public documents, the lectures and examiners must be
+        validated and a file must be present. The file must be a valid PDF.
+        Further, the server might restrict which document types are allowed for
+        exam requests (see config.documents).
+
+        Returns the created exam request or an according error.
+        """
+        return exam_requests.create_exam_request(state, data, file)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)

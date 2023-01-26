@@ -281,6 +281,13 @@ define_error(
     "config -> documents -> allowedUploadTypes."
 )
 define_error(
+    "INVALID_TYPE_FOR_EXAM_REQUEST",
+    GeneralError,
+    "The provided document type is not allowed for exam requests.",
+    client_notes="Which document types are possible can be read from "
+    "config -> documents -> allowedExamRequestTypes."
+)
+define_error(
     "EXAMINER_NOT_VALIDATED",
     GeneralError,
     "Tried to make a document public which has an unvalidated examiner.",

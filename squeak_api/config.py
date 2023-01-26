@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import decimal
-import json
 from configparser import ConfigParser, SectionProxy
 from dataclasses import dataclass
 from decimal import Decimal
@@ -303,27 +302,35 @@ class DocumentsConfig:
     allowed_upload_types: List[DocumentType] = gql_field(
         """Document types that are allowed for uploads."""
     )
+    allowed_exam_request_types: List[DocumentType] = gql_field(
+        """Document types that are allowed for exam requests."""
+    )
 
     def __init__(
         self,
         allowed_upload_types: List[DocumentType],
+        allowed_exam_request_types: List[DocumentType],
     ):
         self.allowed_upload_types = allowed_upload_types
+        self.allowed_exam_request_types = allowed_exam_request_types
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> DocumentsConfig:
         s = cfg["documents"]
-        upload_types_input = s["allowed-upload-types"]
-        try:
-            str_list = json.loads(upload_types_input)
-            allowed_upload_types = [DocumentType[val] for val in str_list]
-            return DocumentsConfig(allowed_upload_types)
-
-        except Exception:
-            raise ValueError(
-                '[documents] allowed-upload-types must have the shape '
-                '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
-                )
+        allowed_upload_types = str_to_enum_list(
+            s["allowed-upload-types"], DocumentType,
+            error_msg='[documents] allowed-upload-types must have the format '
+            '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
+        )
+        allowed_exam_request_types = str_to_enum_list(
+            s["allowed-exam-request-types"], DocumentType,
+            error_msg='[documents] allowed-exam-request-types must have the '
+            'format ["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
+        )
+        return DocumentsConfig(
+            allowed_upload_types,
+            allowed_exam_request_types,
+        )
 
 
 @dataclass
