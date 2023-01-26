@@ -11,7 +11,8 @@ from strawberry.schema import Schema
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, examiners, faculties, lectures)
+                                 documents, exam_requests, examiners,
+                                 faculties, lectures)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
@@ -20,7 +21,8 @@ from squeak_api.schema import schema
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
-from .test_db import create_document, create_examiner, create_lecture, setup_db
+from .test_db import (create_document, create_examiner, create_lecture,
+                      create_request, setup_db)
 from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
@@ -35,6 +37,7 @@ LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+REQUEST_0 = uuid.uuid4()
 
 
 class DocumentTestFileHandler(DefaultFileHandler):
@@ -111,6 +114,10 @@ def setup_data():
         con.execute(
             document_examiner.insert(),
             [{"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0}],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [create_request(REQUEST_0, DOCUMENT_0)],
         )
         con.commit()
 
@@ -325,3 +332,41 @@ def test_create_request_invalid_data(graphql_client):
         error = response.data["createExamRequest"]
         assert error["errorCode"] == "PDF_PROCESSING"
         _assert_no_file_saved()
+
+
+async def _update_request_state_query(request_id, state):
+    query = f"""
+        mutation {{
+            updateExamRequestState(
+                requestId: "{request_id}", state: {state}
+            ) {{
+                ... on ExamRequest {{
+                    state
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_update_request_state():
+    response = await _update_request_state_query(REQUEST_0, "TODO")
+    result = response.data["updateExamRequestState"]
+    assert result["state"] == "TODO"
+
+    new_id = uuid.uuid4()
+    response = await _update_request_state_query(new_id, "DONE")
+    error = response.data["updateExamRequestState"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(new_id)
+    assert error["dataKind"] == DataKind.EXAM_REQUEST.name

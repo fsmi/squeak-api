@@ -8,14 +8,15 @@ from typing import Optional
 
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
+from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
 from squeak_api.database import exam_requests
 from squeak_api.document import DocumentInput, DocumentType
-from squeak_api.error import (FileTooLargeError, GeneralError, InvalidIdError,
-                              StringTooLargeError, UserError, map_error,
-                              possible_errors)
+from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
+                              InvalidIdError, StringTooLargeError, UserError,
+                              map_error, possible_errors)
 from squeak_api.order import ExamRequest, RequestState
 from squeak_api.scalars import RequestId
 
@@ -56,6 +57,30 @@ def create_exam_request(
             connection.rollback()
             cleanup_document(document_id)
             return map_error(e, create_request_errors)
+
+
+@possible_errors(error_codes=["INVALID_ID"])
+def update_exam_request_state(
+    request_id: RequestId, state: RequestState
+) -> ExamRequest | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = exam_requests.update(
+                exam_requests.c.request_id == request_id,
+                values={"state": state.to_db_str()},
+            )
+            connection.execute(stmt)
+
+            result = _read_exam_request_from_db(connection, request_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
+            return map_error(
+                e, update_request_state_errors, {NoResultFound: invalid_id}
+            )
 
 
 def _check_type_is_valid_for_request(type: DocumentType) -> None:

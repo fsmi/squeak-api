@@ -27,7 +27,7 @@ from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
 from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
                       FacultyId, LectureId, Money, OrderId, PrinterId,
-                      TransactionId, UploadId)
+                      RequestId, TransactionId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -333,6 +333,18 @@ class Mutation:
         Returns the created exam request or an according error.
         """
         return exam_requests.create_exam_request(state, data, file)
+
+    @gql_mutation(perm=Permission.UPDATE_EXAM_REQUESTS,
+                  impl=exam_requests.update_exam_request_state)
+    def update_exam_request_state(
+        self, request_id: RequestId, state: RequestState
+    ) -> CreateExamRequestResult:
+        """
+        Updates the state of the specified, already existing, exam request.
+
+        Returns the updated exam request or an according error.
+        """
+        return exam_requests.update_exam_request_state(request_id, state)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
