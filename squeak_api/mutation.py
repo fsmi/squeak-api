@@ -40,6 +40,10 @@ ValidateLecture: Any = strawberry.union(
     "ValidateLecture",
     types=(Lecture,) + core_data.validate_errors,
 )
+DeleteLectureResult: Any = strawberry.union(
+    "DeleteLectureResult",
+    types=(Lecture,) + core_data.delete_lecture_errors,
+)
 CreateExaminerResult: Any = strawberry.union(
     "CreateExaminerResult",
     types=(Examiner,) + core_data.create_examiner_errors,
@@ -211,6 +215,20 @@ class Mutation:
         Note: Validation can not be undone.
         """
         return core_data.validate_lecture(lecture_id)
+
+    @gql_mutation(perm=Permission.DELETE_DATA,
+                  impl=core_data.delete_lecture)
+    async def delete_lecture(
+        self, info: Info[GQLContext, Any], lecture_id: LectureId
+    ) -> DeleteLectureResult:
+        """
+        Deletes the existing lecture with the specified id (including aliases).
+        If any document references this lecture, the lecture is not deleted
+        and an error is returned.
+
+        Returns the deleted lecture or an according error.
+        """
+        return await core_data.delete_lecture(info, lecture_id)
 
     @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA,
                   impl=core_data.create_examiner)

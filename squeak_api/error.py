@@ -225,6 +225,12 @@ define_error(
 )
 
 define_error(
+    "LECTURE_STILL_REFERENCED",
+    GeneralError,
+    "The lecture is referenced by a document and thus can not be deleted.",
+)
+
+define_error(
     "PDF_PROCESSING",
     GeneralError,
     "Error in PDF processing. Is the file a valid PDF?",

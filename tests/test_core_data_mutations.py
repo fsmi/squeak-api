@@ -50,6 +50,10 @@ _lecture_result = """
         aliases
         comment
         validated
+        availableRewards
+        faculty {
+            id
+        }
     }
     ... on InvalidIdError {
         errorCode
@@ -465,6 +469,47 @@ async def test_validate_lecture():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "LECTURE"
     assert error["invalidId"] == str(random_id)
+
+
+async def _delete_lecture_query(id):
+    query = f"""
+        mutation {{
+            deleteLecture(lectureId: "{id}") {{
+                {_lecture_result}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_delete_lecture():
+    response = await _lecture_query("Lec A")
+    lecture_id = response.data["createLecture"]["id"]
+
+    response = await _delete_lecture_query(lecture_id)
+    result = response.data["deleteLecture"]
+    assert result["displayName"] == "Lec A"
+    assert result["faculty"]["id"] == str(FACULTY_0)
+
+    response = await _lecture_query("Lec B")
+    lecture_id = response.data["createLecture"]["id"]
+    response = await _update_aliases_query(lecture_id, "B")
+
+    response = await _delete_lecture_query(lecture_id)
+    result = response.data["deleteLecture"]
+    assert result["displayName"] == "Lec B"
+    assert result["aliases"] == ["B"]
+
+    response = await _delete_lecture_query(LECTURE_0)
+    error = response.data["deleteLecture"]
+    assert error["errorCode"] == "LECTURE_STILL_REFERENCED"
+
+    response = await _delete_lecture_query(lecture_id)
+    error = response.data["deleteLecture"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "LECTURE"
+    assert error["invalidId"] == str(lecture_id)
 
 
 async def _unvalidated_examiner_query(name, prename=None, institute=None):

@@ -5,14 +5,17 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, List, Optional
 
+from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
+from strawberry.types import Info
 
 from squeak_api import cfg, database
+from squeak_api.context import GQLContext
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
                                  lecture_alias, lectures, update_if_not_empty)
 from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
@@ -29,6 +32,7 @@ from .common import (cleanup_document, insert_document_with_file,
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
+delete_lecture_errors = (InvalidIdError, GeneralError)
 create_examiner_errors = (GeneralError, StringTooLargeError)
 update_examiner_errors = (
     InvalidIdError,
@@ -91,15 +95,7 @@ def update_lecture(
                 connection, lectures,
                 lectures.c.lecture_id == lecture_id, data.to_db(),
             )
-            stmt = select(
-                lectures.c.lecture_id,
-                lectures.c.name,
-                lectures.c.validated,
-                lectures.c.comment,
-            ).select_from(lectures).where(
-                lectures.c.lecture_id == lecture_id
-            )
-            result = Lecture.from_db(connection.execute(stmt).one())
+            result = _read_lecture_from_db(connection, lecture_id)
             connection.commit()
             return result
 
@@ -134,17 +130,7 @@ def update_lecture_aliases(
                     for alias in aliases
                 ],
             )
-            stmt = (
-                select(
-                    lectures.c.lecture_id,
-                    lectures.c.name,
-                    lectures.c.validated,
-                    lectures.c.comment,
-                )
-                .select_from(lectures)
-                .where(lectures.c.lecture_id == lecture_id)
-            )
-            result = Lecture.from_db(connection.execute(stmt).one())
+            result = _read_lecture_from_db(connection, lecture_id)
             connection.commit()
             return result
 
@@ -174,6 +160,34 @@ def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
         except NoResultFound:
             connection.rollback()
             return InvalidIdError(DataKind.LECTURE, lecture_id)
+
+
+@possible_errors(error_codes=["INVALID_ID", "LECTURE_STILL_REFERENCED"])
+async def delete_lecture(
+    info: Info[GQLContext, Any], lecture_id: LectureId
+) -> Lecture | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            result = _read_lecture_from_db(connection, lecture_id)
+            # load data so that lecture can be returned after deletion
+            await result.load_eagerly(info.context)
+
+            connection.execute(lecture_alias.delete(
+                lecture_alias.c.lecture_id == lecture_id
+            ))
+            connection.execute(lectures.delete(
+                lectures.c.lecture_id == lecture_id
+            ))
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.LECTURE, lecture_id)
+            return map_error(e, delete_lecture_errors, {
+                NoResultFound: invalid_id,
+                ForeignKeyViolation: GeneralError("LECTURE_STILL_REFERENCED"),
+            })
 
 
 @possible_errors(
@@ -330,6 +344,22 @@ def update_document_file(
             return map_error(
                 e, update_document_file_errors, {NoResultFound: invalid_id}
             )
+
+
+def _read_lecture_from_db(
+    connection: Connection, lecture_id: LectureId
+) -> Lecture:
+    stmt = (
+        select(
+            lectures.c.lecture_id,
+            lectures.c.name,
+            lectures.c.validated,
+            lectures.c.comment,
+        )
+        .select_from(lectures)
+        .where(lectures.c.lecture_id == lecture_id)
+    )
+    return Lecture.from_db(connection.execute(stmt).one())
 
 
 def _read_document_from_db(

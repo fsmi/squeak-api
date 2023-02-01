@@ -3,6 +3,7 @@ Document and related types.
 """
 from __future__ import annotations
 
+import asyncio
 import datetime
 from abc import abstractmethod
 from enum import Enum
@@ -664,6 +665,18 @@ class Lecture:
         return (
             f"<Lecture: id={self.id}, display_name={self.display_name}, "
             f"validated={self.validated}>"
+        )
+
+    async def load_eagerly(self, context: GQLContext) -> None:
+        """
+        Loads all data that is otherwise lazily resolved. This allows to return
+        the lecture even if it was deleted from the database.
+        """
+
+        await asyncio.gather(
+            context.aliases_of_lecture.load(self.id),
+            context.faculty_of_lecture.load(self.id),
+            context.rewards_of_lecture.load(self.id),
         )
 
     @staticmethod
