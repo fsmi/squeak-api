@@ -557,7 +557,11 @@ def map_error(
             + type(e).__name__
         )
     elif isinstance(e, sqlalchemy.exc.DatabaseError):
-        error = _mapper.map_error(e)
+        psycopg_error = e.orig
+        if type(psycopg_error) in tmp_mapping:
+            error = tmp_mapping[type(psycopg_error)]
+        else:
+            error = _mapper.map_error(psycopg_error)
     else:
         raise e
 

@@ -80,7 +80,8 @@ def execute_and_map(mapper, stmt):
             con.commit()
         except Exception as e:
             con.rollback()
-            return mapper.map_error(e)
+            assert isinstance(e, sqlalchemy.exc.DatabaseError)
+            return mapper.map_error(e.orig)
 
 
 def test_not_null_violation():
@@ -150,11 +151,7 @@ def test_foreign_key_violation():
         )
     with pytest.raises(ExplicitError):
         # no uuid for the error is found
-        mapper.map_error(
-            sqlalchemy.exc.DatabaseError(
-                "", {}, ForeignKeyViolation("... lecture_id_fkey ...")
-            )
-        )
+        mapper.map_error(ForeignKeyViolation("... lecture_id_fkey ..."))
 
 
 def test_unique_violation():
@@ -227,11 +224,7 @@ def test_string_too_large():
 
     with pytest.raises(ExplicitError):
         # no int for the error is found
-        mapper.map_error(
-            sqlalchemy.exc.DatabaseError(
-                "", {}, StringDataRightTruncation("...")
-            )
-        )
+        mapper.map_error(StringDataRightTruncation("..."))
 
 
 def test_map_error():
@@ -243,6 +236,13 @@ def test_map_error():
         tmp_mapping={ValueError: GeneralError("1")},
     )
     assert error.error_code == "1"
+    error = map_error(
+        sqlalchemy.exc.DatabaseError("", {}, ValueError("test")),
+        GeneralError,
+        tmp_mapping={ValueError: GeneralError("2")},
+    )
+    assert error.error_code == "2"
+
     with pytest.raises(DatabaseError):
         # error type is not known to mapper
         map_error(

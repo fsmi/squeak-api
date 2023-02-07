@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Callable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 import psycopg2  # type: ignore[import]
-import sqlalchemy  # type: ignore[import]
 from psycopg2.errors import CheckViolation  # type: ignore[import]
 from psycopg2.errors import (ForeignKeyViolation, NotNullViolation,
                              RaiseException, StringDataRightTruncation,
@@ -85,38 +84,35 @@ class DatabaseErrorMapper:
     def string_size_mapping(self, error_fn: Callable[[int], Error]) -> None:
         self.string_size = error_fn
 
-    def map_error(self, db_error: sqlalchemy.exc.DatabaseError) -> Error:
+    def map_error(self, error: psycopg2.errors.DatabaseError) -> Error:
         """
         Tries to map the database error to a specific user-facing error.
         If the mapping fails, raises the (original) exception.
         """
 
-        psycopg_error = db_error.orig
-        assert isinstance(psycopg_error, psycopg2.errors.DatabaseError)
-
-        if isinstance(psycopg_error, NotNullViolation):
+        if isinstance(error, NotNullViolation):
             for patterns, error_fn in self.not_null_map:
                 matches = True
                 for p in patterns:
-                    if p not in str(psycopg_error):
+                    if p not in str(error):
                         matches = False
                 if matches:
-                    return error_fn(str(psycopg_error))
-        elif isinstance(psycopg_error, ForeignKeyViolation):
-            return self._try_mapping(psycopg_error, self.foreign_key_map)
-        elif isinstance(psycopg_error, UniqueViolation):
-            return self._try_mapping(psycopg_error, self.unique_map)
-        elif isinstance(psycopg_error, CheckViolation):
-            return self._try_mapping(psycopg_error, self.constraint_map)
-        elif isinstance(psycopg_error, RaiseException):
-            return self._try_mapping(psycopg_error, self.exception_map)
-        elif isinstance(psycopg_error, StringDataRightTruncation):
+                    return error_fn(str(error))
+        elif isinstance(error, ForeignKeyViolation):
+            return self._try_mapping(error, self.foreign_key_map)
+        elif isinstance(error, UniqueViolation):
+            return self._try_mapping(error, self.unique_map)
+        elif isinstance(error, CheckViolation):
+            return self._try_mapping(error, self.constraint_map)
+        elif isinstance(error, RaiseException):
+            return self._try_mapping(error, self.exception_map)
+        elif isinstance(error, StringDataRightTruncation):
             if self.string_size is not None:
-                match = _PARANTHESED_INT_REGEX.search(str(psycopg_error))
+                match = _PARANTHESED_INT_REGEX.search(str(error))
                 if match:
                     return self.string_size(int(match.groups()[0]))
                 raise ExplicitError("Could not map error (string size)")
-        raise psycopg_error
+        raise error
 
     def _try_mapping(
         self,
