@@ -19,12 +19,12 @@ if TYPE_CHECKING:
     from squeak_api.config import RoundingMode
 
 
-def _define_uuid_scalar(name: str) -> Any:
+def _define_id_scalar(name: str) -> Any:
     return strawberry.scalar(
         NewType(name, UUID),
         serialize=lambda v: str(v),
         parse_value=lambda v: UUID(v),
-        description="format: UUID string representation",
+        description="format: opaque string representation",
     )
 
 
@@ -44,17 +44,17 @@ if TYPE_CHECKING:
     TransactionId = NewType("TransactionId", UUID)
     Url = NewType("Url", str)
 else:
-    DocumentId = _define_uuid_scalar("DocumentId")
-    FacultyId = _define_uuid_scalar("FacultyId")
-    LectureId = _define_uuid_scalar("LectureId")
-    ExaminerId = _define_uuid_scalar("ExaminerId")
-    OrderId = _define_uuid_scalar("OrderId")
-    DepositId = _define_uuid_scalar("DepositId")
-    UploadId = _define_uuid_scalar("UploadId")
-    RequestId = _define_uuid_scalar("RequestId")
-    PrinterId = _define_uuid_scalar("PrinterId")
-    AccountingPositionId = _define_uuid_scalar("AccountingPositionId")
-    TransactionId = _define_uuid_scalar("TransactionId")
+    DocumentId = _define_id_scalar("DocumentId")
+    FacultyId = _define_id_scalar("FacultyId")
+    LectureId = _define_id_scalar("LectureId")
+    ExaminerId = _define_id_scalar("ExaminerId")
+    OrderId = _define_id_scalar("OrderId")
+    DepositId = _define_id_scalar("DepositId")
+    UploadId = _define_id_scalar("UploadId")
+    RequestId = _define_id_scalar("RequestId")
+    PrinterId = _define_id_scalar("PrinterId")
+    AccountingPositionId = _define_id_scalar("AccountingPositionId")
+    TransactionId = _define_id_scalar("TransactionId")
     Url = strawberry.scalar(
         NewType("Url", str),
         description="format: RFC 3986 URL",
