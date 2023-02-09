@@ -229,6 +229,11 @@ define_error(
     GeneralError,
     "The lecture is referenced by a document and thus can not be deleted.",
 )
+define_error(
+    "EXAMINER_STILL_REFERENCED",
+    GeneralError,
+    "The examiner is referenced by a document and thus can not be deleted.",
+)
 
 define_error(
     "PDF_PROCESSING",

@@ -783,6 +783,14 @@ class Examiner:
         self.prename = prename
         self.institute = institute
 
+    async def load_eagerly(self, context: GQLContext) -> None:
+        """
+        Loads all data that is otherwise lazily resolved. This allows to return
+        the examiner even if it was deleted from the database.
+        """
+        # nothing to do here (yet)
+        pass
+
     @staticmethod
     def from_db(row: Any) -> Examiner:
         return Examiner(

@@ -79,6 +79,25 @@ _examiner_result = """
     }
 """
 
+_examiner_result_invalid_id = """
+    ... on Examiner {
+        id
+        displayName
+        name
+        prename
+        institute
+        validated
+    }
+    ... on InvalidIdError {
+        errorCode
+        dataKind
+        invalidId
+    }
+    ... on Error {
+        errorCode
+    }
+"""
+
 
 class DocumentTestFileHandler(DefaultFileHandler):
     def __init__(self):
@@ -632,22 +651,7 @@ async def _update_examiner_query(
                     prename: {prename_str},
                     institute: {institute_str},
                 }}) {{
-                    ... on Examiner {{
-                        id
-                        displayName
-                        name
-                        prename
-                        institute
-                        validated
-                    }}
-                    ... on InvalidIdError {{
-                        errorCode
-                        dataKind
-                        invalidId
-                    }}
-                    ... on Error {{
-                        errorCode
-                    }}
+                    {_examiner_result_invalid_id}
                 }}
         }}
         """
@@ -736,6 +740,37 @@ async def test_validate_examiner():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "EXAMINER"
     assert error["invalidId"] == str(random_id)
+
+
+async def _delete_examiner_query(id):
+    query = f"""
+        mutation {{
+            deleteExaminer(examinerId: "{id}") {{
+                {_examiner_result_invalid_id}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_delete_examiner():
+    response = await _examiner_query("Examiner A")
+    examiner_id = response.data["createExaminer"]["id"]
+
+    response = await _delete_examiner_query(examiner_id)
+    result = response.data["deleteExaminer"]
+    assert result["displayName"] == "Examiner A"
+
+    response = await _delete_examiner_query(EXAMINER_0)
+    error = response.data["deleteExaminer"]
+    assert error["errorCode"] == "EXAMINER_STILL_REFERENCED"
+
+    response = await _delete_examiner_query(examiner_id)
+    error = response.data["deleteExaminer"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "EXAMINER"
+    assert error["invalidId"] == str(examiner_id)
 
 
 def _create_document_query(

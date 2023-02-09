@@ -56,6 +56,10 @@ ValidateExaminer: Any = strawberry.union(
     "ValidateExaminer",
     types=(Examiner,) + core_data.validate_errors,
 )
+DeleteExaminerResult: Any = strawberry.union(
+    "DeleteExaminerResult",
+    types=(Examiner,) + core_data.delete_examiner_errors,
+)
 CreateDocumentResult: Any = strawberry.union(
     "CreateDocumentResult",
     # this is suboptimal, but interfaces are not allowed in GQL unions
@@ -291,6 +295,20 @@ class Mutation:
         Note: Validation can not be undone.
         """
         return core_data.validate_examiner(examiner_id)
+
+    @gql_mutation(perm=Permission.DELETE_DATA,
+                  impl=core_data.delete_examiner)
+    async def delete_examiner(
+        self, info: Info[GQLContext, Any], examiner_id: ExaminerId
+    ) -> DeleteExaminerResult:
+        """
+        Deletes the existing examiner with the specified id. If any document
+        references this examiner, the examiner is not deleted and an error is
+        returned.
+
+        Returns the deleted examiner or an according error.
+        """
+        return await core_data.delete_examiner(info, examiner_id)
 
     @gql_mutation(perm=Permission.CREATE_DATA,
                   impl=core_data.create_document)

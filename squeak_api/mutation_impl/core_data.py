@@ -39,6 +39,7 @@ update_examiner_errors = (
     GeneralError,
     StringTooLargeError,
 )
+delete_examiner_errors = (InvalidIdError, GeneralError)
 validate_errors = (InvalidIdError,)
 create_document_errors = (
     InvalidIdError,
@@ -230,16 +231,7 @@ def update_examiner(
                 connection, examiners,
                 examiners.c.examiner_id == examiner_id, data.to_db(),
             )
-            stmt = select(
-                examiners.c.examiner_id,
-                examiners.c.name,
-                examiners.c.validated,
-                examiners.c.prename,
-                examiners.c.institute,
-            ).select_from(examiners).where(
-                examiners.c.examiner_id == examiner_id
-             )
-            result = Examiner.from_db(connection.execute(stmt).one())
+            result = _read_examiner_from_db(connection, examiner_id)
             connection.commit()
             return result
 
@@ -272,6 +264,31 @@ def validate_examiner(examiner_id: ExaminerId) -> Examiner | InvalidIdError:
         except NoResultFound:
             connection.rollback()
             return InvalidIdError(DataKind.EXAMINER, examiner_id)
+
+
+@possible_errors(error_codes=["INVALID_ID", "EXAMINER_STILL_REFERENCED"])
+async def delete_examiner(
+    info: Info[GQLContext, Any], examiner_id: ExaminerId
+) -> Examiner | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            result = _read_examiner_from_db(connection, examiner_id)
+            # load data so that examiner can be returned after deletion
+            await result.load_eagerly(info.context)
+
+            connection.execute(examiners.delete(
+                examiners.c.examiner_id == examiner_id
+            ))
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAMINER, examiner_id)
+            return map_error(e, delete_examiner_errors, {
+                NoResultFound: invalid_id,
+                ForeignKeyViolation: GeneralError("EXAMINER_STILL_REFERENCED"),
+            })
 
 
 @possible_errors(error_codes=[
@@ -360,6 +377,23 @@ def _read_lecture_from_db(
         .where(lectures.c.lecture_id == lecture_id)
     )
     return Lecture.from_db(connection.execute(stmt).one())
+
+
+def _read_examiner_from_db(
+    connection: Connection, examiner_id: ExaminerId
+) -> Examiner:
+    stmt = (
+        select(
+            examiners.c.examiner_id,
+            examiners.c.name,
+            examiners.c.validated,
+            examiners.c.prename,
+            examiners.c.institute,
+        )
+        .select_from(examiners)
+        .where(examiners.c.examiner_id == examiner_id)
+    )
+    return Examiner.from_db(connection.execute(stmt).one())
 
 
 def _read_document_from_db(
