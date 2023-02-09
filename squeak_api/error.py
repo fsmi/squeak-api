@@ -7,6 +7,7 @@ specific GQL type with additional fields.
 from __future__ import annotations
 
 from enum import Enum
+from inspect import iscoroutinefunction
 from typing import (Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar,
                     overload)
 from uuid import UUID
@@ -601,26 +602,43 @@ def possible_errors(
         if e not in errors:
             raise ValueError(f"Error code does not exist: {e}")
 
+    def check_for_error(result: Any) -> Any:
+        if (
+            isinstance(result, Error)
+            and result.error_code not in error_codes
+        ):
+            raise ValueError(
+                "Raised an error that is not documented for the "
+                f"endpoint: {result.error_code}"
+            )
+        return result
+
     def wrap(function: Callable[..., Any]) -> Callable[..., Any]:
         class Inner:
-            def __init__(self, error_codes: List[str]) -> None:
+            def __init__(self) -> None:
                 # the "errors" attribute is used by "gql_mutation" to generate
                 # the documentation
                 self.errors = error_codes
 
             def __call__(self, *args: Any, **kwargs: Any) -> Any:
                 result = function(*args, **kwargs)
-                if (
-                    isinstance(result, Error)
-                    and result.error_code not in self.errors
-                ):
-                    raise ValueError(
-                        "Raised an error that is not documented for the "
-                        f"endpoint: {result.error_code}"
-                    )
-                return result
+                return check_for_error(result)
 
-        return Inner(error_codes)
+        class InnerAsync:
+            def __init__(self) -> None:
+                # the "errors" attribute is used by "gql_mutation" to generate
+                # the documentation
+                self.errors = error_codes
+
+            async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                result = await function(*args, **kwargs)
+                return check_for_error(result)
+
+        # check whether function is async
+        if iscoroutinefunction(function):
+            return InnerAsync()
+        else:
+            return Inner()
 
     if function is None:
         return wrap

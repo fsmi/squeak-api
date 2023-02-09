@@ -256,7 +256,8 @@ def test_map_error():
         map_error(UserError(GeneralError("0")), ())
 
 
-def test_possible_errors():
+@pytest.mark.asyncio
+async def test_possible_errors():
     def invalid_annotation():
         @possible_errors(error_codes=["INVALID_ERROR"])
         def invalid():
@@ -269,11 +270,21 @@ def test_possible_errors():
     def identity(x):
         return x
 
+    @possible_errors(error_codes=["EMPTY_NAME"])
+    async def identity_async(x):
+        return x
+
     assert identity("") == ""
     assert possible_errors(identity, error_codes=[])("") == ""
     assert identity(GeneralError("EMPTY_NAME")).error_code == "EMPTY_NAME"
     with pytest.raises(ValueError):
         identity(GeneralError("EMPTY_TAG"))
+
+    assert (
+        await identity_async(GeneralError("EMPTY_NAME"))
+    ).error_code == "EMPTY_NAME"
+    with pytest.raises(ValueError):
+        await identity_async(GeneralError("EMPTY_TAG"))
 
 
 def test_missing_possible_errors():
