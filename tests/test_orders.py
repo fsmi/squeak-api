@@ -10,7 +10,7 @@ from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
 from tests.test_db import (create_document, create_examiner, create_lecture,
-                           setup_db)
+                           create_order, setup_db)
 
 from .schematest import schema
 from .utils.auth import context_with_permissions
@@ -85,8 +85,8 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                {"order_id": ORDER_0, "user_identifier": "test"},
-                {"order_id": ORDER_1, "user_identifier": None},
+                create_order(ORDER_0, "test"),
+                create_order(ORDER_1, None),
             ],
         )
         con.execute(

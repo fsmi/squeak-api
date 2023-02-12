@@ -9,8 +9,8 @@ from strawberry.file_uploads import Upload
 
 from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
-                                 documents, insert_if_not_empty,
-                                 update_if_not_empty)
+                                 documents, exam_requests, insert_if_not_empty,
+                                 update_if_not_empty, uploads)
 from squeak_api.document import (DocumentInput, DocumentUpdateInput,
                                  RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
@@ -118,6 +118,26 @@ def update_document_file_impl(
         cfg.files.file_handler.delete_file(document_id)
 
     return old_file
+
+
+def delete_document_impl(
+    connection: Connection, document_id: DocumentId
+) -> None:
+    connection.execute(uploads.delete(
+        uploads.c.document_id == document_id
+    ))
+    connection.execute(exam_requests.delete(
+        exam_requests.c.document_id == document_id
+    ))
+    connection.execute(document_lecture.delete(
+        document_lecture.c.document_id == document_id
+    ))
+    connection.execute(document_examiner.delete(
+        document_examiner.c.document_id == document_id
+    ))
+    connection.execute(documents.delete(
+        documents.c.document_id == document_id
+    ))
 
 
 def _insert_document_lectures_and_examiners(

@@ -13,7 +13,8 @@ from squeak_api.permission import Permission
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
-                      create_lecture, create_request, create_upload, setup_db)
+                      create_lecture, create_order, create_request,
+                      create_upload, setup_db)
 from .utils.auth import context_with_permissions
 
 FACULTY = uuid.uuid4()
@@ -78,17 +79,12 @@ def setup_data():
             ],
         )
         con.execute(
-            orders.insert(),
-            [{"order_id": ORDER, "state": "pending", "user_identifier": None}],
+            orders.insert(), [create_order(ORDER)],
         )
         con.execute(
             orders.insert(),
             [
-                {
-                    "order_id": uuid.uuid4(),
-                    "state": "pending",
-                    "user_identifier": None,
-                }
+                create_order(uuid.uuid4())
                 for _ in range(0, NUM_ENTRIES)
             ],
         )

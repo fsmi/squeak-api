@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, List, Optional
 
 from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import not_, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
@@ -17,7 +17,8 @@ from strawberry.types import Info
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
-                                 lecture_alias, lectures, update_if_not_empty)
+                                 lecture_alias, lectures, order_document,
+                                 orders, update_if_not_empty)
 from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
                                  Examiner, ExaminerInput, ExaminerUpdateInput,
                                  Lecture, LectureInput, LectureUpdateInput)
@@ -26,9 +27,9 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               possible_errors)
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 
-from .common import (cleanup_document, insert_document_with_file,
-                     set_document_is_public, update_document_data_impl,
-                     update_document_file_impl)
+from .common import (cleanup_document, delete_document_impl,
+                     insert_document_with_file, set_document_is_public,
+                     update_document_data_impl, update_document_file_impl)
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
@@ -55,6 +56,7 @@ update_document_file_errors = (
     FileTooLargeError,
     GeneralError,
 )
+delete_document_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -361,6 +363,47 @@ def update_document_file(
             return map_error(
                 e, update_document_file_errors, {NoResultFound: invalid_id}
             )
+
+
+@possible_errors(error_codes=["INVALID_ID", "DOCUMENT_STILL_REFERENCED"])
+async def delete_document(
+    info: Info[GQLContext, Any],
+    document_id: DocumentId,
+    delete_from_orders: bool,
+) -> Document | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            result = _read_document_from_db(connection, document_id)
+            # load data so that the document can be returned after deletion
+            await result.load_eagerly(info.context)
+
+            if delete_from_orders:
+                connection.execute(order_document.delete(
+                    order_document.c.document_id == document_id
+                ))
+                # delete orders that only contained the deleted document
+                non_empty_orders = select(
+                    order_document.c.order_id
+                ).select_from(order_document)
+                connection.execute(orders.delete(
+                    not_(orders.c.order_id.in_(non_empty_orders))
+                ))
+
+            delete_document_impl(connection, document_id)
+            connection.commit()
+
+            # We don't explicitly handle errors at file deletion. In doubt,
+            # the file can be garbage collected later.
+            cfg.files.file_handler.delete_file(document_id)
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
+            return map_error(e, delete_document_errors, {
+                NoResultFound: invalid_id,
+                ForeignKeyViolation: GeneralError("DOCUMENT_STILL_REFERENCED"),
+            })
 
 
 def _read_lecture_from_db(

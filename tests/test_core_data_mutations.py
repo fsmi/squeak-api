@@ -12,7 +12,8 @@ from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties,
-                                 lecture_alias, lectures)
+                                 lecture_alias, lectures, order_document,
+                                 orders)
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.files.pdf import process_pdf
@@ -21,7 +22,8 @@ from squeak_api.schema import schema
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
-from .test_db import create_document, create_examiner, create_lecture, setup_db
+from .test_db import (create_document, create_examiner, create_lecture,
+                      create_order, setup_db)
 from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
@@ -35,11 +37,15 @@ TEST_FOLDER = "documents"
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
+DOCUMENT_3 = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
+ORDER_0 = uuid.uuid4()
+ORDER_1 = uuid.uuid4()
+ORDER_2 = uuid.uuid4()
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -99,6 +105,41 @@ _examiner_result_invalid_id = """
 """
 
 
+def _document_fields(resolve_lecture_fields=False):
+    lecture_fields = ""
+    if resolve_lecture_fields:
+        lecture_fields = """
+            aliases
+            availableRewards
+            faculty {
+                id
+            }
+        """
+
+    return f"""
+        id
+        date
+        semester
+        rating
+        publicComment
+        internalComment
+        public
+        publishedOn
+        downloadable
+        type
+        faculty {{
+            id
+        }}
+        examiners {{
+            id
+        }}
+        lectures {{
+            id
+            {lecture_fields}
+        }}
+    """
+
+
 class DocumentTestFileHandler(DefaultFileHandler):
     def __init__(self):
         self.file_path = "."
@@ -116,7 +157,9 @@ def setup_config(setup_file: bool = False):
             with open(MINIMAL_PDF, 'rb') as file:
                 process_pdf(file, PROCESSED_FILE)
             with open(PROCESSED_FILE, 'rb') as file:
-                cfg.files.file_handler.set_file(DOCUMENT_0, file.read())
+                data = file.read()
+                cfg.files.file_handler.set_file(DOCUMENT_0, data)
+                cfg.files.file_handler.set_file(DOCUMENT_3, data)
         yield tmpdir
 
 
@@ -177,6 +220,15 @@ def setup_data():
                 create_document(
                     DOCUMENT_2, published_on=None, file_exists=False
                 ),
+                create_document(DOCUMENT_3),
+            ],
+        )
+        con.execute(
+            orders.insert(),
+            [
+                create_order(ORDER_0),
+                create_order(ORDER_1),
+                create_order(ORDER_2),
             ],
         )
         con.execute(
@@ -185,6 +237,7 @@ def setup_data():
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_1, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_2, "lecture_id": LECTURE_0},
+                {"document_id": DOCUMENT_3, "lecture_id": LECTURE_0},
             ],
         )
         con.execute(
@@ -193,6 +246,16 @@ def setup_data():
                 {"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_1, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_2, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
+            ],
+        )
+        con.execute(
+            order_document.insert(),
+            [
+                {"order_id": ORDER_0, "document_id": DOCUMENT_3},
+                {"order_id": ORDER_1, "document_id": DOCUMENT_0},
+                {"order_id": ORDER_2, "document_id": DOCUMENT_0},
+                {"order_id": ORDER_2, "document_id": DOCUMENT_3},
             ],
         )
         con.commit()
@@ -813,17 +876,7 @@ def _create_document_query(
                 writtenExamData: {written_exam_data}
             }}, file: $file) {{
                 ... on Document {{
-                    id
-                    public
-                    publishedOn
-                    downloadable
-                    type
-                    examiners {{
-                        id
-                    }}
-                    lectures {{
-                        id
-                    }}
+                    {_document_fields(False)}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -880,9 +933,13 @@ def test_create_document_basic(graphql_client):
         assert os.path.exists(path)
 
 
-def _assert_no_file_saved():
+def _assert_no_file_saved(document_id=None):
     if os.path.exists(TEST_FOLDER):
-        assert len(os.listdir(TEST_FOLDER)) == 0
+        if document_id is None:
+            assert len(os.listdir(TEST_FOLDER)) == 0
+        else:
+            with pytest.raises(FileNotFoundError):
+                cfg.files.file_handler.get_file(document_id)
 
 
 def _file_is_processed_pdf(document_id=DOCUMENT_0):
@@ -1029,22 +1086,7 @@ async def _update_document_data_query(
                     writtenExamData: {written_exam_data}
             }}) {{
                 ... on Document {{
-                    id
-                    date
-                    semester
-                    rating
-                    publicComment
-                    internalComment
-                    public
-                    publishedOn
-                    downloadable
-                    type
-                    examiners {{
-                        id
-                    }}
-                    lectures {{
-                        id
-                    }}
+                    {_document_fields(False)}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -1214,7 +1256,7 @@ def _update_file_query(
         mutation($file: Upload) {{
             updateDocumentFile(documentId: "{document_id}", file: $file) {{
                 ... on Document {{
-                    id
+                    {_document_fields(False)}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -1257,7 +1299,7 @@ def test_update_document_file(graphql_client):
         response = _update_file_query(graphql_client, DOCUMENT_0, None)
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
-        _assert_no_file_saved()
+        _assert_no_file_saved(DOCUMENT_0)
 
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
         result = response.data["updateDocumentFile"]
@@ -1294,3 +1336,65 @@ def test_update_document_file(graphql_client):
         error = response.data["updateDocumentFile"]
         assert error["errorCode"] == "NO_FILE_AVAILABLE"
         assert _file_is_processed_pdf(document_id)
+
+
+async def _delete_document_query(id, delete_from_orders=False):
+    query = f"""
+        mutation {{
+            deleteDocument(
+                documentId: "{id}",
+                deleteFromOrders:{str(delete_from_orders).lower()}
+            ) {{
+                ... on Document {{
+                    {_document_fields(True)}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+        """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_delete_document(graphql_client):
+    with setup_config(True):
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0]
+        )
+        document_id = response.data["createDocument"]["id"]
+
+        response = await _delete_document_query(document_id)
+        result = response.data["deleteDocument"]
+        assert result["id"] == document_id
+        _assert_no_file_saved(document_id)
+
+        response = await _delete_document_query(document_id)
+        error = response.data["deleteDocument"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(document_id)
+        assert error["dataKind"] == DataKind.DOCUMENT.name
+
+        response = await _delete_document_query(DOCUMENT_3)
+        error = response.data["deleteDocument"]
+        assert error["errorCode"] == "DOCUMENT_STILL_REFERENCED"
+        assert _file_is_processed_pdf(DOCUMENT_3)
+
+        response = await _delete_document_query(
+            DOCUMENT_3, delete_from_orders=True
+        )
+        result = response.data["deleteDocument"]
+        assert result["id"] == str(DOCUMENT_3)
+        _assert_no_file_saved(DOCUMENT_3)
+
+        response = await _delete_document_query(document_id)
+        error = response.data["deleteDocument"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(document_id)
+        assert error["dataKind"] == DataKind.DOCUMENT.name

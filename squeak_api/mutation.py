@@ -78,6 +78,12 @@ UpdateDocumentFileResult: Any = strawberry.union(
     types=(WrittenExam, OralExam) + core_data.update_document_file_errors,
     description="Note that it is possible here to use `... on Document`.",
 )
+DeleteDocumentResult: Any = strawberry.union(
+    "DeleteDocumentResult",
+    # this is suboptimal, but interfaces are not allowed in GQL unions
+    types=(WrittenExam, OralExam,) + core_data.delete_document_errors,
+    description="Note that it is possible here to use `... on Document`.",
+)
 CreateExamRequestResult: Any = strawberry.union(
     "CreateExamRequestResult",
     types=(ExamRequest,) + exam_requests.create_request_errors,
@@ -352,6 +358,28 @@ class Mutation:
         Returns the updated document or an according error.
         """
         return core_data.update_document_file(document_id, file)
+
+    @gql_mutation(perm=Permission.DELETE_DATA,
+                  impl=core_data.delete_document)
+    async def delete_document(
+        self,
+        info: Info[GQLContext, Any],
+        document_id: DocumentId,
+        delete_from_orders: bool = False,
+    ) -> DeleteDocumentResult:
+        """
+        Deletes the existing document with the specified id. If the document
+        is contained in one or multiple orders and `deleteFromOrders` is false,
+        the document is not deleted and an error is returned.
+
+        If `deleteFromOrders` is true, the document is deleted and removed from
+        all orders. Orders that contain no other document are deleted.
+
+        Returns the deleted document or an according error.
+        """
+        return await core_data.delete_document(
+            info, document_id, delete_from_orders
+        )
 
     @gql_mutation(perm=Permission.CREATE_EXAM_REQUESTS,
                   impl=exam_requests.create_exam_request)

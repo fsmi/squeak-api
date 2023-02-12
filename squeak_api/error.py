@@ -234,6 +234,13 @@ define_error(
     GeneralError,
     "The examiner is referenced by a document and thus can not be deleted.",
 )
+define_error(
+    "DOCUMENT_STILL_REFERENCED",
+    GeneralError,
+    "The document is contained in an order and thus is not deleted.",
+    client_notes="Set `deleteFromOrders` to true if it should be deleted "
+    "anyway."
+)
 
 define_error(
     "PDF_PROCESSING",

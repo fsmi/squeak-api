@@ -186,6 +186,27 @@ class Document:
             return bool(self.id == other.id)
         return False
 
+    async def load_eagerly(self, context: GQLContext) -> None:
+        """
+        Loads all data that is otherwise lazily resolved. This allows to return
+        the document even if it was deleted from the database.
+        """
+        # Implementation note: This works by (ab)using the caching that is
+        # included in the data loaders. We request the data now, which inserts
+        # it into the cache. Thus when it is requested a second time while
+        # resolving the fields of the deleted object, the data will be returned
+        # from the cache and no more database accesses are needed.
+
+        lectures, examiners = await asyncio.gather(
+            context.lectures_of_document.load(self.id),
+            context.examiners_of_document.load(self.id),
+        )
+        # with asyncio.gather the loads can be batched by the data loaders
+        await asyncio.gather(
+            *[lec.load_eagerly(context) for lec in lectures],
+            *[ex.load_eagerly(context) for ex in examiners],
+        )
+
     @staticmethod
     def from_db(row: Any) -> Document:
         return document_from_db_values(

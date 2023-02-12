@@ -34,7 +34,8 @@ from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DocumentId
 
 from .test_db import (create_deposit, create_document, create_examiner,
-                      create_lecture, create_request, create_upload, setup_db)
+                      create_lecture, create_order, create_request,
+                      create_upload, setup_db)
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
@@ -108,21 +109,9 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                {
-                    "order_id": ORDER_0,
-                    "state": "pending",
-                    "user_identifier": "a",
-                },
-                {
-                    "order_id": ORDER_1,
-                    "state": "printed",
-                    "user_identifier": "b",
-                },
-                {
-                    "order_id": ORDER_X,
-                    "state": "pending",
-                    "user_identifier": "c",
-                },
+                create_order(ORDER_0, "a", OrderState.PENDING),
+                create_order(ORDER_1, "b", OrderState.PRINTED),
+                create_order(ORDER_X, "c", OrderState.PENDING),
             ],
         )
         con.execute(

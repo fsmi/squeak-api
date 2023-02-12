@@ -20,7 +20,8 @@ from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
-                      create_lecture, create_request, create_upload, setup_db)
+                      create_lecture, create_order, create_request,
+                      create_upload, setup_db)
 from .test_gql import to_data
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
@@ -168,18 +169,12 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                {
-                    "order_id": ORDER_0,
-                    "state": "pending",
-                    "user_identifier": "a",
-                    "created": _future(days=1),
-                },
-                {
-                    "order_id": ORDER_1,
-                    "state": "printed",
-                    "user_identifier": None,
-                    "created": _future(days=0),
-                },
+                create_order(ORDER_0, "a", created=_future(days=1)),
+                create_order(
+                    ORDER_1,
+                    state=OrderState.PRINTED,
+                    created=_future(days=0)
+                ),
             ],
         )
         con.execute(
