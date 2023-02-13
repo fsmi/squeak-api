@@ -4,12 +4,15 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
+from strawberry.types import Info
 
 from squeak_api import database
+from squeak_api.context import GQLContext
 from squeak_api.database import insert_if_not_empty, order_document, orders
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error, possible_errors)
@@ -20,6 +23,7 @@ from squeak_api.scalars import DocumentId, OrderId
 # define possible errors
 create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_order_errors = (InvalidIdError, GeneralError)
+delete_order_errors = (InvalidIdError,)
 
 
 @possible_errors(error_codes=[
@@ -72,17 +76,7 @@ def update_order_documents(
                     for d_id in documents
                 ],
             )
-            stmt = (
-                select(
-                    orders.c.order_id,
-                    orders.c.user_identifier,
-                    orders.c.state,
-                    orders.c.created,
-                )
-                .select_from(orders)
-                .where(orders.c.order_id == order_id)
-            )
-            result = Order.from_db(connection.execute(stmt).one())
+            result = _read_order_from_db(connection, order_id)
             connection.commit()
             return result
 
@@ -92,3 +86,47 @@ def update_order_documents(
             return map_error(
                 e, update_order_errors, {NoResultFound: invalid_id}
             )
+
+
+@possible_errors(error_codes=["INVALID_ID"])
+async def delete_order(
+    info: Info[GQLContext, Any], order_id: OrderId
+) -> Order | InvalidIdError:
+    with database.connect() as connection:
+        try:
+            result = _read_order_from_db(connection, order_id)
+            # load data so that the order can be returned after deletion
+            await result.load_eagerly(info.context)
+
+            connection.execute(order_document.delete(
+                order_document.c.order_id == order_id
+            ))
+            connection.execute(orders.delete(
+                orders.c.order_id == order_id
+            ))
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.ORDER, order_id)
+            return map_error(
+                e, delete_order_errors, {NoResultFound: invalid_id}
+            )
+
+
+def _read_order_from_db(
+    connection: Connection, order_id: OrderId
+) -> Order:
+    stmt = (
+        select(
+            orders.c.order_id,
+            orders.c.user_identifier,
+            orders.c.state,
+            orders.c.created,
+        )
+        .select_from(orders)
+        .where(orders.c.order_id == order_id)
+    )
+    result = connection.execute(stmt).one()
+    return Order.from_db(result)

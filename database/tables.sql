@@ -111,7 +111,11 @@ CREATE CONSTRAINT TRIGGER order_insert
 
 CREATE TABLE IF NOT EXISTS deposits (
 	deposit_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
-	order_id uuid REFERENCES orders,
+
+	-- order_id is intended for finding deposits that were created by a certain order.
+	-- This is no necessary information, but can be useful for displaying deposits to users.
+	-- Thus, setting order_id to NULL if the order is deleted is the correct behavior.
+	order_id uuid REFERENCES orders ON DELETE SET NULL,
 	user_identifier varchar(255) NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL,

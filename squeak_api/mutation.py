@@ -120,6 +120,10 @@ UpdateOrderResult: Any = strawberry.union(
     "UpdateOrderResult",
     types=(Order,) + orders.update_order_errors,
 )
+DeleteOrderResult: Any = strawberry.union(
+    "DeleteOrderResult",
+    types=(Order,) + orders.delete_order_errors,
+)
 LoginResult: Any = strawberry.union(
     "LoginResult",
     types=(Credentials,) + login.login_errors,
@@ -576,6 +580,18 @@ class Mutation:
         Returns the updated order or an according error.
         """
         return orders.update_order_documents(order_id, documents)
+
+    @gql_mutation(perm=Permission.DELETE_ORDERS,
+                  impl=orders.delete_order)
+    async def delete_order(
+        self, info: Info[GQLContext, Any], order_id: OrderId,
+    ) -> DeleteOrderResult:
+        """
+        Deletes the existing order with the specified id.
+
+        Returns the deleted order or an according error.
+        """
+        return await orders.delete_order(info, order_id)
 
     @gql_mutation(impl=login.login)
     def login(

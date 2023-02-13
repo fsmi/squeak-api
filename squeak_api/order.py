@@ -88,6 +88,20 @@ class Order:
         self.state = state
         self.created = created
 
+    async def load_eagerly(self, context: GQLContext) -> None:
+        """
+        Loads all data that is otherwise lazily resolved. This allows to return
+        the order even if it was deleted from the database.
+        """
+        documents, _, _ = await asyncio.gather(
+            context.documents_of_order.load(self.id),
+            context.lectures_of_order.load(self.id),
+            context.examiners_of_order.load(self.id),
+        )
+        # With asyncio.gather the loads can be batched by the data loaders.
+        # Note that the documents already contain the lectures and examiners.
+        await asyncio.gather(*[d.load_eagerly(context) for d in documents])
+
     @staticmethod
     def from_db(row: Any) -> Order:
         return Order(

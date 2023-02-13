@@ -3,14 +3,14 @@ import uuid
 import pytest
 
 from squeak_api import database
-from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, examiners, faculties, lectures,
-                                 order_document, orders)
+from squeak_api.database import (deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lectures, order_document, orders)
 from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
-from tests.test_db import (create_document, create_examiner, create_lecture,
-                           create_order, setup_db)
+from tests.test_db import (create_deposit, create_document, create_examiner,
+                           create_lecture, create_order, setup_db)
 
 from .schematest import schema
 from .utils.auth import context_with_permissions
@@ -25,6 +25,8 @@ EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
+ORDER_2 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
 
 _all_permissions = [p for p in Permission.__members__.values()]
 
@@ -33,23 +35,50 @@ def _context():
     return context_with_permissions(_all_permissions)
 
 
-ORDER_RESULT_QUERY = """
-    ... on Order {
+def _order_result(resolve_document_fields=False):
+    document_fields = ""
+    if resolve_document_fields:
+        document_fields = """
+            lectures {
+                id
+                aliases
+                availableRewards
+                faculty {
+                    id
+                }
+            }
+            examiners {
+                id
+            }
+        """
+
+    return f"""
+    ... on Order {{
         id
         tag
         state
-        documents {
+        documents {{
             id
-        }
-    }
-    ... on InvalidIdError {
+            {document_fields}
+        }}
+        lectures {{
+            id
+            faculty {{
+                id
+            }}
+        }}
+        examiners {{
+            id
+        }}
+    }}
+    ... on InvalidIdError {{
         errorCode
         dataKind
         invalidId
-    }
-    ... on Error {
+    }}
+    ... on Error {{
         errorCode
-    }
+    }}
 """
 
 
@@ -87,7 +116,12 @@ def setup_data():
             [
                 create_order(ORDER_0, "test"),
                 create_order(ORDER_1, None),
+                create_order(ORDER_2, None),
             ],
+        )
+        con.execute(
+            deposits.insert(),
+            [create_deposit(DEPOSIT_0, ORDER_2)]
         )
         con.execute(
             document_lecture.insert(),
@@ -108,7 +142,12 @@ def setup_data():
             [
                 {"order_id": ORDER_0, "document_id": DOCUMENT_0},
                 {"order_id": ORDER_1, "document_id": DOCUMENT_1},
+                {"order_id": ORDER_2, "document_id": DOCUMENT_0},
             ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [{"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0}],
         )
         con.commit()
 
@@ -120,7 +159,7 @@ async def create_order_query(tag, documents):
     query = f"""
         mutation {{
             createOrder(tag: {tag}, documents: [{document_str}]) {{
-               {ORDER_RESULT_QUERY}
+               {_order_result()}
             }}
         }}
     """
@@ -192,7 +231,7 @@ async def update_order_query(order_id, documents):
         mutation {{
             updateOrderDocuments(orderId: "{str(order_id)}",
                                  documents: [{document_str}]) {{
-               {ORDER_RESULT_QUERY}
+               {_order_result()}
             }}
         }}
     """
@@ -238,3 +277,38 @@ async def test_update_order_invalid():
     response = await update_order_query(new_id, [])
     error = response.data["updateOrderDocuments"]
     assert error["errorCode"] in ["NO_DOCUMENT_PROVIDED", "INVALID_ID"]
+
+
+@pytest.mark.asyncio
+async def delete_order_query(order_id):
+    query = f"""
+        mutation {{
+            deleteOrder(orderId: "{str(order_id)}") {{
+               {_order_result()}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_delete_order():
+    response = await create_order_query('"abc"', [DOCUMENT_0, DOCUMENT_1])
+    result = response.data["createOrder"]
+    order_id = result["id"]
+
+    response = await delete_order_query(order_id)
+    result = response.data["deleteOrder"]
+    assert result["id"] == order_id
+    assert len(result["documents"]) == 2
+
+    response = await delete_order_query(order_id)
+    error = response.data["deleteOrder"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(order_id)
+    assert error["dataKind"] == DataKind.ORDER.name
+
+    response = await delete_order_query(ORDER_2)
+    result = response.data["deleteOrder"]
+    assert result["id"] == str(ORDER_2)
+    assert len(result["documents"]) == 1
