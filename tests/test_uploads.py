@@ -15,7 +15,8 @@ from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
-                                 faculties, lectures, uploads)
+                                 faculties, lectures, order_document, orders,
+                                 uploads)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files.default_file_handler import DefaultFileHandler
@@ -24,7 +25,8 @@ from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_examiner,
-                           create_lecture, create_upload, setup_db)
+                           create_lecture, create_order, create_upload,
+                           setup_db)
 from tests.utils.config import override_config
 
 from .schematest import schema
@@ -54,10 +56,40 @@ UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 UPLOAD_2 = uuid.uuid4()
 UPLOAD_3 = uuid.uuid4()
+ORDER_0 = uuid.uuid4()
 
 PAST_WEEK = datetime.datetime.now() - datetime.timedelta(days=7)
 
 long_string = "".join(["x" for x in range(0, 1000)])
+
+_upload_fields = """
+    id
+    tag
+    state
+    depositAvailable
+    rewardAvailable
+    deposit {
+        id
+    }
+    document {
+        id
+        date
+        semester
+        public
+        publishedOn
+        downloadable
+        type
+        faculty {
+            id
+        }
+        examiners {
+            id
+        }
+        lectures {
+            id
+        }
+    }
+"""
 
 
 class GraphQLWithContext(GraphQL):
@@ -159,6 +191,10 @@ def setup_data():
             ],
         )
         con.execute(
+            orders.insert(),
+            [create_order(ORDER_0)],
+        )
+        con.execute(
             document_lecture.insert(),
             [
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
@@ -183,6 +219,10 @@ def setup_data():
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_1},
             ],
         )
+        con.execute(
+            order_document.insert(),
+            [{"order_id": ORDER_0, "document_id": DOCUMENT_0}],
+        )
         con.commit()
 
 
@@ -202,14 +242,21 @@ def setup_config(setup_file: bool = False):
         cfg.initialize("squeak_api", "config.cfg")
         if setup_file:
             with open(MINIMAL_PDF, 'rb') as file:
-                cfg.files.file_handler.set_file(DOCUMENT_0, file.read())
-                cfg.files.file_handler.set_file(DOCUMENT_1, file.read())
+                data = file.read()
+                cfg.files.file_handler.set_file(DOCUMENT_0, data)
+                cfg.files.file_handler.set_file(DOCUMENT_1, data)
+                cfg.files.file_handler.set_file(DOCUMENT_2, data)
+                cfg.files.file_handler.set_file(DOCUMENT_3, data)
         yield tmpdir
 
 
-def _assert_no_file_saved():
+def _assert_no_file_saved(document_id=None):
     if os.path.exists(TEST_FOLDER):
-        assert len(os.listdir(TEST_FOLDER)) == 0
+        if document_id is None:
+            assert len(os.listdir(TEST_FOLDER)) == 0
+        else:
+            with pytest.raises(FileNotFoundError):
+                cfg.files.file_handler.get_file(document_id)
 
 
 def _file_is_min_pdf(document_id=DOCUMENT_0):
@@ -261,15 +308,7 @@ def upload_query_by_tag(
                 writtenExamData: {written_exam_data}
             }}, file: $file) {{
                 ... on DocumentUpload {{
-                    id
-                    tag
-                    depositAvailable
-                    document {{
-                        id
-                        public
-                        downloadable
-                        type
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -483,13 +522,7 @@ def upload_query_by_deposit(
                 examinerIds: [{examiner_str}]
             }}, file: $file) {{
                 ... on DocumentUpload {{
-                    state
-                    tag
-                    document {{
-                        id
-                        public
-                        downloadable
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -556,20 +589,7 @@ def _update_data_query(graphql_client, upload, data: str, filepath):
                              data: {data},
                              file: $file) {{
                 ... on DocumentUpload {{
-                    state
-                    tag
-                    document {{
-                        id
-                        date
-                        semester
-                        type
-                        lectures {{
-                            id
-                        }}
-                        examiners {{
-                            id
-                        }}
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -635,11 +655,7 @@ def update_data_query_no_data(graphql_client, upload, filepath=None):
         mutation($file: Upload) {{
             updateUploadData(uploadId: "{upload}", file: $file) {{
                 ... on DocumentUpload {{
-                    state
-                    tag
-                    document {{
-                        id
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -882,11 +898,7 @@ def update_assignment_query(graphql_client, kind, upload, arg):
                 uploadId: "{upload}", {arg}
             ) {{
                 ... on DocumentUpload {{
-                    state
-                    tag
-                    deposit {{
-                        id
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -1003,14 +1015,7 @@ def update_state_query(
                 public: {public_str},
             ) {{
                 ... on DocumentUpload {{
-                    state
-                    tag
-                    depositAvailable
-                    rewardAvailable
-                    document {{
-                        public
-                        publishedOn
-                    }}
+                    {_upload_fields}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -1106,3 +1111,50 @@ def test_update_upload_state_invalid(graphql_client):
         )
         error = response.data["updateUploadState"]
         assert error["errorCode"] == "EXAMINER_NOT_VALIDATED"
+
+
+def _delete_upload_query(graphql_client, id):
+    query = f"""
+        mutation {{
+            deleteUpload(uploadId: "{id}") {{
+                ... on DocumentUpload {{
+                    {_upload_fields}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+        """
+    return graphql_client.query(query=query)
+
+
+@pytest.mark.asyncio
+def test_delete_upload(graphql_client):
+    with setup_config(True):
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0]
+        )
+        result = response.data["createUploadForTag"]
+        upload_id = result["id"]
+        document_id = result["document"]["id"]
+
+        response = _delete_upload_query(graphql_client, upload_id)
+        result = response.data["deleteUpload"]
+        assert result["id"] == upload_id
+        _assert_no_file_saved(document_id)
+
+        response = _delete_upload_query(graphql_client, UPLOAD_0)
+        error = response.data["deleteUpload"]
+        assert error["errorCode"] == "DOCUMENT_STILL_REFERENCED"
+        assert _file_is_min_pdf(DOCUMENT_0)
+
+        response = _delete_upload_query(graphql_client, UPLOAD_3)
+        error = response.data["deleteUpload"]
+        assert error["errorCode"] == "UPLOAD_ALREADY_PUBLISHED"
+        assert _file_is_min_pdf(DOCUMENT_3)

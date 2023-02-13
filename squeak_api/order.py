@@ -1,6 +1,7 @@
 """Order, deposit, upload and related types."""
 from __future__ import annotations
 
+import asyncio
 import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -336,6 +337,20 @@ class DocumentUpload:
         self.created = created
         self.deposit_available = deposit_available
         self._reward_available = reward_available
+
+    async def load_eagerly(self, context: GQLContext) -> Document:
+        """
+        Loads all data that is otherwise lazily resolved. This allows to return
+        the upload even if it was deleted from the database.
+        Returns the contained document.
+        """
+        document, _, _ = await asyncio.gather(
+            context.document_of_upload.load(self.id),
+            context.deposit_of_upload.load(self.id),
+            context.reward_available_for_upload.load(self.id),
+        )
+        await document.load_eagerly(context)
+        return document
 
     @staticmethod
     def from_db(row: Any) -> DocumentUpload:

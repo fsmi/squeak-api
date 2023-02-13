@@ -7,12 +7,15 @@ from __future__ import annotations
 from typing import Any, Optional
 from uuid import UUID
 
+from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
+from strawberry.types import Info
 
 from squeak_api import cfg, database
+from squeak_api.context import GQLContext
 from squeak_api.database import (documents, update_if_not_empty, uploads,
                                  uploads_unified)
 from squeak_api.document import (DocumentType, RestrictedDocumentInput,
@@ -23,9 +26,9 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import DepositId, DocumentId, UploadId
 
-from .common import (cleanup_document, insert_document_with_file,
-                     set_document_is_public, update_document_data_impl,
-                     update_document_file_impl)
+from .common import (cleanup_document, delete_document_impl,
+                     insert_document_with_file, set_document_is_public,
+                     update_document_data_impl, update_document_file_impl)
 
 # define possible errors
 upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
@@ -38,6 +41,7 @@ upload_with_tag_errors = (
 update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_state_errors = (InvalidIdError, GeneralError)
+delete_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -228,6 +232,37 @@ def update_upload_state(
             return map_error(
                 e, update_state_errors, {NoResultFound: invalid_id}
             )
+
+
+@possible_errors(error_codes=[
+    "INVALID_ID", "DOCUMENT_STILL_REFERENCED", "UPLOAD_ALREADY_PUBLISHED"
+])
+async def delete_upload(
+    info: Info[GQLContext, Any], upload_id: UploadId
+) -> DocumentUpload | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            result = _read_upload_from_db(connection, upload_id)
+            # load data so that the upload can be returned after deletion
+            document = await result.load_eagerly(info.context)
+
+            if document.published_on is not None:
+                return GeneralError("UPLOAD_ALREADY_PUBLISHED")
+            delete_document_impl(connection, document.id)
+            connection.commit()
+
+            # We don't explicitly handle errors at file deletion. In doubt,
+            # the file can be garbage collected later.
+            cfg.files.file_handler.delete_file(document.id)
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(e, delete_errors, {
+                NoResultFound: invalid_id,
+                ForeignKeyViolation: GeneralError("DOCUMENT_STILL_REFERENCED"),
+            })
 
 
 def _check_type_is_valid_for_upload(type: Optional[DocumentType]) -> None:

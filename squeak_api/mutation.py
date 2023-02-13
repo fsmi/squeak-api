@@ -108,6 +108,10 @@ UpdateUploadStateResult: Any = strawberry.union(
     "UpdateUploadStateResult",
     types=(DocumentUpload,) + uploads.update_state_errors,
 )
+DeleteUploadResult: Any = strawberry.union(
+    "DeleteUploadResult",
+    types=(DocumentUpload,) + uploads.delete_errors,
+)
 CreateOrderResult: Any = strawberry.union(
     "CreateOrderResult",
     types=(Order,) + orders.create_order_errors,
@@ -526,6 +530,24 @@ class Mutation:
         Returns the updated upload or an according error.
         """
         return uploads.update_upload_deposit(upload_id, deposit_id)
+
+    @gql_mutation(perm=Permission.DELETE_UPLOADS,
+                  impl=uploads.delete_upload)
+    async def delete_upload(
+        self, info: Info[GQLContext, Any], upload_id: UploadId,
+    ) -> DeleteUploadResult:
+        """
+        Deletes the existing upload with the specified id. If the upload
+        is contained in one or multiple orders it is not deleted and an error
+        is returned. Also, the upload is not deleted if the associated document
+        is already published.
+
+        Note: The endpoint is intended for users to delete uploads created by
+        themselves. For other cases, "deleteDocument" should be used instead.
+
+        Returns the deleted upload or an according error.
+        """
+        return await uploads.delete_upload(info, upload_id)
 
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)

@@ -366,7 +366,7 @@ define_error(
 define_error(
     "UPLOAD_ALREADY_PUBLISHED",
     GeneralError,
-    "The upload is already published, thus its data can not be updated "
+    "The upload is already published, thus it can not be updated or deleted "
     "anymore.",
     client_notes="For published documents, updateDocumentData must be used."
 )
