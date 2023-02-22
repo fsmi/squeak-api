@@ -328,7 +328,7 @@ def test_written_exam_response(
     del result["file"]
     assert result == expected_data
 
-    query = "{ writtenExam { file internalComment } }"
+    query = "{ writtenExam { file originalFile internalComment } }"
     expected_data = {
         "internalComment":  to_data(written_exam._internal_comment),
     }
@@ -339,6 +339,8 @@ def test_written_exam_response(
     ).data["writtenExam"]
     assert (result["file"] is not None) == file_exists
     del result["file"]
+    assert (result["originalFile"] is not None) == file_exists
+    del result["originalFile"]
     assert result == expected_data
 
     response = schema.execute_sync(
@@ -438,7 +440,7 @@ def test_oral_exam_response(
     del result["file"]
     assert result == expected_data
 
-    query = "{ oralExam { file internalComment } }"
+    query = "{ oralExam { file originalFile internalComment } }"
     expected_data = {
         "internalComment":  to_data(oral_exam._internal_comment),
     }
@@ -449,6 +451,8 @@ def test_oral_exam_response(
     ).data["oralExam"]
     assert (result["file"] is not None) == file_exists
     del result["file"]
+    assert (result["originalFile"] is not None) == file_exists
+    del result["originalFile"]
     assert result == expected_data
 
     response = schema.execute_sync(

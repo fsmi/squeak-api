@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import IO, Dict
 
 from squeak_api.scalars import DocumentId
-from squeak_api.utils.general import check_value_non_empty
+from squeak_api.utils.general import check_value_non_empty, join_urls
 from squeak_api.utils.typing import AnyPath
 
 from . import PROCESSED, FileHandler
@@ -19,7 +19,9 @@ class DefaultFileHandler(FileHandler):
     def __init__(self, config: Dict[str, str]):
         check_value_non_empty(config["file-path"], "files", "file-path")
         self.file_path = config["file-path"]
-        self.base_url = config["media-base-url"]
+        self.base_url = None
+        if "media-base-url" in config:
+            self.base_url = config["media-base-url"]
 
     def _folder(self, id: DocumentId) -> str:
         return path.join(self.file_path, str(id)[0:2])
@@ -53,4 +55,14 @@ class DefaultFileHandler(FileHandler):
             path.unlink(missing_ok=True)
 
     def get_url(self, id: DocumentId, suffix: str = PROCESSED) -> str:
-        return self.base_url + "/" + str(id) + suffix
+        if self.base_url:
+            return join_urls(self.base_url, str(id)) + suffix
+        else:
+            raise ValueError(
+                "[files] media-base-url: config value not provided"
+            )
+
+    def get_relative_path(
+        self, id: DocumentId, suffix: str = PROCESSED
+    ) -> str:
+        return path.join(str(id)[0:2], str(id)) + suffix

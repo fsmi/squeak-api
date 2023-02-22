@@ -1,11 +1,26 @@
-from . import initialize
+from starlette.applications import Starlette
+from starlette.routing import Route
+
+from squeak_api.files import ORIGINAL, PROCESSED
+
+from . import cfg, initialize
 from .context import GraphQLWithContext
 from .schema import schema
+from .xsendfile import xsendfile_route
 
 initialize()
-application = GraphQLWithContext(
+gql = GraphQLWithContext(
     schema,
     # Strawberrys GraphiQL is implemented through an html file
     # that loads external resources
     graphiql=False,
 )
+
+# set up GraphQL at / and XSendfile at the configured routes
+routes = [Route('/', endpoint=gql)]
+if cfg.files.xsendfile:
+    routes += [
+        xsendfile_route(PROCESSED),
+        xsendfile_route(ORIGINAL)
+    ]
+application = Starlette(routes=routes)

@@ -43,7 +43,7 @@ REQUEST_0 = uuid.uuid4()
 
 class DocumentTestFileHandler(DefaultFileHandler):
     def __init__(self):
-        self.file_path = "."
+        super().__init__({"file-path": "."})
 
     def _folder(self, id) -> str:
         return TEST_FOLDER

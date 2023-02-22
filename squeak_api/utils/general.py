@@ -105,3 +105,7 @@ def str_to_enum_list(
         return [enum_type[val] for val in parsed]
     except Exception:
         raise ValueError(error_msg)
+
+
+def join_urls(*args: str) -> str:
+    return "/".join(val.lstrip("/").rstrip("/") for val in args)

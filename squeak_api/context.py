@@ -120,6 +120,33 @@ def create_context(actor: Actor) -> GQLContext:
     )
 
 
+def get_context_for_request(request: Union[Request, WebSocket]) -> GQLContext:
+    user = None
+    if "authorization" in request.headers:
+        header = request.headers["authorization"]
+
+        token_bearer = "bearer "
+        if header.lower().startswith(token_bearer):
+            # remove 'Bearer ' prefix
+            token = header[len(token_bearer):]
+
+            try:
+                claims = jwt.decode(
+                    token, cfg.general.secret_key, algorithms=["HS256"]
+                )
+
+                user = User(
+                    claims["username"],
+                    claims["displayName"],
+                    claims["groups"],
+                )
+            except PyJWTError:
+                # Cannot decode JWT or it is expired, ignore it.
+                pass
+
+    return create_context(Actor(user))
+
+
 class GraphQLWithContext(GraphQL):
     """
     Respresents a GQL application. Modifies the :code:`GraphQL` base class to
@@ -131,27 +158,4 @@ class GraphQLWithContext(GraphQL):
         request: Union[Request, WebSocket],
         response: Optional[Response] = None,
     ) -> GQLContext:
-        user = None
-        if "authorization" in request.headers:
-            header = request.headers["authorization"]
-
-            token_bearer = "bearer "
-            if header.lower().startswith(token_bearer):
-                # remove 'Bearer ' prefix
-                token = header[len(token_bearer):]
-
-                try:
-                    claims = jwt.decode(
-                        token, cfg.general.secret_key, algorithms=["HS256"]
-                    )
-
-                    user = User(
-                        claims["username"],
-                        claims["displayName"],
-                        claims["groups"],
-                    )
-                except PyJWTError:
-                    # Cannot decode JWT or it is expired, ignore it.
-                    pass
-
-        return create_context(Actor(user))
+        return get_context_for_request(request)

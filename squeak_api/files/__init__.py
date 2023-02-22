@@ -54,7 +54,18 @@ class FileHandler(ABC):
         """
         pass
 
-    @abstractmethod
     def get_url(self, document_id: DocumentId, suffix: str = PROCESSED) -> str:
-        """Returns the URL where clients can retrieve the file."""
-        pass
+        """
+        Returns the URL where clients can retrieve the file
+        (not required if XSendfile is used).
+        """
+        raise NotImplementedError()
+
+    def get_relative_path(
+        self, id: DocumentId, suffix: str = PROCESSED
+    ) -> str:
+        """
+        Returns the path relative to the base folder of the file handler
+        (required for XSendfile).
+        """
+        raise NotImplementedError()

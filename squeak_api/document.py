@@ -12,10 +12,11 @@ from uuid import UUID
 
 from strawberry.types import Info
 
+from .files import ORIGINAL
 from .permission import Permission
 from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
-from .utils.general import none_if_empty
+from .utils.general import join_urls, none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
 
@@ -87,17 +88,51 @@ class Document:
     @gql_field
     def file(self, info: Info[GQLContext, Any]) -> Optional[Url]:
         """
-        Associated PDF file (might not exist yet).
+        Link to associated PDF file (might not exist yet).
 
-        The file is also None if the document is not downloadable and
-        the user doesn't have special permission to download it.
+        The file is also null if the document is not downloadable and
+        the user doesn't have special permissions to download it.
+
+        Note that when accessing the link, the client must include the same
+        authentication header as for GQL endpoints in order to gain access to
+        non-downloadable files.
         """
+        from . import cfg
+
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
         if self._file_exists and (
             self.downloadable or info.context.actor.has_permissions(perm)
         ):
-            # TODO: return actual link when implemented
-            return Url("<placeholder for link>")
+            if cfg.files.xsendfile:
+                return Url(join_urls(
+                    cfg.general.base_url,
+                    cfg.files.xsendfile.route,
+                    str(self.id),
+                ))
+            else:
+                return Url(cfg.files.file_handler.get_url(self.id))
+        else:
+            return None
+
+    @gql_field(perm=Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
+    def original_file(self) -> Optional[Url]:
+        """
+        Link to the original PDF file (i.e., before processing).
+
+        Note that when accessing the link, the client must include the same
+        authentication header as for GQL endpoints.
+        """
+        from . import cfg
+
+        if self._file_exists:
+            if cfg.files.xsendfile:
+                return Url(join_urls(
+                    cfg.general.base_url,
+                    cfg.files.xsendfile.route_original,
+                    str(self.id),
+                ))
+            else:
+                return Url(cfg.files.file_handler.get_url(self.id, ORIGINAL))
         else:
             return None
 

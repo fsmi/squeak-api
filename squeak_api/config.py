@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import Any, Dict, Iterable, List, Set, Union, cast
+from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
 
 from .auth_providers import AuthProvider
 from .document import DocumentType
@@ -169,6 +169,9 @@ class GeneralConfig:
     #: public name of the site this application is running for
     site_name: str
 
+    #: base URL of the site
+    base_url: str
+
     #: secret key used for signing data passed through untrusted hands
     #: (e.g. cookies)
     secret_key: str
@@ -176,10 +179,12 @@ class GeneralConfig:
     def __init__(
         self, *,
         site_name: str,
+        base_url: str,
         secret_key: str,
     ):
         check_value_non_empty(secret_key, "general", "secret-key")
         self.site_name = site_name
+        self.base_url = base_url
         self.secret_key = secret_key
 
     @staticmethod
@@ -187,6 +192,7 @@ class GeneralConfig:
         s = cfg["general"]
         return GeneralConfig(
             site_name=s["site-name"],
+            base_url=s["base-url"],
             secret_key=s["secret-key"],
         )
 
@@ -392,17 +398,22 @@ class FilesConfig:
     #: handler for document files
     file_handler: FileHandler
 
+    #: file serving via XSendfile
+    xsendfile: Optional[XSendfileConfig]
+
     def __init__(
         self,
         *,
         max_size: int,
         tmp_path: str,
         file_handler: FileHandler,
+        xsendfile: Optional[XSendfileConfig],
     ):
         check_value_non_empty(tmp_path, "files", "tmp-path")
         self.max_size = max_size
         self.tmp_path = tmp_path
         self.file_handler = file_handler
+        self.xsendfile = xsendfile
 
     def max_size_as_kilobyte(self) -> int:
         return self.max_size // 1000
@@ -412,11 +423,57 @@ class FilesConfig:
         s = cfg["files"]
 
         file_handler = load_class_from_path(s["file-handler"], FileHandler, s)
+        serve_via_xsendfile = bool_from_str(
+            s["serve-via-xsendfile"], "files", "serve-via-xsendfile"
+        )
+
+        xsendfile = None
+        if serve_via_xsendfile:
+            xsendfile = XSendfileConfig._parse(cfg)
 
         return FilesConfig(
             max_size=1000 * int(s["max-size"]),
             tmp_path=s["tmp-path"],
             file_handler=file_handler,
+            xsendfile=xsendfile,
+        )
+
+
+@dataclass
+class XSendfileConfig:
+    header: str
+    route: str
+    route_original: str
+    path: str
+
+    def __init__(
+        self, *, header: str, route: str, route_original: str, path: str
+    ):
+        check_value_non_empty(header, "files::xsendfile", "xsendfile-header")
+        check_value_non_empty(route, "files::xsendfile", "xsendfile-route")
+        check_value_non_empty(
+            route_original, "files::xsendfile", "xsendfile-route-original"
+        )
+        check_value_non_empty(path, "files::xsendfile", "xsendfile-path")
+
+        self.header = header
+        self.route = route
+        self.route_original = route_original
+        self.path = path
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> XSendfileConfig:
+        s = cfg["files::xsendfile"]
+        xsendfile_header = s["xsendfile-header"]
+        xsendfile_route = s["xsendfile-route"]
+        xsendfile_route_original = s["xsendfile-route-original"]
+        xsendfile_path = s["xsendfile-path"]
+
+        return XSendfileConfig(
+            header=xsendfile_header,
+            route=xsendfile_route,
+            route_original=xsendfile_route_original,
+            path=xsendfile_path,
         )
 
 
