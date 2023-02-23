@@ -11,8 +11,8 @@ docs:
 
 .PHONY: test
 test:
-	python3 -m coverage run -m pytest
 	$(MAKE) -C docs doctest
+	pytest --cov-report term:skip-covered --cov=squeak_api
 
 .PHONY: schema
 schema:
