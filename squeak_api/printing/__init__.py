@@ -3,7 +3,7 @@ Providers for printing functionality.
 """
 
 from abc import ABC, abstractmethod
-from typing import BinaryIO, Dict, Iterable, Optional
+from typing import IO, Dict, Iterable, Optional
 
 from sqlalchemy import select  # type: ignore[import]
 
@@ -37,8 +37,8 @@ class PrinterConnection(ABC):
         self,
         id: PrinterId,
         tag: str,
-        frontpage_file: Optional[BinaryIO],
-        exam_files: Iterable[BinaryIO],
+        frontpage_file: Optional[IO[bytes]],
+        exam_files: Iterable[IO[bytes]],
     ) -> None:
         """
         Print exams and optionally a frontpage. All specified files must be a

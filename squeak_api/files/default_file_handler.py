@@ -1,7 +1,7 @@
 import shutil
 from os import path
 from pathlib import Path
-from typing import BinaryIO, Dict
+from typing import IO, Dict
 
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.general import check_value_non_empty
@@ -42,7 +42,7 @@ class DefaultFileHandler(FileHandler):
         else:
             shutil.move(input, self._path(id) + suffix)
 
-    def get_file(self, id: DocumentId, suffix: str = PROCESSED) -> BinaryIO:
+    def get_file(self, id: DocumentId, suffix: str = PROCESSED) -> IO[bytes]:
         return open(self._path(id) + suffix, "rb")
 
     def delete_file(self, id: DocumentId, suffix: str = PROCESSED) -> None:

@@ -1,5 +1,5 @@
 import subprocess
-from typing import BinaryIO
+from typing import IO
 
 import pikepdf
 from pikepdf import PdfError
@@ -13,7 +13,7 @@ CHUNKSIZE = 64000000
 
 
 def process_pdf(
-    input: BinaryIO, output_path_processed: str, output_path_original: str
+    input: IO[bytes], output_path_processed: str, output_path_original: str
 ) -> int:
     """
     Linearizes and cleans the pdf and returns the number of pages.

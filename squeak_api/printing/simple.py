@@ -1,4 +1,4 @@
-from typing import BinaryIO, Dict, Iterable, Optional
+from typing import IO, Dict, Iterable, Optional
 
 from squeak_api.scalars import PrinterId
 
@@ -21,8 +21,8 @@ class DoNothingPrinter(PrinterConnection):
         self,
         id: PrinterId,
         tag: str,
-        frontpage_file: Optional[BinaryIO],
-        exam_files: Iterable[BinaryIO],
+        frontpage_file: Optional[IO[bytes]],
+        exam_files: Iterable[IO[bytes]],
     ) -> None:
         for f in exam_files:
             f.read()

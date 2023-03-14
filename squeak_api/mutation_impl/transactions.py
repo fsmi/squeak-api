@@ -5,7 +5,7 @@ Also defines the possible errors for the endpoints.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import BinaryIO, Iterable, List, Optional
+from typing import IO, Iterable, List, Optional
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -570,7 +570,7 @@ def print_documents(
                 done_transactions.append(donation_transaction)
 
             # we access the files one by one using a generator
-            def get_document_files() -> Iterable[BinaryIO]:
+            def get_document_files() -> Iterable[IO[bytes]]:
                 for document_id in document_list:
                     with cfg.files.file_handler.get_file(document_id) as file:
                         yield file

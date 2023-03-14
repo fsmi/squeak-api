@@ -3,7 +3,7 @@ Provides file handling functionality, specifically including PDF processing.
 """
 
 from abc import ABC, abstractmethod
-from typing import BinaryIO, Dict
+from typing import IO, Dict
 
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.typing import AnyPath
@@ -39,7 +39,7 @@ class FileHandler(ABC):
     @abstractmethod
     def get_file(
         self, document_id: DocumentId, suffix: str = PROCESSED
-    ) -> BinaryIO:
+    ) -> IO[bytes]:
         """
         Returns the file for the specified document id.
         Raises a FileNotFoundError if the file does not exist.
