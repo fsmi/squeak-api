@@ -3,14 +3,15 @@ Providers for printing functionality.
 """
 
 from abc import ABC, abstractmethod
-from typing import IO, Dict, Iterable, Optional
+from typing import IO, Dict, List, Optional
 
 from sqlalchemy import select  # type: ignore[import]
 
 from squeak_api import database
 from squeak_api.database import printers
 from squeak_api.error import DataKind, InvalidIdError, UserError
-from squeak_api.scalars import PrinterId
+from squeak_api.files import FileHandler
+from squeak_api.scalars import DocumentId, PrinterId
 
 
 class PrinterConnection(ABC):
@@ -35,14 +36,24 @@ class PrinterConnection(ABC):
     @abstractmethod
     def print_exams(
         self,
+        file_handler: FileHandler,
         id: PrinterId,
         tag: str,
         frontpage_file: Optional[IO[bytes]],
-        exam_files: Iterable[IO[bytes]],
+        documents: List[DocumentId],
     ) -> None:
         """
-        Print exams and optionally a frontpage. All specified files must be a
-        valid PDF. The frontpage, if present, may contain at most two pages.
+        Print documents and optionally a frontpage. The frontpage, if present,
+        must be a valid PDF with at most two pages.
+        """
+        pass
+
+    def document_updated(
+        self, file_handler: FileHandler, document_id: DocumentId
+    ) -> None:
+        """
+        Notifies the printer connection that the document was updated.
+        Specifically, any cached files are thus invalid.
         """
         pass
 

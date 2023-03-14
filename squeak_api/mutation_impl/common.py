@@ -57,6 +57,9 @@ class FileBackup:
                     file_handler.delete_file(self.document_id, suffix)
                 else:
                     file_handler.set_file(self.document_id, data, suffix)
+            cfg.printing.printer_connection.document_updated(
+                file_handler, self.document_id
+            )
 
 
 def delete_by_id(
@@ -98,6 +101,9 @@ def insert_document_with_file(
         if file:
             cfg.files.file_handler.set_file(document_id, result)
             cfg.files.file_handler.set_file(document_id, original, ORIGINAL)
+            cfg.printing.printer_connection.document_updated(
+                cfg.files.file_handler, document_id
+            )
         assert isinstance(document_id, UUID)
         return DocumentId(document_id)
 
@@ -151,6 +157,8 @@ def update_document_file_impl(
         old_files.register_backup()
         file_handler.delete_file(document_id)
         file_handler.delete_file(document_id, ORIGINAL)
+
+    cfg.printing.printer_connection.document_updated(file_handler, document_id)
 
 
 def delete_document_impl(
@@ -221,3 +229,6 @@ def cleanup_document(document_id: Optional[DocumentId]) -> None:
     if document_id:
         cfg.files.file_handler.delete_file(document_id)
         cfg.files.file_handler.delete_file(document_id, ORIGINAL)
+        cfg.printing.printer_connection.document_updated(
+            cfg.files.file_handler, document_id
+        )

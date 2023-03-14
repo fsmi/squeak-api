@@ -5,7 +5,7 @@ Also defines the possible errors for the endpoints.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import IO, Iterable, List, Optional
+from typing import List, Optional
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -569,21 +569,16 @@ def print_documents(
             if donation.value > 0:
                 done_transactions.append(donation_transaction)
 
-            # we access the files one by one using a generator
-            def get_document_files() -> Iterable[IO[bytes]]:
-                for document_id in document_list:
-                    with cfg.files.file_handler.get_file(document_id) as file:
-                        yield file
-
             # print the files
+            handler = cfg.files.file_handler
             if print_frontpage and cfg.printing.print_frontpage:
                 with open(fp_path, "rb") as frontpage_file:
                     cfg.printing.printer_connection.print_exams(
-                        printer_id, tag, frontpage_file, get_document_files()
+                        handler, printer_id, tag, frontpage_file, document_list
                     )
             else:
                 cfg.printing.printer_connection.print_exams(
-                    printer_id, tag, None, get_document_files()
+                    handler, printer_id, tag, None, document_list
                 )
             return TransactionList(done_transactions)
 

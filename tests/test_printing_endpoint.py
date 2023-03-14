@@ -518,7 +518,9 @@ async def test_printing_errors():
             _check_transactions(con, Money(Decimal(0)))
 
         class InvalidPrinter(DoNothingPrinter):
-            def print_exams(self, id, tag, frontpage_file, exam_files) -> None:
+            def print_exams(
+                self, file_handler, id, tag, frontpage_file, exam_files
+            ) -> None:
                 raise RuntimeError()
 
         with override_config({

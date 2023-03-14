@@ -1,6 +1,7 @@
-from typing import IO, Dict, Iterable, Optional
+from typing import IO, Dict, List, Optional
 
-from squeak_api.scalars import PrinterId
+from squeak_api.files import FileHandler
+from squeak_api.scalars import DocumentId, PrinterId
 
 from . import PrinterConnection, _printer_id_to_data
 
@@ -19,10 +20,12 @@ class DoNothingPrinter(PrinterConnection):
 
     def print_exams(
         self,
+        file_handler: FileHandler,
         id: PrinterId,
         tag: str,
         frontpage_file: Optional[IO[bytes]],
-        exam_files: Iterable[IO[bytes]],
+        documents: List[DocumentId],
     ) -> None:
-        for f in exam_files:
-            f.read()
+        for d in documents:
+            with file_handler.get_file(d) as file:
+                file.read()
