@@ -1,4 +1,5 @@
 import shutil
+from os import path
 from pathlib import Path
 from typing import BinaryIO, Dict
 
@@ -6,7 +7,7 @@ from squeak_api.scalars import DocumentId
 from squeak_api.utils.general import check_value_non_empty
 from squeak_api.utils.typing import AnyPath
 
-from . import FileHandler
+from . import PROCESSED, FileHandler
 
 
 class DefaultFileHandler(FileHandler):
@@ -21,12 +22,14 @@ class DefaultFileHandler(FileHandler):
         self.base_url = config["media-base-url"]
 
     def _folder(self, id: DocumentId) -> str:
-        return self.file_path + "/" + str(id)[0:2]
+        return path.join(self.file_path, str(id)[0:2])
 
     def _path(self, id: DocumentId) -> str:
-        return self._folder(id) + "/" + str(id) + ".pdf"
+        return path.join(self._folder(id), str(id))
 
-    def set_file(self, id: DocumentId, input: AnyPath) -> None:
+    def set_file(
+        self, id: DocumentId, input: AnyPath, suffix: str = PROCESSED
+    ) -> None:
         # we create subfolders for different ids to avoid having too many
         # files in the same folder
         Path(self._folder(id)).mkdir(exist_ok=True)
@@ -35,19 +38,19 @@ class DefaultFileHandler(FileHandler):
             with open(tmp_path, 'wb') as file:
                 file.write(input)
             # set file atomically
-            shutil.move(tmp_path, self._path(id))
+            shutil.move(tmp_path, self._path(id) + suffix)
         else:
-            shutil.move(input, self._path(id))
+            shutil.move(input, self._path(id) + suffix)
 
-    def get_file(self, id: DocumentId) -> BinaryIO:
-        return open(self._path(id), "rb")
+    def get_file(self, id: DocumentId, suffix: str = PROCESSED) -> BinaryIO:
+        return open(self._path(id) + suffix, "rb")
 
-    def delete_file(self, id: DocumentId) -> None:
-        path = Path(self._path(id))
+    def delete_file(self, id: DocumentId, suffix: str = PROCESSED) -> None:
+        path = Path(self._path(id) + suffix)
         if path.exists():
             # we check `path.exists()` because `missing_ok` does not cover
             # the case that even the folder does not exist
             path.unlink(missing_ok=True)
 
-    def get_url(self, id: DocumentId) -> str:
-        return self.base_url + "/" + str(id)
+    def get_url(self, id: DocumentId, suffix: str = PROCESSED) -> str:
+        return self.base_url + "/" + str(id) + suffix

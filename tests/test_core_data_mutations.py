@@ -148,6 +148,19 @@ class DocumentTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
+def _file_exists(document_id=None) -> bool:
+    if not os.path.exists(TEST_FOLDER):
+        return False
+    if document_id is None:
+        return len(os.listdir(TEST_FOLDER)) > 0
+
+    try:
+        cfg.files.file_handler.get_file(document_id)
+        return True
+    except FileNotFoundError:
+        return False
+
+
 @contextmanager
 def setup_config(setup_file: bool = False):
     with tempdir() as tmpdir, override_config(
@@ -916,7 +929,7 @@ def test_create_document_basic(graphql_client):
         assert result["examiners"] == [{"id": str(EXAMINER_0)}]
         assert result["public"] is False
         assert result["downloadable"] is False
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = _create_document_query(
             graphql_client, [LECTURE_0], [EXAMINER_0],
@@ -929,17 +942,7 @@ def test_create_document_basic(graphql_client):
         assert result["type"] == "WRITTEN_EXAM"
         assert result["public"] is True
         assert result["downloadable"] is True
-        path = cfg.files.file_handler._path(result["id"])
-        assert os.path.exists(path)
-
-
-def _assert_no_file_saved(document_id=None):
-    if os.path.exists(TEST_FOLDER):
-        if document_id is None:
-            assert len(os.listdir(TEST_FOLDER)) == 0
-        else:
-            with pytest.raises(FileNotFoundError):
-                cfg.files.file_handler.get_file(document_id)
+        assert _file_exists(result["id"])
 
 
 def _file_is_processed_pdf(document_id=DOCUMENT_0):
@@ -960,7 +963,7 @@ def test_create_document_invalid_ids(graphql_client):
         response = _create_document_query(graphql_client, [LECTURE_0], [])
         error = response.data["createDocument"]
         assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = _create_document_query(
             graphql_client, [LECTURE_0, new_id], [EXAMINER_0]
@@ -983,7 +986,7 @@ def test_create_document_invalid_ids(graphql_client):
         )
         error = response.data["createDocument"]
         assert error["errorCode"] == "DUPLICATE_ID"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_create_document_invalid_data(graphql_client):
@@ -1027,7 +1030,7 @@ def test_create_document_invalid_data(graphql_client):
         )
         error = response.data["createDocument"]
         assert error["errorCode"] == "PDF_PROCESSING"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def _optional_str(value, quote=True):
@@ -1298,7 +1301,7 @@ def test_update_document_file(graphql_client):
         response = _update_file_query(graphql_client, DOCUMENT_0, None)
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
-        _assert_no_file_saved(DOCUMENT_0)
+        assert not _file_exists(DOCUMENT_0)
 
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
         result = response.data["updateDocumentFile"]
@@ -1407,7 +1410,7 @@ async def test_delete_document(graphql_client):
         response = await _delete_document_query(document_id)
         result = response.data["deleteDocument"]
         assert result["id"] == document_id
-        _assert_no_file_saved(document_id)
+        assert not _file_exists(document_id)
 
         response = await _delete_document_query(document_id)
         error = response.data["deleteDocument"]
@@ -1425,7 +1428,7 @@ async def test_delete_document(graphql_client):
         )
         result = response.data["deleteDocument"]
         assert result["id"] == str(DOCUMENT_3)
-        _assert_no_file_saved(DOCUMENT_3)
+        assert not _file_exists(DOCUMENT_3)
 
         response = await _delete_document_query(document_id)
         error = response.data["deleteDocument"]

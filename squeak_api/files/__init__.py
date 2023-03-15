@@ -8,11 +8,17 @@ from typing import BinaryIO, Dict
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.typing import AnyPath
 
+PROCESSED = ".pdf"
+ORIGINAL = "-original.pdf"
+
 
 class FileHandler(ABC):
     """
     Abstract base class that makes the file handling configurable by
     specifying a specific subclass as file handler.
+
+    Each file is associated to a document. Multiple files can be associated to
+    the same document using different suffixes (see `PROCESSED`, `ORIGINAL`).
     """
 
     @abstractmethod
@@ -21,7 +27,9 @@ class FileHandler(ABC):
         pass
 
     @abstractmethod
-    def set_file(self, id: DocumentId, input_path: AnyPath) -> None:
+    def set_file(
+        self, id: DocumentId, input_path: AnyPath, suffix: str = PROCESSED
+    ) -> None:
         """
         Creates (or overwrites) the file for the specified document id.
         Note that this method may move or delete the input file.
@@ -29,7 +37,9 @@ class FileHandler(ABC):
         pass
 
     @abstractmethod
-    def get_file(self, document_id: DocumentId) -> BinaryIO:
+    def get_file(
+        self, document_id: DocumentId, suffix: str = PROCESSED
+    ) -> BinaryIO:
         """
         Returns the file for the specified document id.
         Raises a FileNotFoundError if the file does not exist.
@@ -37,7 +47,7 @@ class FileHandler(ABC):
         pass
 
     @abstractmethod
-    def delete_file(self, id: DocumentId) -> None:
+    def delete_file(self, id: DocumentId, suffix: str = PROCESSED) -> None:
         """
         Deletes the file for the specified document id. If the file does not
         exist, returns without throwing an exception.
@@ -45,6 +55,6 @@ class FileHandler(ABC):
         pass
 
     @abstractmethod
-    def get_url(self, document_id: DocumentId) -> str:
+    def get_url(self, document_id: DocumentId, suffix: str = PROCESSED) -> str:
         """Returns the URL where clients can retrieve the file."""
         pass

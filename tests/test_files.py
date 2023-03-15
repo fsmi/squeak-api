@@ -14,24 +14,34 @@ from .utils.general import tempdir
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
-with open(TEXTFILE, "rb") as file:
-    expected = file.read()
 
 
 def test_set_and_get_file():
     with tempdir():
+        with open(TEXTFILE, "rb") as file:
+            expected_txt = file.read()
+        with open(MINIMAL_PDF, "rb") as file:
+            expected_pdf = file.read()
         file_handler = DefaultFileHandler(
             {"file-path": ".", "media-base-url": ""}
         )
         id = uuid.uuid4()
         shutil.copy(TEXTFILE, "file")
+
         file_handler.set_file(id, "file")
         with file_handler.get_file(id) as file:
-            assert expected == file.read()
+            assert expected_txt == file.read()
         with open(TEXTFILE, "rb") as file:
             file_handler.set_file(id, file.read())
         with file_handler.get_file(id) as file:
-            assert expected == file.read()
+            assert expected_txt == file.read()
+
+        with open(MINIMAL_PDF, "rb") as file:
+            file_handler.set_file(id, file.read(), suffix=".x")
+        with file_handler.get_file(id, suffix=".x") as file:
+            assert expected_pdf == file.read()
+        with file_handler.get_file(id) as file:
+            assert expected_txt == file.read()
 
 
 def test_get_url():
@@ -42,7 +52,7 @@ def test_get_url():
         id = uuid.uuid4()
         shutil.copy(TEXTFILE, "file")
         file_handler.set_file(id, "file")
-        assert "test/" + str(id) == file_handler.get_url(id)
+        assert "test/" + str(id) + ".pdf" == file_handler.get_url(id)
 
 
 def test_process_pdf():

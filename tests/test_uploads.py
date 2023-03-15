@@ -112,6 +112,19 @@ class UploadTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
+def _file_exists(document_id=None) -> bool:
+    if not os.path.exists(TEST_FOLDER):
+        return False
+    if document_id is None:
+        return len(os.listdir(TEST_FOLDER)) > 0
+
+    try:
+        cfg.files.file_handler.get_file(document_id)
+        return True
+    except FileNotFoundError:
+        return False
+
+
 class RewardAvailablePolicy(NoRewards):
     def reward_available(self, connection, upload_ids):
         return [True for _ in upload_ids]
@@ -252,15 +265,6 @@ def setup_config(setup_file: bool = False):
         yield tmpdir
 
 
-def _assert_no_file_saved(document_id=None):
-    if os.path.exists(TEST_FOLDER):
-        if document_id is None:
-            assert len(os.listdir(TEST_FOLDER)) == 0
-        else:
-            with pytest.raises(FileNotFoundError):
-                cfg.files.file_handler.get_file(document_id)
-
-
 def _file_is_min_pdf(document_id=DOCUMENT_0):
     with open(MINIMAL_PDF, 'rb') as file:
         min_pdf = file.read()
@@ -346,7 +350,7 @@ def test_upload_basic(graphql_client):
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "EMPTY_TAG"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0], [EXAMINER_0]
@@ -357,10 +361,7 @@ def test_upload_basic(graphql_client):
         assert result["document"]["type"] == "ORAL_EXAM"
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False
-        path = cfg.files.file_handler._path(
-            result["document"]["id"]
-        )
-        assert os.path.exists(path)
+        assert _file_exists(result["document"]["id"])
 
         response = upload_query_by_tag(
             graphql_client,
@@ -382,10 +383,7 @@ def test_upload_basic(graphql_client):
         result = response.data["createUploadForTag"]
         assert result["tag"] == "abc"
         assert result["document"]["type"] == "WRITTEN_EXAM"
-        path = cfg.files.file_handler._path(
-            result["document"]["id"]
-        )
-        assert os.path.exists(path)
+        assert _file_exists(result["document"]["id"])
 
 
 def test_missing_id(graphql_client):
@@ -397,7 +395,7 @@ def test_missing_id(graphql_client):
         response = upload_query_by_tag(graphql_client, [LECTURE_0], [])
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_invalid_or_duplicate_id(graphql_client):
@@ -442,7 +440,7 @@ def test_invalid_or_duplicate_id(graphql_client):
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(new_id)
         assert error["dataKind"] == DataKind.EXAMINER.name
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_invalid_type(graphql_client):
@@ -454,7 +452,7 @@ def test_invalid_type(graphql_client):
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "INVALID_TYPE_FOR_UPLOAD"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_REEXAM",
@@ -477,7 +475,7 @@ def test_invalid_file(graphql_client):
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "PDF_PROCESSING"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_string_size_exceeded(graphql_client):
@@ -490,7 +488,7 @@ def test_string_size_exceeded(graphql_client):
         assert (
             error["maximumNumChars"] >= 100 and error["maximumNumChars"] < 1000
         )
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_io_error(graphql_client):
@@ -556,14 +554,14 @@ def test_by_deposit(graphql_client):
         error = response.data["createUploadForDeposit"]
         assert error["errorCode"] == "INVALID_ID"
         assert error["dataKind"] == DataKind.DEPOSIT.name
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = upload_query_by_deposit(
             graphql_client, [LECTURE_0, LECTURE_0], [EXAMINER_0], DEPOSIT_0
         )
         error = response.data["createUploadForDeposit"]
         assert error["errorCode"] == "DUPLICATE_ID"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = upload_query_by_deposit(
             graphql_client, [LECTURE_0], [EXAMINER_0], DEPOSIT_0
@@ -572,10 +570,7 @@ def test_by_deposit(graphql_client):
         assert result["tag"] == "test_tag"
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False
-        path = cfg.files.file_handler._path(
-            result["document"]["id"]
-        )
-        assert os.path.exists(path)
+        assert _file_exists(result["document"]["id"])
 
         response = upload_query_by_deposit(
             graphql_client, [LECTURE_0], [EXAMINER_0], DEPOSIT_0
@@ -728,16 +723,14 @@ def test_update_data_basic(graphql_client):
         assert document["id"] == str(DOCUMENT_0)
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
-        path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path) and not _file_is_min_pdf()
+        assert _file_exists(document["id"]) and not _file_is_min_pdf()
 
         response = update_data_query(graphql_client, UPLOAD_0, filepath=None)
         result = response.data["updateUploadData"]
         document = result["document"]
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
-        path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path) and not _file_is_min_pdf()
+        assert _file_exists(document["id"]) and not _file_is_min_pdf()
 
         response = update_data_query_no_data(
             graphql_client, UPLOAD_1, filepath=MEDIUM_PDF
@@ -747,8 +740,9 @@ def test_update_data_basic(graphql_client):
         assert result["tag"] == "u1"
         assert result["state"] == "PENDING"
         assert document["id"] == str(DOCUMENT_1)
-        path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path) and not _file_is_min_pdf(DOCUMENT_1)
+        assert (
+            _file_exists(document["id"]) and not _file_is_min_pdf(DOCUMENT_1)
+        )
 
         response = update_data_query(
             graphql_client,
@@ -1148,7 +1142,7 @@ def test_delete_upload(graphql_client):
         response = _delete_upload_query(graphql_client, upload_id)
         result = response.data["deleteUpload"]
         assert result["id"] == upload_id
-        _assert_no_file_saved(document_id)
+        assert not _file_exists(document_id)
 
         response = _delete_upload_query(graphql_client, UPLOAD_0)
         error = response.data["deleteUpload"]

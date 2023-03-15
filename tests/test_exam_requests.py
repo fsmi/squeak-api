@@ -48,6 +48,19 @@ class DocumentTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
+def _file_exists(document_id=None) -> bool:
+    if not os.path.exists(TEST_FOLDER):
+        return False
+    if document_id is None:
+        return len(os.listdir(TEST_FOLDER)) > 0
+
+    try:
+        cfg.files.file_handler.get_file(document_id)
+        return True
+    except FileNotFoundError:
+        return False
+
+
 @contextmanager
 def setup_config():
     with tempdir() as tmpdir, override_config(
@@ -219,7 +232,7 @@ def test_create_request_basic(graphql_client):
         assert document["examiners"] == [{"id": str(EXAMINER_0)}]
         assert document["public"] is False
         assert document["downloadable"] is False
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = _create_request_query(
             graphql_client, "TODO",
@@ -233,13 +246,7 @@ def test_create_request_basic(graphql_client):
         assert document["type"] == "WRITTEN_EXAM"
         assert document["public"] is True
         assert document["publicComment"] == "public"
-        path = cfg.files.file_handler._path(document["id"])
-        assert os.path.exists(path)
-
-
-def _assert_no_file_saved():
-    if os.path.exists(TEST_FOLDER):
-        assert len(os.listdir(TEST_FOLDER)) == 0
+        assert _file_exists(document["id"])
 
 
 def test_create_request_invalid_ids(graphql_client):
@@ -256,7 +263,7 @@ def test_create_request_invalid_ids(graphql_client):
         )
         error = response.data["createExamRequest"]
         assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
         response = _create_request_query(
             graphql_client, "NEW", [new_id], [EXAMINER_0]
@@ -279,7 +286,7 @@ def test_create_request_invalid_ids(graphql_client):
         )
         error = response.data["createExamRequest"]
         assert error["errorCode"] == "DUPLICATE_ID"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 def test_create_request_invalid_data(graphql_client):
@@ -331,7 +338,7 @@ def test_create_request_invalid_data(graphql_client):
         )
         error = response.data["createExamRequest"]
         assert error["errorCode"] == "PDF_PROCESSING"
-        _assert_no_file_saved()
+        assert not _file_exists()
 
 
 async def _update_request_state_query(request_id, state):
