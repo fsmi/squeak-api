@@ -11,6 +11,9 @@ from squeak_api.utils.general import new_tmp_path
 # maximum number of bytes that is read at once
 CHUNKSIZE = 64000000
 
+# A4 page size in pt
+A4_PAGE_SIZE = (595, 842)
+
 
 def process_pdf(
     input: IO[bytes], output_path_processed: str, output_path_original: str
@@ -68,3 +71,16 @@ def process_pdf(
 
     except PdfError:
         raise UserError(GeneralError("PDF_PROCESSING"))
+
+
+def reverse_pages(pdf_file: str) -> None:
+    """
+    Given a PDF file, inverts the order of the pages. If the PDF has an
+    unequal number of pages, an empty page is inserted as first page.
+    """
+
+    with pikepdf.open(pdf_file, allow_overwriting_input=True) as pdf:
+        if len(pdf.pages) % 2 == 1:
+            pdf.add_blank_page(page_size=A4_PAGE_SIZE)
+        pdf.pages.reverse()
+        pdf.save(pdf_file, linearize=True)

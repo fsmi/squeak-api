@@ -8,7 +8,7 @@ import pytest
 from squeak_api.error import FileTooLargeError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
-from squeak_api.files.pdf import process_pdf
+from squeak_api.files.pdf import process_pdf, reverse_pages
 from squeak_api.mutation_impl.common import FileBackup
 from squeak_api.utils.general import new_tmp_path
 
@@ -112,3 +112,12 @@ def test_file_backup():
             assert len(processed.pages) == 1
         with pikepdf.open(file_handler.get_file(id, ORIGINAL)) as original:
             assert len(original.pages) == 2
+
+
+def test_reverse_pages():
+    for file in MINIMAL_PDF, MEDIUM_PDF:
+        with new_tmp_path() as tmp_path:
+            shutil.copy(file, tmp_path)
+            reverse_pages(tmp_path)
+            with pikepdf.open(tmp_path) as pdf:
+                assert len(pdf.pages) == 2

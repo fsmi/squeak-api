@@ -425,6 +425,7 @@ class PrintingConfig:
     printer_connection: PrinterConnection
     frontpage_generator: FrontpageGenerator
     print_frontpage: bool
+    reverse_frontpage_orientation: bool
     print_billing: bool
 
     def __init__(
@@ -433,6 +434,7 @@ class PrintingConfig:
         printer_connection: PrinterConnection,
         frontpage_generator: FrontpageGenerator,
         print_frontpage: bool,
+        reverse_frontpage_orientation: bool,
         print_billing: bool,
     ):
         if print_billing and not print_frontpage:
@@ -443,6 +445,7 @@ class PrintingConfig:
         self.printer_connection = printer_connection
         self.frontpage_generator = frontpage_generator
         self.print_frontpage = print_frontpage
+        self.reverse_frontpage_orientation = reverse_frontpage_orientation
         self.print_billing = print_billing
 
     @staticmethod
@@ -460,6 +463,10 @@ class PrintingConfig:
             frontpage_generator=frontpage_generator,
             print_frontpage=bool_from_str(
                 s["print-frontpage"], "printing", "print-frontpage"
+            ),
+            reverse_frontpage_orientation=bool_from_str(
+                s["reverse-frontpage-orientation"], "printing",
+                "reverse-frontpage-orientation"
             ),
             print_billing=bool_from_str(
                 s["print-billing"], "printing", "print-billing"

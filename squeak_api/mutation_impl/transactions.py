@@ -24,6 +24,7 @@ from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               PriceError, StringTooLargeError, UserError,
                               map_error, possible_errors)
+from squeak_api.files.pdf import reverse_pages
 from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
 from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               UploadState)
@@ -561,6 +562,8 @@ def print_documents(
                 cfg.printing.frontpage_generator.create_frontpage(
                     tag, fp_path, billing
                 )
+                if cfg.printing.reverse_frontpage_orientation:
+                    reverse_pages(fp_path)
 
             connection.commit()
 
