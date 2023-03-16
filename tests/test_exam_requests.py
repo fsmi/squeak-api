@@ -15,6 +15,7 @@ from squeak_api.database import (document_examiner, document_lecture,
                                  faculties, lectures)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
+from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
@@ -48,14 +49,14 @@ class DocumentTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
-def _file_exists(document_id=None) -> bool:
+def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
     if not os.path.exists(TEST_FOLDER):
         return False
     if document_id is None:
         return len(os.listdir(TEST_FOLDER)) > 0
 
     try:
-        cfg.files.file_handler.get_file(document_id)
+        cfg.files.file_handler.get_file(document_id, suffix)
         return True
     except FileNotFoundError:
         return False
@@ -247,6 +248,7 @@ def test_create_request_basic(graphql_client):
         assert document["public"] is True
         assert document["publicComment"] == "public"
         assert _file_exists(document["id"])
+        assert _file_exists(document["id"], ORIGINAL)
 
 
 def test_create_request_invalid_ids(graphql_client):

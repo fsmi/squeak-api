@@ -14,7 +14,7 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
-from squeak_api import cfg, database
+from squeak_api import database
 from squeak_api.context import GQLContext
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
                                  lecture_alias, lectures, order_document,
@@ -404,7 +404,7 @@ async def delete_document(
 
             # We don't explicitly handle errors at file deletion. In doubt,
             # the file can be garbage collected later.
-            cfg.files.file_handler.delete_file(document_id)
+            cleanup_document(document_id)
             return result
 
         except Exception as e:

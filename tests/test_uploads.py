@@ -19,6 +19,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  uploads)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
+from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.order import UploadState, UploadStateInput
 from squeak_api.permission import Permission
@@ -112,14 +113,14 @@ class UploadTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
-def _file_exists(document_id=None) -> bool:
+def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
     if not os.path.exists(TEST_FOLDER):
         return False
     if document_id is None:
         return len(os.listdir(TEST_FOLDER)) > 0
 
     try:
-        cfg.files.file_handler.get_file(document_id)
+        cfg.files.file_handler.get_file(document_id, suffix)
         return True
     except FileNotFoundError:
         return False
@@ -362,6 +363,7 @@ def test_upload_basic(graphql_client):
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False
         assert _file_exists(result["document"]["id"])
+        assert _file_exists(result["document"]["id"], ORIGINAL)
 
         response = upload_query_by_tag(
             graphql_client,
@@ -384,6 +386,7 @@ def test_upload_basic(graphql_client):
         assert result["tag"] == "abc"
         assert result["document"]["type"] == "WRITTEN_EXAM"
         assert _file_exists(result["document"]["id"])
+        assert _file_exists(result["document"]["id"], ORIGINAL)
 
 
 def test_missing_id(graphql_client):
@@ -571,6 +574,7 @@ def test_by_deposit(graphql_client):
         assert result["document"]["public"] is False
         assert result["document"]["downloadable"] is False
         assert _file_exists(result["document"]["id"])
+        assert _file_exists(result["document"]["id"], ORIGINAL)
 
         response = upload_query_by_deposit(
             graphql_client, [LECTURE_0], [EXAMINER_0], DEPOSIT_0
@@ -723,14 +727,22 @@ def test_update_data_basic(graphql_client):
         assert document["id"] == str(DOCUMENT_0)
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
-        assert _file_exists(document["id"]) and not _file_is_min_pdf()
+        assert (
+            _file_exists(document["id"])
+            and _file_exists(document["id"], ORIGINAL)
+            and not _file_is_min_pdf()
+        )
 
         response = update_data_query(graphql_client, UPLOAD_0, filepath=None)
         result = response.data["updateUploadData"]
         document = result["document"]
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
-        assert _file_exists(document["id"]) and not _file_is_min_pdf()
+        assert (
+            _file_exists(document["id"])
+            and _file_exists(document["id"], ORIGINAL)
+            and not _file_is_min_pdf()
+        )
 
         response = update_data_query_no_data(
             graphql_client, UPLOAD_1, filepath=MEDIUM_PDF
@@ -741,7 +753,9 @@ def test_update_data_basic(graphql_client):
         assert result["state"] == "PENDING"
         assert document["id"] == str(DOCUMENT_1)
         assert (
-            _file_exists(document["id"]) and not _file_is_min_pdf(DOCUMENT_1)
+            _file_exists(document["id"])
+            and _file_exists(document["id"], ORIGINAL)
+            and not _file_is_min_pdf(DOCUMENT_1)
         )
 
         response = update_data_query(
@@ -777,6 +791,7 @@ def test_update_data_missing_id(graphql_client):
         )
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+        assert _file_is_min_pdf()
 
         response = update_data_query(
             graphql_client, UPLOAD_0, [LECTURE_0], [], filepath=MINIMAL_PDF
@@ -1143,6 +1158,7 @@ def test_delete_upload(graphql_client):
         result = response.data["deleteUpload"]
         assert result["id"] == upload_id
         assert not _file_exists(document_id)
+        assert not _file_exists(document_id, ORIGINAL)
 
         response = _delete_upload_query(graphql_client, UPLOAD_0)
         error = response.data["deleteUpload"]

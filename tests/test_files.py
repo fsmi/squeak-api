@@ -2,17 +2,21 @@ import os
 import shutil
 import uuid
 
+import pikepdf
 import pytest
 
 from squeak_api.error import FileTooLargeError, UserError
+from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.files.pdf import process_pdf
+from squeak_api.mutation_impl.common import FileBackup
 from squeak_api.utils.general import new_tmp_path
 
 from .utils.config import override_config
 from .utils.general import tempdir
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
+MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
 TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
 
 
@@ -56,13 +60,55 @@ def test_get_url():
 
 
 def test_process_pdf():
-    with new_tmp_path() as tmp_path, open(MINIMAL_PDF, "rb") as pdf:
-        assert process_pdf(pdf, tmp_path) == 1
+    with (
+        new_tmp_path() as tmp_path,
+        new_tmp_path() as orig,
+        open(MINIMAL_PDF, "rb") as pdf,
+    ):
+        assert process_pdf(pdf, tmp_path, orig) == 1
         assert os.path.exists(MINIMAL_PDF)
+        with (
+            open(MINIMAL_PDF, "rb") as pdf,
+            open(orig, "rb") as original,
+        ):
+            expected = pdf.read()
+            result = original.read()
+            assert expected == result
 
-    with new_tmp_path() as tmp_path, open(MINIMAL_PDF, "rb") as pdf:
+    with (
+        new_tmp_path() as tmp_path,
+        new_tmp_path() as orig,
+        open(MINIMAL_PDF, "rb") as pdf,
+    ):
         with override_config({
             "files.max_size": 0,
         }), pytest.raises(UserError) as e:
-            process_pdf(pdf, tmp_path)
+            process_pdf(pdf, tmp_path, orig)
         assert isinstance(e.value.error, FileTooLargeError)
+
+
+def test_file_backup():
+    file_handler = DefaultFileHandler(
+        {"file-path": ".", "media-base-url": "test"}
+    )
+    with tempdir(), override_config("files.file_handler", file_handler):
+        id = uuid.uuid4()
+        shutil.copy(MINIMAL_PDF, "tmp.pdf")
+        file_handler.set_file(id, "tmp.pdf")
+        shutil.copy(MEDIUM_PDF, "tmp.pdf")
+        file_handler.set_file(id, "tmp.pdf", ORIGINAL)
+        old_files = FileBackup(id)
+        old_files.register_backup()
+
+        shutil.copy(MEDIUM_PDF, "tmp.pdf")
+        file_handler.set_file(id, "tmp.pdf")
+        # test that older backup takes precedence
+        old_files.register_backup_for_suffix(PROCESSED)
+        shutil.copy(MINIMAL_PDF, "tmp.pdf")
+        file_handler.set_file(id, "tmp.pdf", ORIGINAL)
+
+        old_files.restore()
+        with pikepdf.open(file_handler.get_file(id)) as processed:
+            assert len(processed.pages) == 1
+        with pikepdf.open(file_handler.get_file(id, ORIGINAL)) as original:
+            assert len(original.pages) == 2

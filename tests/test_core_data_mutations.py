@@ -15,6 +15,7 @@ from squeak_api.database import (document_examiner, document_lecture,
                                  lecture_alias, lectures, order_document,
                                  orders)
 from squeak_api.error import DataKind
+from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.files.pdf import process_pdf
 from squeak_api.permission import Permission
@@ -148,14 +149,14 @@ class DocumentTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
-def _file_exists(document_id=None) -> bool:
+def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
     if not os.path.exists(TEST_FOLDER):
         return False
     if document_id is None:
         return len(os.listdir(TEST_FOLDER)) > 0
 
     try:
-        cfg.files.file_handler.get_file(document_id)
+        cfg.files.file_handler.get_file(document_id, suffix)
         return True
     except FileNotFoundError:
         return False
@@ -168,11 +169,15 @@ def setup_config(setup_file: bool = False):
     ):
         if setup_file:
             with open(MINIMAL_PDF, 'rb') as file:
-                process_pdf(file, PROCESSED_FILE)
+                process_pdf(file, PROCESSED_FILE, "original.pdf")
             with open(PROCESSED_FILE, 'rb') as file:
                 data = file.read()
                 cfg.files.file_handler.set_file(DOCUMENT_0, data)
                 cfg.files.file_handler.set_file(DOCUMENT_3, data)
+            with open(MINIMAL_PDF, 'rb') as file:
+                data = file.read()
+                cfg.files.file_handler.set_file(DOCUMENT_0, data, ORIGINAL)
+                cfg.files.file_handler.set_file(DOCUMENT_3, data, ORIGINAL)
         yield tmpdir
 
 
@@ -943,14 +948,21 @@ def test_create_document_basic(graphql_client):
         assert result["public"] is True
         assert result["downloadable"] is True
         assert _file_exists(result["id"])
+        assert _file_exists(result["id"], ORIGINAL)
 
 
 def _file_is_processed_pdf(document_id=DOCUMENT_0):
-    with open(PROCESSED_FILE, 'rb') as file:
+    with open(PROCESSED_FILE, 'rb') as file, open(MINIMAL_PDF, 'rb') as pdf:
         estimated = len(file.read())
         actual = len(cfg.files.file_handler.get_file(document_id).read())
         # the pdf processing is not idempotent, thus we only compare the size
-        return 0.9 * estimated <= actual and actual <= 1.1 * estimated
+        processed_is_correct = (
+            0.9 * estimated <= actual and actual <= 1.1 * estimated
+        )
+        original_is_correct = cfg.files.file_handler.get_file(
+            document_id, ORIGINAL
+        ).read() == pdf.read()
+        return processed_is_correct and original_is_correct
 
 
 def test_create_document_invalid_ids(graphql_client):
@@ -1302,12 +1314,14 @@ def test_update_document_file(graphql_client):
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
         assert not _file_exists(DOCUMENT_0)
+        assert not _file_exists(DOCUMENT_0, ORIGINAL)
 
         # evil test to check whether orphaned files can be created
         class FailAfterSetFileHandler(DocumentTestFileHandler):
-            def set_file(self, id, input) -> None:
-                super().set_file(id, input)
-                raise RuntimeError()
+            def set_file(self, id, input, suffix=PROCESSED) -> None:
+                super().set_file(id, input, suffix)
+                if suffix == ORIGINAL:
+                    raise RuntimeError()
 
         with override_config("files.file_handler", FailAfterSetFileHandler()):
             response = _update_file_query(
@@ -1315,6 +1329,7 @@ def test_update_document_file(graphql_client):
             )
             assert response.data is None
             assert not _file_exists(DOCUMENT_0)
+            assert not _file_exists(DOCUMENT_0, ORIGINAL)
 
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
         result = response.data["updateDocumentFile"]
@@ -1424,6 +1439,7 @@ async def test_delete_document(graphql_client):
         result = response.data["deleteDocument"]
         assert result["id"] == document_id
         assert not _file_exists(document_id)
+        assert not _file_exists(document_id, ORIGINAL)
 
         response = await _delete_document_query(document_id)
         error = response.data["deleteDocument"]
@@ -1442,6 +1458,7 @@ async def test_delete_document(graphql_client):
         result = response.data["deleteDocument"]
         assert result["id"] == str(DOCUMENT_3)
         assert not _file_exists(DOCUMENT_3)
+        assert not _file_exists(DOCUMENT_3, ORIGINAL)
 
         response = await _delete_document_query(document_id)
         error = response.data["deleteDocument"]

@@ -14,7 +14,7 @@ from squeak_api.database import (Table, document_examiner, document_lecture,
 from squeak_api.document import (DocumentInput, DocumentUpdateInput,
                                  RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
-from squeak_api.files import PROCESSED
+from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.pdf import process_pdf
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.general import new_tmp_path
@@ -38,12 +38,15 @@ class FileBackup:
         assert self.document_id is not None
         if suffix not in self.backups:
             try:
-                with cfg.files.file_handler.get_file(self.document_id) as file:
+                with cfg.files.file_handler.get_file(
+                    self.document_id, suffix
+                ) as file:
                     self.backups[suffix] = file.read()
             except FileNotFoundError:
                 self.backups[suffix] = None
 
     def register_backup(self) -> None:
+        self.register_backup_for_suffix(ORIGINAL)
         self.register_backup_for_suffix(PROCESSED)
 
     def restore(self) -> None:
@@ -79,10 +82,10 @@ def insert_document_with_file(
     .. _link: https://www.starlette.io/requests/#request-files
     """
 
-    with new_tmp_path() as filepath:
+    with new_tmp_path() as result, new_tmp_path() as original:
         num_pages = 0
         if file:
-            num_pages = process_pdf(file.file, filepath)
+            num_pages = process_pdf(file.file, result, original)
 
         stmt = documents.insert().values(
             **data.to_db(),
@@ -95,7 +98,8 @@ def insert_document_with_file(
         )
 
         if file:
-            cfg.files.file_handler.set_file(document_id, filepath)
+            cfg.files.file_handler.set_file(document_id, result)
+            cfg.files.file_handler.set_file(document_id, original, ORIGINAL)
         assert isinstance(document_id, UUID)
         return DocumentId(document_id)
 
@@ -126,9 +130,10 @@ def update_document_file_impl(
     document_id: DocumentId,
     file: Optional[Upload],
 ) -> None:
+    file_handler = cfg.files.file_handler
     if file is not None:
-        with new_tmp_path() as filepath:
-            num_pages = process_pdf(file.file, filepath)
+        with new_tmp_path() as result, new_tmp_path() as original:
+            num_pages = process_pdf(file.file, result, original)
             stmt = documents.update().where(
                 documents.c.document_id == document_id
             ).values(
@@ -138,7 +143,8 @@ def update_document_file_impl(
             )
             connection.execute(stmt)
             old_files.register_backup()
-            cfg.files.file_handler.set_file(document_id, filepath)
+            file_handler.set_file(document_id, result)
+            file_handler.set_file(document_id, original, ORIGINAL)
     else:
         stmt = (
             documents.update()
@@ -147,7 +153,8 @@ def update_document_file_impl(
         )
         connection.execute(stmt)
         old_files.register_backup()
-        cfg.files.file_handler.delete_file(document_id)
+        file_handler.delete_file(document_id)
+        file_handler.delete_file(document_id, ORIGINAL)
 
 
 def delete_document_impl(
@@ -217,3 +224,4 @@ def set_document_is_public(
 def cleanup_document(document_id: Optional[DocumentId]) -> None:
     if document_id:
         cfg.files.file_handler.delete_file(document_id)
+        cfg.files.file_handler.delete_file(document_id, ORIGINAL)

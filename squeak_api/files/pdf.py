@@ -1,4 +1,3 @@
-import io
 import subprocess
 from typing import BinaryIO
 
@@ -13,32 +12,41 @@ from squeak_api.utils.general import new_tmp_path
 CHUNKSIZE = 64000000
 
 
-def process_pdf(input: BinaryIO, output_path: str) -> int:
-    """Linearizes and cleans the pdf and returns the number of pages."""
+def process_pdf(
+    input: BinaryIO, output_path_processed: str, output_path_original: str
+) -> int:
+    """
+    Linearizes and cleans the pdf and returns the number of pages.
+
+    The result is written to `output_path_processed` and the original file is
+    written to `output_path_original`.
+    Note: Both files might contain data even if an error is raised, thus
+    cleanup is required (e.g. by using `new_tmp_path`).
+    """
 
     # read the input in chunks so we don't need an unnecessarily large buffer
     current_size = 0
-    chunks = []
-    while current_size <= cfg.files.max_size:
-        chunk = input.read(
-            min(cfg.files.max_size + 1 - current_size, CHUNKSIZE)
-        )
-        if len(chunk) == 0:
-            break
-        else:
-            chunks.append(chunk)
-            current_size += len(chunk)
+    with open(output_path_original, "wb") as original:
+        while current_size <= cfg.files.max_size:
+            chunk = input.read(
+                min(cfg.files.max_size + 1 - current_size, CHUNKSIZE)
+            )
+            if len(chunk) == 0:
+                break
+            else:
+                original.write(chunk)
+                current_size += len(chunk)
 
     # check size
     if current_size > cfg.files.max_size:
-        raise UserError(
-            FileTooLargeError(cfg.files.max_size_as_kilobyte())
-        )
+        raise UserError(FileTooLargeError(cfg.files.max_size_as_kilobyte()))
 
     # process the pdf
-    stream = io.BytesIO(b''.join(chunks))
     try:
-        with pikepdf.open(stream) as pdf, new_tmp_path() as tmp_path:
+        with (
+            new_tmp_path() as tmp_path,
+            pikepdf.open(output_path_original) as pdf,
+        ):
             pdf.flatten_annotations("all")
             pdf.save(tmp_path, linearize=True)
 
@@ -48,7 +56,7 @@ def process_pdf(input: BinaryIO, output_path: str) -> int:
                 "-sPAPERSIZE=a4", "-dFitPage",
                 # optimize output resolution for printing
                 "-sDEVICE=pdfwrite", "-dPDFSETTINGS=/printer",
-                f"-sOutputFile={output_path}",
+                f"-sOutputFile={output_path_processed}",
                 "-f",  tmp_path,
             ]
             result = subprocess.run(gs_args)

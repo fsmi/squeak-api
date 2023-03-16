@@ -255,7 +255,7 @@ async def delete_upload(
 
             # We don't explicitly handle errors at file deletion. In doubt,
             # the file can be garbage collected later.
-            cfg.files.file_handler.delete_file(document.id)
+            cleanup_document(document.id)
             return result
 
         except Exception as e:
