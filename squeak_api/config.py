@@ -392,6 +392,9 @@ class FilesConfig:
     #: maximum accepted file size (in bytes)
     max_size: int
 
+    #: maximum accepted file size for uploads (in bytes)
+    max_size_public_upload: int
+
     #: path for temporary files
     tmp_path: str
 
@@ -405,18 +408,17 @@ class FilesConfig:
         self,
         *,
         max_size: int,
+        max_size_public_upload: int,
         tmp_path: str,
         file_handler: FileHandler,
         xsendfile: Optional[XSendfileConfig],
     ):
         check_value_non_empty(tmp_path, "files", "tmp-path")
         self.max_size = max_size
+        self.max_size_public_upload = max_size_public_upload
         self.tmp_path = tmp_path
         self.file_handler = file_handler
         self.xsendfile = xsendfile
-
-    def max_size_as_kilobyte(self) -> int:
-        return self.max_size // 1000
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> FilesConfig:
@@ -433,6 +435,10 @@ class FilesConfig:
 
         return FilesConfig(
             max_size=1000 * int(s["max-size"]),
+            max_size_public_upload=1000 * int(
+                # default to max-size if no value is provided
+                s.get("max-size-public-upload", s["max-size"])
+            ),
             tmp_path=s["tmp-path"],
             file_handler=file_handler,
             xsendfile=xsendfile,

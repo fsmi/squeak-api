@@ -14,7 +14,7 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
-from squeak_api import database
+from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (documents, examiners, insert_if_not_empty,
                                  lecture_alias, lectures, order_document,
@@ -315,7 +315,9 @@ def create_document(
     with database.connect() as connection:
         document_id = None
         try:
-            document_id = insert_document_with_file(connection, data, file)
+            document_id = insert_document_with_file(
+                connection, data, file, cfg.files.max_size
+            )
             result = _read_document_from_db(connection, document_id)
             connection.commit()
             return result
@@ -361,7 +363,9 @@ def update_document_file(
     with database.connect() as connection:
         old_files = FileBackup(document_id)
         try:
-            update_document_file_impl(connection, old_files, document_id, file)
+            update_document_file_impl(
+                connection, old_files, document_id, file, cfg.files.max_size
+            )
             result = _read_document_from_db(connection, document_id)
             connection.commit()
             return result

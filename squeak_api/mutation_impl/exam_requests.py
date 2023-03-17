@@ -45,7 +45,9 @@ def create_exam_request(
         document_id = None
         try:
             _check_type_is_valid_for_request(data.type)
-            document_id = insert_document_with_file(connection, data, file)
+            document_id = insert_document_with_file(
+                connection, data, file, cfg.files.max_size
+            )
 
             stmt = (
                 exam_requests.insert()

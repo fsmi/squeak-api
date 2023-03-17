@@ -76,6 +76,7 @@ def insert_document_with_file(
     connection: Connection,
     data: Union[DocumentInput, RestrictedDocumentInput],
     file: Optional[Upload],
+    max_file_size: int,
 ) -> DocumentId:
     """
     Note: Using an ASGI server, the runtime type for the Upload scalar is
@@ -88,7 +89,7 @@ def insert_document_with_file(
     with new_tmp_path() as result, new_tmp_path() as original:
         num_pages = 0
         if file:
-            num_pages = process_pdf(file.file, result, original)
+            num_pages = process_pdf(file.file, result, original, max_file_size)
 
         stmt = documents.insert().values(
             **data.to_db(), num_pages=num_pages
@@ -133,11 +134,12 @@ def update_document_file_impl(
     old_files: FileBackup,
     document_id: DocumentId,
     file: Optional[Upload],
+    max_file_size: int,
 ) -> None:
     file_handler = cfg.files.file_handler
     if file is not None:
         with new_tmp_path() as result, new_tmp_path() as original:
-            num_pages = process_pdf(file.file, result, original)
+            num_pages = process_pdf(file.file, result, original, max_file_size)
             stmt = documents.update().where(
                 documents.c.document_id == document_id
             ).values(

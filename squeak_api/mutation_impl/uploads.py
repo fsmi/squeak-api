@@ -89,7 +89,9 @@ def _create_upload(
         document_id = None
         try:
             _check_type_is_valid_for_upload(data.type)
-            document_id = insert_document_with_file(connection, data, file)
+            document_id = insert_document_with_file(
+                connection, data, file, cfg.files.max_size_public_upload
+            )
 
             stmt = uploads.insert().values(
                 document_id=document_id,
@@ -151,7 +153,8 @@ def update_upload_data(
             if file is not None:
                 # preserve old file for error case
                 update_document_file_impl(
-                    connection, old_files, document_id, file
+                    connection, old_files, document_id, file,
+                    cfg.files.max_size_public_upload,
                 )
 
             result = _read_upload_from_db(connection, upload_id)

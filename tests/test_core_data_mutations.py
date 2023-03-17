@@ -171,7 +171,7 @@ def setup_config(setup_file: bool = False):
     ):
         if setup_file:
             with open(MINIMAL_PDF, 'rb') as file:
-                process_pdf(file, PROCESSED_FILE, "original.pdf")
+                process_pdf(file, PROCESSED_FILE, "original.pdf", 10000)
             with open(PROCESSED_FILE, 'rb') as file:
                 data = file.read()
                 cfg.files.file_handler.set_file(DOCUMENT_0, data)

@@ -65,7 +65,7 @@ def test_process_pdf():
         new_tmp_path() as orig,
         open(MINIMAL_PDF, "rb") as pdf,
     ):
-        assert process_pdf(pdf, tmp_path, orig) == 1
+        assert process_pdf(pdf, tmp_path, orig, 10000) == 1
         assert os.path.exists(MINIMAL_PDF)
         with (
             open(MINIMAL_PDF, "rb") as pdf,
@@ -80,10 +80,8 @@ def test_process_pdf():
         new_tmp_path() as orig,
         open(MINIMAL_PDF, "rb") as pdf,
     ):
-        with override_config({
-            "files.max_size": 0,
-        }), pytest.raises(UserError) as e:
-            process_pdf(pdf, tmp_path, orig)
+        with pytest.raises(UserError) as e:
+            process_pdf(pdf, tmp_path, orig, 0)
         assert isinstance(e.value.error, FileTooLargeError)
 
 

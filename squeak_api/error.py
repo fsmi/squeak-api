@@ -111,9 +111,9 @@ class FileTooLargeError(Error):
         """Maximum allowed file size in kilobytes."""
     )
 
-    def __init__(self, maximum_file_size: int):
+    def __init__(self, maximum_file_size_in_kb: int):
         super().__init__("FILE_TOO_LARGE")
-        self.maximum_file_size = maximum_file_size
+        self.maximum_file_size = maximum_file_size_in_kb
 
 
 @gql_type

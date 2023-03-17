@@ -682,7 +682,9 @@ def update_data_query_no_data(graphql_client, upload, filepath=None):
 
 
 def test_update_data_basic(graphql_client):
-    with setup_config(True), override_config({"files.max_size": 1000000}):
+    with setup_config(True), override_config({
+        "files.max_size_public_upload": 1000000
+    }):
         response = update_data_query_no_data(graphql_client, UPLOAD_0)
         result = response.data["updateUploadData"]
         document = result["document"]
@@ -880,7 +882,10 @@ def test_update_data_invalid_file(graphql_client):
         )
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "FILE_TOO_LARGE"
-        assert error["maximumFileSize"] == cfg.files.max_size_as_kilobyte()
+        assert (
+            error["maximumFileSize"]
+            == cfg.files.max_size_public_upload // 1000
+        )
 
         response = update_data_query(
             graphql_client,

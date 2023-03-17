@@ -4,7 +4,6 @@ from typing import IO
 import pikepdf
 from pikepdf import PdfError
 
-from squeak_api import cfg
 from squeak_api.error import FileTooLargeError, GeneralError, UserError
 from squeak_api.utils.general import new_tmp_path
 
@@ -16,13 +15,17 @@ A4_PAGE_SIZE = (595, 842)
 
 
 def process_pdf(
-    input: IO[bytes], output_path_processed: str, output_path_original: str
+    input: IO[bytes],
+    output_path_processed: str,
+    output_path_original: str,
+    max_file_size_in_byte: int,
 ) -> int:
     """
     Linearizes and cleans the pdf and returns the number of pages.
 
     The result is written to `output_path_processed` and the original file is
-    written to `output_path_original`.
+    written to `output_path_original`. Raises a `FileTooLargeError` if the
+    input file exceeds the specified maximum size.
     Note: Both files might contain data even if an error is raised, thus
     cleanup is required (e.g. by using `new_tmp_path`).
     """
@@ -30,9 +33,9 @@ def process_pdf(
     # read the input in chunks so we don't need an unnecessarily large buffer
     current_size = 0
     with open(output_path_original, "wb") as original:
-        while current_size <= cfg.files.max_size:
+        while current_size <= max_file_size_in_byte:
             chunk = input.read(
-                min(cfg.files.max_size + 1 - current_size, CHUNKSIZE)
+                min(max_file_size_in_byte + 1 - current_size, CHUNKSIZE)
             )
             if len(chunk) == 0:
                 break
@@ -41,8 +44,8 @@ def process_pdf(
                 current_size += len(chunk)
 
     # check size
-    if current_size > cfg.files.max_size:
-        raise UserError(FileTooLargeError(cfg.files.max_size_as_kilobyte()))
+    if current_size > max_file_size_in_byte:
+        raise UserError(FileTooLargeError(max_file_size_in_byte // 1000))
 
     # process the pdf
     try:
