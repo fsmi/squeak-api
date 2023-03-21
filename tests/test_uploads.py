@@ -1134,7 +1134,6 @@ def _delete_upload_query(graphql_client, id):
     return graphql_client.query(query=query)
 
 
-@pytest.mark.asyncio
 def test_delete_upload(graphql_client):
     with setup_config(True):
         response = upload_query_by_tag(

@@ -42,9 +42,6 @@ class Permission(Enum):
     UNDO_TRANSACTIONS = "UNDO_TRANSACTIONS"
     PRINT_DOCUMENTS = "PRINT_DOCUMENTS"
 
-    def __str__(self) -> str:
-        return self.value
-
 
 @strawberry.schema_directive(locations=[Location.FIELD_DEFINITION])
 class Access:
