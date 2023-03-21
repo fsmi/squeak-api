@@ -123,6 +123,7 @@ def create_document(
     num_pages: int = 1,
     published_on: Optional[datetime] = datetime.now(),
     downloadable: bool = False,
+    last_updated: datetime = datetime.now(),
     data={"solution": "none"},
 ):
     if not file_exists:
@@ -140,13 +141,14 @@ def create_document(
         "num_pages": num_pages,
         "published_on": published_on,
         "downloadable": downloadable,
+        "last_updated": last_updated,
         "data": data,
     }
 
 
 def create_deposit(
     deposit_id: UUID,
-    order_id: UUID,
+    order_id: Optional[UUID],
     user_identifier: str = "id",
     value: int = 500,
     created: datetime = datetime.now(),

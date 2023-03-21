@@ -45,7 +45,7 @@ __all__ += [
 cfg = Config()
 
 
-def initialize() -> None:
+def initialize(config: str = "config.cfg") -> None:
     # Enable most decimal traps
     #
     # Causes exceptions to be raised under certain conditions.
@@ -54,5 +54,5 @@ def initialize() -> None:
     decimal_context.traps = decimal.BasicContext.traps.copy()
     decimal_context.traps[decimal.Inexact] = True
 
-    cfg.initialize(__name__, "config.cfg")
+    cfg.initialize(__name__, config)
     database.initialize_connection(cfg.database.dsn)

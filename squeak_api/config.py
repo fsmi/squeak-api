@@ -68,6 +68,7 @@ class Config:
     accounting: AccountingConfig
     files: FilesConfig
     printing: PrintingConfig
+    cleanup: CleanupConfig
     auth: AuthConfig
 
     def __init__(self) -> None:
@@ -108,6 +109,7 @@ class Config:
         printing = PrintingConfig._parse(cfg)
         auth = AuthConfig._parse(cfg)
         printing = PrintingConfig._parse(cfg)
+        cleanup = CleanupConfig._parse(cfg)
 
         # Set config at the end, so that any parsing error will prevent the
         # config from being updated
@@ -121,6 +123,7 @@ class Config:
         self.printing = printing
         self.auth = auth
         self.printing = printing
+        self.cleanup = cleanup
         self._init = True
 
 
@@ -596,4 +599,49 @@ class AuthConfig:
             default_permissions=default_permissions,
             token_expiry=token_expiry,
             mapping=mapping
+        )
+
+
+@dataclass
+class CleanupConfig:
+    unvalidated_lectures: bool
+    unvalidated_examiners: bool
+
+    #: cleanup time in days after creation
+    deleted_deposits: int
+    pending_orders: int
+    non_public_documents: int
+    unreferenced_files: int
+
+    def __init__(
+        self, *,
+        unvalidated_lectures: bool,
+        unvalidated_examiners: bool,
+        deleted_deposits: int,
+        pending_orders: int,
+        non_public_documents: int,
+        unreferenced_files: int,
+    ):
+        self.unvalidated_lectures = unvalidated_lectures
+        self.unvalidated_examiners = unvalidated_examiners
+        self.deleted_deposits = deleted_deposits
+        self.pending_orders = pending_orders
+        self.non_public_documents = non_public_documents
+        self.unreferenced_files = unreferenced_files
+
+    @staticmethod
+    def _parse(cfg: ConfigParser) -> CleanupConfig:
+        s = cfg["cleanup"]
+
+        return CleanupConfig(
+            unvalidated_lectures=bool_from_str(
+                s["unvalidated-lectures"], "cleanup", "unvalidated-lectures"
+            ),
+            unvalidated_examiners=bool_from_str(
+                s["unvalidated-examiners"], "cleanup", "unvalidated-examiners"
+            ),
+            deleted_deposits=int(s["deleted-deposits"]),
+            pending_orders=int(s["pending-orders"]),
+            non_public_documents=int(s["non-public-documents"]),
+            unreferenced_files=int(s["unreferenced-files"]),
         )
