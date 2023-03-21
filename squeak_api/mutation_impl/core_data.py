@@ -311,12 +311,21 @@ async def delete_examiner(
 def create_document(
     data: DocumentInput, file: Optional[Upload]
 ) -> (Document | InvalidIdError | FileTooLargeError | GeneralError):
+    """
+    Note: Using an ASGI server, the runtime type for the Upload scalar is
+    `starlette.datastructures.UploadFile` (link_). It has a member `file` which
+    is a file-like object and can be passed to functions that expect a file.
+
+    .. _link: https://www.starlette.io/requests/#request-files
+    """
+
     check_upload_type(file)
     with database.connect() as connection:
         document_id = None
         try:
+            file_io = file.file if file else None
             document_id = insert_document_with_file(
-                connection, data, file, cfg.files.max_size
+                connection, data, file_io, cfg.files.max_size
             )
             result = _read_document_from_db(connection, document_id)
             connection.commit()
@@ -363,8 +372,9 @@ def update_document_file(
     with database.connect() as connection:
         old_files = FileBackup(document_id)
         try:
+            file_io = file.file if file else None
             update_document_file_impl(
-                connection, old_files, document_id, file, cfg.files.max_size
+                connection, old_files, document_id, file_io, cfg.files.max_size
             )
             result = _read_document_from_db(connection, document_id)
             connection.commit()

@@ -1,11 +1,10 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
-from typing import Dict, List, Optional, Union
+from typing import IO, Dict, List, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import and_, func, not_  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
-from strawberry.file_uploads import Upload
 
 from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
@@ -75,21 +74,13 @@ def delete_by_id(
 def insert_document_with_file(
     connection: Connection,
     data: Union[DocumentInput, RestrictedDocumentInput],
-    file: Optional[Upload],
+    file: Optional[IO[bytes]],
     max_file_size: int,
 ) -> DocumentId:
-    """
-    Note: Using an ASGI server, the runtime type for the Upload scalar is
-    `starlette.datastructures.UploadFile` (link_). It has a member `file` which
-    is a file-like object and can be passed to functions that expect a file.
-
-    .. _link: https://www.starlette.io/requests/#request-files
-    """
-
     with new_tmp_path() as result, new_tmp_path() as original:
         num_pages = 0
         if file:
-            num_pages = process_pdf(file.file, result, original, max_file_size)
+            num_pages = process_pdf(file, result, original, max_file_size)
 
         stmt = documents.insert().values(
             **data.to_db(), num_pages=num_pages
@@ -133,13 +124,13 @@ def update_document_file_impl(
     connection: Connection,
     old_files: FileBackup,
     document_id: DocumentId,
-    file: Optional[Upload],
+    file: Optional[IO[bytes]],
     max_file_size: int,
 ) -> None:
     file_handler = cfg.files.file_handler
     if file is not None:
         with new_tmp_path() as result, new_tmp_path() as original:
-            num_pages = process_pdf(file.file, result, original, max_file_size)
+            num_pages = process_pdf(file, result, original, max_file_size)
             stmt = documents.update().where(
                 documents.c.document_id == document_id
             ).values(
