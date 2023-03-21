@@ -3,14 +3,14 @@ This module defines the database schema that is expected by the application
 and provides utility functions related to the database.
 """
 import urllib.parse
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List
 
 import psycopg2  # type: ignore[import]
 import sqlalchemy  # type: ignore[import]
 import sqlalchemy.dialects.postgresql  # type: ignore[import]
 from sqlalchemy.engine.base import Connection, Engine  # type: ignore[import]
 from sqlalchemy.sql.functions import func  # type: ignore[import]
-from strawberry.extensions import Extension
+from strawberry.extensions import SchemaExtension
 
 _metadata = sqlalchemy.MetaData()
 
@@ -165,8 +165,9 @@ def update_if_not_empty(
         conn.execute(table.update(clause, values))
 
 
-class InitializeDBSchema(Extension):
+class InitializeDBSchema(SchemaExtension):
     """Ensures that the DB schema is available when a request is handled."""
 
-    def on_request_start(self) -> None:
+    def on_operation(self) -> Iterator[None]:
         _initialize_schema_lazy()
+        yield

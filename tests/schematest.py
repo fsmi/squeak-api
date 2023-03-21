@@ -4,12 +4,12 @@ import strawberry
 
 from squeak_api.document import OralExam, WrittenExam
 from squeak_api.schema import Mutation, Query
-from squeak_api.utils.mask_errors import MaskErrors
+from squeak_api.utils.mask_errors import MASK_ERRORS
 
 schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
     types=[WrittenExam, OralExam],
     # don't use the `InitializeDBSchema` extension
-    extensions=[MaskErrors],
+    extensions=[MASK_ERRORS],
 )

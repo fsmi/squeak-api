@@ -32,7 +32,7 @@ from .scalars import (AccountingPositionId, Cursor, CursorKind, DepositId,
                       UploadId)
 from .utils.db_filters import conjunction
 from .utils.gql_annotations import gql_field, gql_type
-from .utils.mask_errors import ExplicitError, MaskErrors
+from .utils.mask_errors import MASK_ERRORS, ExplicitError
 
 
 def _elementsAfterCursorClause(
@@ -798,5 +798,5 @@ schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
     types=[WrittenExam, OralExam, Permission],
-    extensions=[MaskErrors, InitializeDBSchema],
+    extensions=[MASK_ERRORS, InitializeDBSchema],
 )

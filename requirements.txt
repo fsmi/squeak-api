@@ -1,4 +1,4 @@
-strawberry-graphql >= 0.140.2
+strawberry-graphql >= 0.165.1
 starlette >= 0.17.1
 sqlalchemy >= 1.4.0
 pikepdf >= 4.2
