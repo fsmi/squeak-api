@@ -91,7 +91,10 @@ class Config:
         :param filenames: file or list of files to load user configuration from
         """
         cfg = ConfigParser()
-        with resources.open_text(import_name, "defaults.cfg") as defaults:
+        with resources.files(import_name).joinpath(
+            # for some reason, old mypy versions (wrongly) report an error here
+            "defaults.cfg"  # type: ignore[arg-type]
+        ).open("r") as defaults:
             cfg.read_file(defaults)
         cfg.read(filenames)
 

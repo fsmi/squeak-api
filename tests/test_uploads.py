@@ -3,7 +3,7 @@ import os
 import shutil
 import uuid
 from contextlib import contextmanager
-from importlib.resources import open_text
+from importlib import resources
 
 import pytest
 from starlette.testclient import TestClient
@@ -235,9 +235,11 @@ def graphql_client():
 def setup_config(setup_file: bool = False):
     with tempdir() as tmpdir:
         # write config
-        with open(os.path.join(tmpdir, "config.cfg"), "w") as f, open_text(
-            f"{__package__}.config", "test_uploads.cfg"
-        ) as config:
+        with open(os.path.join(tmpdir, "config.cfg"), "w") as f, (
+            resources.files(
+                f"{__package__}.config"
+            ).joinpath("test_uploads.cfg")
+        ).open("r") as config:
             shutil.copyfileobj(config, f)
         cfg.initialize("squeak_api", "config.cfg")
         if setup_file:

@@ -35,7 +35,9 @@ def test_asgi():
         # write config
         with (
             open(os.path.join(tmpdir, "config.cfg"), "w") as f,
-            resources.open_text(f"{__package__}.config", "minimal.cfg") as cfg,
+            resources.files(
+                f"{__package__}.config"
+            ).joinpath("minimal.cfg").open("r") as cfg,
         ):
             shutil.copyfileobj(cfg, f)
 
