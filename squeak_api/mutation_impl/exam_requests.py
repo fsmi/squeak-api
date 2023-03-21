@@ -45,9 +45,11 @@ def create_exam_request(
             _check_type_is_valid_for_request(data.type)
             document_id = insert_document_with_file(connection, data, file)
 
-            stmt = exam_requests.insert(
-                {"state": state.to_db_str(), "document_id": document_id}
-            ).returning(exam_requests.c.request_id)
+            stmt = (
+                exam_requests.insert()
+                .values(state=state.to_db_str(), document_id=document_id)
+                .returning(exam_requests.c.request_id)
+            )
             request_id = connection.execute(stmt).scalar_one()
             result = _read_exam_request_from_db(connection, request_id)
             connection.commit()
@@ -65,9 +67,10 @@ def update_exam_request_state(
 ) -> ExamRequest | InvalidIdError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = exam_requests.update(
-                exam_requests.c.request_id == request_id,
-                values={"state": state.to_db_str()},
+            stmt = (
+                exam_requests.update()
+                .where(exam_requests.c.request_id == request_id)
+                .values(state=state.to_db_str())
             )
             connection.execute(stmt)
 

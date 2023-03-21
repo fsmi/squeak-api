@@ -375,7 +375,7 @@ async def test_document_validated():
         @strawberry.field
         async def document(self, id: DocumentId) -> Document:
             with database.connect() as con:
-                stmt = documents.select(documents.c.document_id == id)
+                stmt = documents.select().where(documents.c.document_id == id)
                 row = con.execute(stmt).one()
                 return Document.from_db(row)
 

@@ -91,8 +91,10 @@ def _create_deposit_impl(
     accounting_position_id: AccountingPositionId,
 ) -> Transaction:
     value = cfg.pricing.price.per_oral_exam_deposit
-    stmt = deposits.insert(dict(data.to_db(), value=value.to_db())).returning(
-        deposits.c.deposit_id
+    stmt = (
+        deposits.insert()
+        .values(**data.to_db(), value=value.to_db())
+        .returning(deposits.c.deposit_id)
     )
     deposit_id = connection.execute(stmt).scalar_one()
     insert_if_not_empty(
@@ -231,14 +233,16 @@ def update_deposit(
                 connection, deposits,
                 deposits.c.deposit_id == deposit_id, data.to_db()
             )
-            stmt = select(
-                deposits.c.deposit_id,
-                deposits.c.user_identifier,
-                deposits.c.created,
-                deposits.c.value,
-                deposits.c.comment,
-            ).select_from(deposits).where(
-                deposits.c.deposit_id == deposit_id
+            stmt = (
+                select(
+                    deposits.c.deposit_id,
+                    deposits.c.user_identifier,
+                    deposits.c.created,
+                    deposits.c.value,
+                    deposits.c.comment,
+                )
+                .select_from(deposits)
+                .where(deposits.c.deposit_id == deposit_id)
             )
             result = Deposit.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -284,9 +288,10 @@ def return_deposit(
                     raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
 
                 # apply the update to the upload
-                stmt = uploads.update(
-                    uploads.c.upload_id == upload_id,
-                    values={"deposit_available": False},
+                stmt = (
+                    uploads.update()
+                    .where(uploads.c.upload_id == upload_id)
+                    .values(deposit_available=False)
                 )
                 connection.execute(stmt)
 
@@ -304,13 +309,15 @@ def return_deposit(
                 raise UserError(GeneralError("DEPOSIT_RETURN_INVALID"))
 
             # apply the update to the deposit
-            stmt = deposits.update(
-                deposits.c.deposit_id == deposit_id,
-                values={"deleted": True},
-            ).returning(
-                deposits.c.value,
-                deposits.c.order_id,
-                deposits.c.user_identifier,
+            stmt = (
+                deposits.update()
+                .where(deposits.c.deposit_id == deposit_id)
+                .values(deleted=True)
+                .returning(
+                    deposits.c.value,
+                    deposits.c.order_id,
+                    deposits.c.user_identifier,
+                )
             )
 
             row = connection.execute(stmt).one()
@@ -373,9 +380,10 @@ def payout_reward(
                 raise UserError(GeneralError("REWARD_INVALID"))
 
             # apply the update to the upload
-            stmt = uploads.update(
-                uploads.c.upload_id == upload_id,
-                values={"reward_available": False},
+            stmt = (
+                uploads.update()
+                .where(uploads.c.upload_id == upload_id)
+                .values(reward_available=False)
             )
             connection.execute(stmt)
 
@@ -426,9 +434,9 @@ def print_documents(
     with database.connect() as connection, new_tmp_path() as fp_path:
         # check that the accounting position is available for the printer
         stmt = (
-            select(func.count()).select_from(
-                printer_accounting_position
-            ).where(
+            select(func.count())
+            .select_from(printer_accounting_position)
+            .where(
                 printer_accounting_position.c.printer_id == printer_id,
                 printer_accounting_position.c.accounting_position_id
                 == accounting_position_id,

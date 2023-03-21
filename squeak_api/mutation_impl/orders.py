@@ -35,11 +35,15 @@ def create_order(
 ) -> Order | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = orders.insert({"user_identifier": tag}).returning(
-                orders.c.order_id,
-                orders.c.user_identifier,
-                orders.c.state,
-                orders.c.created,
+            stmt = (
+                orders.insert()
+                .values(user_identifier=tag)
+                .returning(
+                    orders.c.order_id,
+                    orders.c.user_identifier,
+                    orders.c.state,
+                    orders.c.created,
+                )
             )
             row = connection.execute(stmt).one()
             insert_if_not_empty(
@@ -98,10 +102,10 @@ async def delete_order(
             # load data so that the order can be returned after deletion
             await result.load_eagerly(info.context)
 
-            connection.execute(order_document.delete(
+            connection.execute(order_document.delete().where(
                 order_document.c.order_id == order_id
             ))
-            connection.execute(orders.delete(
+            connection.execute(orders.delete().where(
                 orders.c.order_id == order_id
             ))
             connection.commit()
@@ -115,9 +119,7 @@ async def delete_order(
             )
 
 
-def _read_order_from_db(
-    connection: Connection, order_id: OrderId
-) -> Order:
+def _read_order_from_db(connection: Connection, order_id: OrderId) -> Order:
     stmt = (
         select(
             orders.c.order_id,

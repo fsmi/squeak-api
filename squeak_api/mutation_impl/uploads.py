@@ -89,14 +89,12 @@ def _create_upload(
             _check_type_is_valid_for_upload(data.type)
             document_id = insert_document_with_file(connection, data, file)
 
-            stmt = uploads.insert(
-                {
-                    "document_id": document_id,
-                    "deposit_id": deposit,
-                    "user_identifier": tag,
-                    "deposit_available": True,
-                    "reward_available": True,
-                }
+            stmt = uploads.insert().values(
+                document_id=document_id,
+                deposit_id=deposit,
+                user_identifier=tag,
+                deposit_available=True,
+                reward_available=True,
             ).returning(uploads.c.upload_id)
             upload_id = connection.execute(stmt).scalar_one()
             result = _read_upload_from_db(connection, upload_id)
@@ -137,9 +135,10 @@ def update_upload_data(
                 return GeneralError("UPLOAD_ALREADY_PUBLISHED")
 
             # update state
-            stmt = uploads.update(
-                uploads.c.upload_id == upload_id,
-                values={"state": UploadState.PENDING.to_db_str()},
+            stmt = (
+                uploads.update()
+                .where(uploads.c.upload_id == upload_id)
+                .values(state=UploadState.PENDING.to_db_str())
             )
             connection.execute(stmt)
 
@@ -188,9 +187,10 @@ def _update_upload_assignment(
 ) -> DocumentUpload | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = uploads.update(
-                uploads.c.upload_id == upload_id,
-                values={"user_identifier": tag, "deposit_id": deposit},
+            stmt = (
+                uploads.update()
+                .where(uploads.c.upload_id == upload_id)
+                .values(user_identifier=tag, deposit_id=deposit)
             )
             connection.execute(stmt)
             result = _read_upload_from_db(connection, upload_id)

@@ -26,7 +26,7 @@ def delete_by_id(
     *tables: Table,
 ) -> None:
     for table in tables:
-        connection.execute(table.delete(table.c[column_name] == id))
+        connection.execute(table.delete().where(table.c[column_name] == id))
 
 
 def insert_document_with_file(
@@ -47,12 +47,10 @@ def insert_document_with_file(
         if file:
             num_pages = process_pdf(file.file, filepath)
 
-        stmt = documents.insert(
-            dict(
-                data.to_db(),
-                file_exists=(file is not None),
-                num_pages=num_pages
-            )
+        stmt = documents.insert().values(
+            **data.to_db(),
+            file_exists=(file is not None),
+            num_pages=num_pages,
         ).returning(documents.c.document_id)
         document_id = connection.execute(stmt).scalar_one()
         _insert_document_lectures_and_examiners(
@@ -99,20 +97,20 @@ def update_document_file_impl(
     if file is not None:
         with new_tmp_path() as filepath:
             num_pages = process_pdf(file.file, filepath)
-            stmt = documents.update(
-                documents.c.document_id == document_id,
-                values={
-                    "num_pages": num_pages,
-                    "last_updated": func.now(),
-                    "file_exists": True,
-                },
+            stmt = documents.update().where(
+                documents.c.document_id == document_id
+            ).values(
+                num_pages=num_pages,
+                last_updated=func.now(),
+                file_exists=True,
             )
             connection.execute(stmt)
             cfg.files.file_handler.set_file(document_id, filepath)
     else:
-        stmt = documents.update(
-            documents.c.document_id == document_id,
-            values={"file_exists": False},
+        stmt = (
+            documents.update()
+            .where(documents.c.document_id == document_id)
+            .values(file_exists=False)
         )
         connection.execute(stmt)
         cfg.files.file_handler.delete_file(document_id)
@@ -123,19 +121,19 @@ def update_document_file_impl(
 def delete_document_impl(
     connection: Connection, document_id: DocumentId
 ) -> None:
-    connection.execute(uploads.delete(
+    connection.execute(uploads.delete().where(
         uploads.c.document_id == document_id
     ))
-    connection.execute(exam_requests.delete(
+    connection.execute(exam_requests.delete().where(
         exam_requests.c.document_id == document_id
     ))
-    connection.execute(document_lecture.delete(
+    connection.execute(document_lecture.delete().where(
         document_lecture.c.document_id == document_id
     ))
-    connection.execute(document_examiner.delete(
+    connection.execute(document_examiner.delete().where(
         document_examiner.c.document_id == document_id
     ))
-    connection.execute(documents.delete(
+    connection.execute(documents.delete().where(
         documents.c.document_id == document_id
     ))
 

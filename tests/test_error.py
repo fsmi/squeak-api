@@ -93,28 +93,29 @@ def test_not_null_violation():
     )
 
     error = execute_and_map(
-        mapper, lectures.insert(create_lecture(None, "Error", FACULTY_0))
+        mapper,
+        lectures.insert().values(create_lecture(None, "Error", FACULTY_0)),
     )
     assert error.error_code == "0"
     error = execute_and_map(
         mapper,
-        document_examiner.insert(
-            {"document_id": None, "examiner_id": EXAMINER_0}
+        document_examiner.insert().values(
+            document_id=None, examiner_id=EXAMINER_0
         ),
     )
     assert error.error_code == "1"
     error = execute_and_map(
         mapper,
-        document_lecture.insert(
-            {"document_id": DOCUMENT_0, "lecture_id": None}
+        document_lecture.insert().values(
+            document_id=DOCUMENT_0, lecture_id=None
         ),
     )
     assert error.error_code == "2"
     with pytest.raises(NotNullViolation):
         execute_and_map(
             mapper,
-            document_lecture.insert(
-                {"document_id": None, "lecture_id": LECTURE_0}
+            document_lecture.insert().values(
+                document_id=None, lecture_id=LECTURE_0
             ),
         )
 
@@ -128,8 +129,8 @@ def test_foreign_key_violation():
 
     error = execute_and_map(
         mapper,
-        document_examiner.insert(
-            {"document_id": DOCUMENT_0, "examiner_id": uuid.uuid4()}
+        document_examiner.insert().values(
+            document_id=DOCUMENT_0, examiner_id=uuid.uuid4()
         ),
     )
     assert error.error_code == "0"
@@ -137,8 +138,8 @@ def test_foreign_key_violation():
     new_id = uuid.uuid4()
     error = execute_and_map(
         mapper,
-        document_lecture.insert(
-            {"document_id": DOCUMENT_0, "lecture_id": new_id}
+        document_lecture.insert().values(
+            document_id=DOCUMENT_0, lecture_id=new_id
         ),
     )
     assert error.error_code == "INVALID_ID"
@@ -147,7 +148,9 @@ def test_foreign_key_violation():
     with pytest.raises(ForeignKeyViolation):
         execute_and_map(
             mapper,
-            lectures.insert(create_lecture(uuid.uuid4(), "-", uuid.uuid4())),
+            lectures.insert().values(
+                create_lecture(uuid.uuid4(), "-", uuid.uuid4())
+            ),
         )
     with pytest.raises(ExplicitError):
         # no uuid for the error is found
@@ -159,12 +162,14 @@ def test_unique_violation():
     mapper.unique_mapping_by_column("name", GeneralError("0"))
 
     error = execute_and_map(
-        mapper, faculties.insert({"faculty_id": uuid.uuid4(), "name": "Info"})
+        mapper, faculties.insert().values(faculty_id=uuid.uuid4(), name="Info")
     )
     assert error.error_code == "0"
 
     with pytest.raises(UniqueViolation):
-        execute_and_map(mapper, documents.insert(create_document(DOCUMENT_0)))
+        execute_and_map(
+            mapper, documents.insert().values(create_document(DOCUMENT_0))
+        )
 
 
 def test_primary_key_violation():
@@ -172,12 +177,14 @@ def test_primary_key_violation():
     mapper.primary_key_mapping_by_table("examiners", GeneralError("0"))
 
     error = execute_and_map(
-        mapper, examiners.insert(create_examiner(EXAMINER_0, "test"))
+        mapper, examiners.insert().values(create_examiner(EXAMINER_0, "test"))
     )
     assert error.error_code == "0"
 
     with pytest.raises(UniqueViolation):
-        execute_and_map(mapper, documents.insert(create_document(DOCUMENT_0)))
+        execute_and_map(
+            mapper, documents.insert().values(create_document(DOCUMENT_0))
+        )
 
 
 def test_check_violation():
@@ -185,14 +192,17 @@ def test_check_violation():
     mapper.constraint_mapping("valid_document", GeneralError("0"))
 
     error = execute_and_map(
-        mapper, documents.insert(create_document(uuid.uuid4(), data={}))
+        mapper,
+        documents.insert().values(create_document(uuid.uuid4(), data={})),
     )
     assert error.error_code == "0"
 
     with pytest.raises(CheckViolation):
         execute_and_map(
             mapper,
-            documents.insert(create_document(DOCUMENT_0, semester="WS20")),
+            documents.insert().values(
+                create_document(DOCUMENT_0, semester="WS20")
+            ),
         )
 
 
@@ -205,7 +215,7 @@ def test_raise_exception():
 
     with pytest.raises(RaiseException):
         execute_and_map(
-            mapper, documents.insert(create_document(uuid.uuid4()))
+            mapper, documents.insert().values(create_document(uuid.uuid4()))
         )
 
 
@@ -215,11 +225,11 @@ def test_string_too_large():
     lec = create_lecture(LECTURE_0, long_string, FACULTY_0)
 
     with pytest.raises(StringDataRightTruncation):
-        execute_and_map(mapper, lectures.insert(lec))
+        execute_and_map(mapper, lectures.insert().values(lec))
 
     mapper.string_size_mapping(lambda _: GeneralError("0"))
 
-    error = execute_and_map(mapper, lectures.insert(lec))
+    error = execute_and_map(mapper, lectures.insert().values(lec))
     assert error.error_code == "0"
 
     with pytest.raises(ExplicitError):
@@ -296,7 +306,7 @@ def test_missing_possible_errors():
         def invalid():
             pass
 
-    with pytest.raises(ValueError, match=re.escape(
-        "missing @possible_errors annotation"
-    )):
+    with pytest.raises(
+        ValueError, match=re.escape("missing @possible_errors annotation")
+    ):
         invalid_endpoint()

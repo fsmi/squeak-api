@@ -307,7 +307,7 @@ def _record_transaction_impl(
         taxes = override_taxes
     elif transaction_type.applies_taxes():
         taxes = _taxes_to_db(cfg.accounting.reduced_tax)
-    stmt = transactions.insert(
+    stmt = transactions.insert().values(
         {
             "value": value.to_db(),
             "taxes": taxes,

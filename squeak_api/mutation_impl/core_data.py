@@ -68,13 +68,15 @@ def create_lecture(
 ) -> Lecture | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = lectures.insert(
-                dict(data.to_db(), validated=validated)
-            ).returning(
-                lectures.c.lecture_id,
-                lectures.c.name,
-                lectures.c.validated,
-                lectures.c.comment,
+            stmt = (
+                lectures.insert()
+                .values(**data.to_db(), validated=validated)
+                .returning(
+                    lectures.c.lecture_id,
+                    lectures.c.name,
+                    lectures.c.validated,
+                    lectures.c.comment,
+                )
             )
             result = Lecture.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -120,7 +122,7 @@ def update_lecture_aliases(
         try:
             if remove_existing:
                 connection.execute(
-                    lecture_alias.delete(
+                    lecture_alias.delete().where(
                         lecture_alias.c.lecture_id == lecture_id
                     )
                 )
@@ -147,14 +149,16 @@ def update_lecture_aliases(
 def validate_lecture(lecture_id: LectureId) -> Lecture | InvalidIdError:
     with database.connect() as connection:
         try:
-            stmt = lectures.update(
-                lectures.c.lecture_id == lecture_id,
-                values={"validated": True},
-            ).returning(
-                lectures.c.lecture_id,
-                lectures.c.name,
-                lectures.c.validated,
-                lectures.c.comment,
+            stmt = (
+                lectures.update()
+                .where(lectures.c.lecture_id == lecture_id)
+                .values(validated=True)
+                .returning(
+                    lectures.c.lecture_id,
+                    lectures.c.name,
+                    lectures.c.validated,
+                    lectures.c.comment,
+                )
             )
             result = Lecture.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -175,10 +179,10 @@ async def delete_lecture(
             # load data so that lecture can be returned after deletion
             await result.load_eagerly(info.context)
 
-            connection.execute(lecture_alias.delete(
+            connection.execute(lecture_alias.delete().where(
                 lecture_alias.c.lecture_id == lecture_id
             ))
-            connection.execute(lectures.delete(
+            connection.execute(lectures.delete().where(
                 lectures.c.lecture_id == lecture_id
             ))
             connection.commit()
@@ -202,14 +206,16 @@ def create_examiner(
 ) -> Examiner | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
-            stmt = examiners.insert(
-                dict(data.to_db(), validated=validated)
-            ).returning(
-                examiners.c.examiner_id,
-                examiners.c.name,
-                examiners.c.validated,
-                examiners.c.prename,
-                examiners.c.institute,
+            stmt = (
+                examiners.insert()
+                .values(**data.to_db(), validated=validated)
+                .returning(
+                    examiners.c.examiner_id,
+                    examiners.c.name,
+                    examiners.c.validated,
+                    examiners.c.prename,
+                    examiners.c.institute,
+                )
             )
             result = Examiner.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -249,15 +255,17 @@ def update_examiner(
 def validate_examiner(examiner_id: ExaminerId) -> Examiner | InvalidIdError:
     with database.connect() as connection:
         try:
-            stmt = examiners.update(
-                examiners.c.examiner_id == examiner_id,
-                values={"validated": True},
-            ).returning(
-                examiners.c.examiner_id,
-                examiners.c.name,
-                examiners.c.validated,
-                examiners.c.prename,
-                examiners.c.institute,
+            stmt = (
+                examiners.update()
+                .where(examiners.c.examiner_id == examiner_id)
+                .values(validated=True)
+                .returning(
+                    examiners.c.examiner_id,
+                    examiners.c.name,
+                    examiners.c.validated,
+                    examiners.c.prename,
+                    examiners.c.institute,
+                )
             )
             result = Examiner.from_db(connection.execute(stmt).one())
             connection.commit()
@@ -278,7 +286,7 @@ async def delete_examiner(
             # load data so that examiner can be returned after deletion
             await result.load_eagerly(info.context)
 
-            connection.execute(examiners.delete(
+            connection.execute(examiners.delete().where(
                 examiners.c.examiner_id == examiner_id
             ))
             connection.commit()
@@ -378,14 +386,14 @@ async def delete_document(
             await result.load_eagerly(info.context)
 
             if delete_from_orders:
-                connection.execute(order_document.delete(
+                connection.execute(order_document.delete().where(
                     order_document.c.document_id == document_id
                 ))
                 # delete orders that only contained the deleted document
                 non_empty_orders = select(
                     order_document.c.order_id
                 ).select_from(order_document)
-                connection.execute(orders.delete(
+                connection.execute(orders.delete().where(
                     not_(orders.c.order_id.in_(non_empty_orders))
                 ))
 

@@ -1219,10 +1219,9 @@ async def test_update_document_data_invalid_data():
     assert error["errorCode"] == "NO_FILE_AVAILABLE"
 
     with database.connect() as con:
-        con.execute(documents.update(
-            documents.c.document_id == DOCUMENT_2,
-            {"file_exists": True},
-        ))
+        con.execute(documents.update().where(
+            documents.c.document_id == DOCUMENT_2
+        ).values(file_exists=True))
         con.commit()
 
     response = await _update_document_data_query(

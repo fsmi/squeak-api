@@ -151,7 +151,7 @@ def insert_if_not_empty(
     """
 
     if len(values) > 0:
-        conn.execute(table.insert(values))
+        conn.execute(table.insert().values(values))
 
 
 def update_if_not_empty(
@@ -162,7 +162,7 @@ def update_if_not_empty(
     """
 
     if len(values) > 0:
-        conn.execute(table.update(clause, values))
+        conn.execute(table.update().where(clause).values(**values))
 
 
 class InitializeDBSchema(SchemaExtension):
