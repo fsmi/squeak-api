@@ -6,8 +6,8 @@ and allow to include docstrings in the generated graphql schema.
 import inspect
 from copy import deepcopy
 from enum import EnumMeta
-from typing import (TYPE_CHECKING, Any, Callable, List, Optional, TypeVar,
-                    Union, overload)
+from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Optional,
+                    TypeVar, Union, overload)
 
 import strawberry
 from strawberry.field import StrawberryField
@@ -296,7 +296,10 @@ def gql_scalar(
             parse_value=parse_value,
         )
 
-        new_dict = deepcopy(strawberry_scalar.__dict__)
+        new_dict: Dict[str, Any] = deepcopy(
+            # for some reason, mypy can not handle __dict__ correctly here
+            strawberry_scalar.__dict__  # type: ignore[arg-type]
+        )
         return type(cls.__name__, (cls,), new_dict)
 
     if cls is None:
