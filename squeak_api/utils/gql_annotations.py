@@ -37,7 +37,7 @@ def gql_type(
 
     def wrap(cls: type) -> Any:
         doc = None
-        if cls.__doc__:
+        if hasattr(cls, "__doc__") and cls.__doc__:
             doc = inspect.cleandoc(cls.__doc__)
 
         return strawberry.type(
@@ -77,7 +77,7 @@ def gql_enum(
 
     def wrap(cls: EnumMeta) -> Any:
         doc = None
-        if cls.__doc__:
+        if hasattr(cls, "__doc__") and cls.__doc__:
             doc = inspect.cleandoc(cls.__doc__)
 
         return strawberry.enum(cls, name=name, description=doc)

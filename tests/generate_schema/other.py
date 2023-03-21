@@ -10,6 +10,8 @@ from squeak_api.utils.gql_annotations import gql_enum
 
 @gql_enum
 class E(Enum):
+    """Enum description."""
+
     ZERO = "ZERO"
 
 

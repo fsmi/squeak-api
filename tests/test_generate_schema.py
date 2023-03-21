@@ -52,7 +52,7 @@ test_scalar = (
 )
 
 enum = (
-    '"""An enumeration."""\n'
+    '"""Enum description."""\n'
     'enum E {\n'
     '  ZERO\n'
     '}\n'
