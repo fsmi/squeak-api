@@ -198,7 +198,7 @@ def setup_data():
                     comment="test_comment",
                 ),
                 create_deposit(DEPOSIT_2, None, "test%_special_chars"),
-                create_deposit(DEPOSIT_3, None, deleted=True),
+                create_deposit(DEPOSIT_3, None, deleted=_future()),
             ],
         )
         con.execute(

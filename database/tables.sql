@@ -121,7 +121,9 @@ CREATE TABLE IF NOT EXISTS deposits (
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	value integer NOT NULL,
 	comment text DEFAULT '' NOT NULL,
-	deleted boolean DEFAULT false NOT NULL,
+	-- A deleted deposit is not directly removed from the database, since we might need to
+	-- restore it. Instead, it is marked by setting `deleted` to the current timestamp.
+	deleted timestamp with time zone DEFAULT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 
@@ -188,7 +190,7 @@ CREATE OR REPLACE FUNCTION upload_deposit_consistency() RETURNS void AS $$
 	BEGIN
 		IF EXISTS (
 			SELECT FROM uploads JOIN deposits ON uploads.deposit_id = deposits.deposit_id
-			WHERE uploads.deposit_available = deposits.deleted
+			WHERE uploads.deposit_available = (deposits.deleted is not NULL)
 		) THEN
 			RAISE EXCEPTION '[upload_deposit_consistency] The deposit of the upload is (not) available although it is (not) deleted.';
 		END IF;

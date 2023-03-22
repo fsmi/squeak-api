@@ -11,7 +11,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
@@ -264,9 +264,10 @@ class UndoOperation(Enum):
                 all_deposits.update()
                 .where(
                     all_deposits.c.deposit_id == deposit_id,
-                    all_deposits.c.deleted != deleted,
+                    (all_deposits.c.deleted == None) == deleted,  # noqa: E711
+                    # all_deposits.is_deleted != deleted
                 )
-                .values(deleted=deleted)
+                .values(deleted=func.now() if deleted else None)
                 # return id so we can check whether the update was successful
                 .returning(all_deposits.c.deposit_id)
             )

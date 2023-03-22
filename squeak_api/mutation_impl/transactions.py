@@ -313,7 +313,7 @@ def return_deposit(
             stmt = (
                 deposits.update()
                 .where(deposits.c.deposit_id == deposit_id)
-                .values(deleted=True)
+                .values(deleted=func.now())
                 .returning(
                     deposits.c.value,
                     deposits.c.order_id,

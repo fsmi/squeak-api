@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Dict, List, Optional
 
@@ -123,7 +124,7 @@ def setup_data():
                 create_deposit(
                     DEPOSIT_2, None, "c", value=Money(Decimal(3)).to_db()
                 ),
-                create_deposit(DEPOSIT_3, None, deleted=True),
+                create_deposit(DEPOSIT_3, None, deleted=datetime.now()),
             ],
         )
         con.execute(
@@ -314,7 +315,7 @@ async def test_donation_accounting_correction():
 
 def _deposit_deleted(con, deposit_id):
     stmt = (
-        select(all_deposits.c.deleted)
+        select(all_deposits.c.deleted != None)  # noqa: E711
         .select_from(all_deposits)
         .where(all_deposits.c.deposit_id == deposit_id)
     )

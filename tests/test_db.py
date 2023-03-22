@@ -151,7 +151,7 @@ def create_deposit(
     value: int = 500,
     created: datetime = datetime.now(),
     comment: str = "",
-    deleted: bool = False,
+    deleted: Optional[datetime] = None,
 ):
     return {
         "deposit_id": deposit_id,

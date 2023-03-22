@@ -11,7 +11,7 @@ CREATE VIEW uploads_unified AS
 
 
 CREATE VIEW active_deposits AS
-    SELECT * FROM deposits WHERE NOT deposits.deleted;
+    SELECT * FROM deposits WHERE deposits.deleted IS NULL;
 
 
 CREATE VIEW order_lecture AS
