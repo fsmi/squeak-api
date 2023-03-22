@@ -406,7 +406,10 @@ async def test_gql_query():
 
         @strawberry.field
         def order(self) -> Order:
-            return Order(ORDER_X, "x", OrderState.PENDING, datetime.now())
+            return Order(
+                ORDER_X, "x", OrderState.PENDING,
+                datetime.now(), datetime.now(),
+            )
 
         @strawberry.field
         def deposit(self) -> Deposit:

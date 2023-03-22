@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS orders (
 	state order_state DEFAULT 'pending' NOT NULL,
 	user_identifier varchar(255),
 	created timestamp with time zone DEFAULT now() NOT NULL,
+	last_updated timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
 

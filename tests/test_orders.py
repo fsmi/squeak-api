@@ -1,3 +1,4 @@
+import datetime
 import uuid
 
 import pytest
@@ -57,6 +58,7 @@ def _order_result(resolve_document_fields=False):
         id
         tag
         state
+        lastUpdated
         documents {{
             id
             {document_fields}
@@ -115,7 +117,14 @@ def setup_data():
             orders.insert(),
             [
                 create_order(ORDER_0, "test"),
-                create_order(ORDER_1, None),
+                create_order(
+                    ORDER_1,
+                    None,
+                    created=datetime.datetime.now()
+                    - datetime.timedelta(days=1),
+                    last_updated=datetime.datetime.now()
+                    - datetime.timedelta(days=1),
+                ),
                 create_order(ORDER_2, None),
             ],
         )
@@ -248,6 +257,10 @@ async def test_update_order_basic():
     response = await update_order_query(ORDER_1, [DOCUMENT_1])
     result = response.data["updateOrderDocuments"]
     assert result["tag"] is None
+    assert (
+        datetime.datetime.fromisoformat(result["lastUpdated"]).day
+        == datetime.datetime.now().day
+    )
     assert result["documents"] == [{"id": str(DOCUMENT_1)}]
 
 

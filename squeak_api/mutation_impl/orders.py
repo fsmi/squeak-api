@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, List, Optional
 
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
@@ -43,6 +43,7 @@ def create_order(
                     orders.c.user_identifier,
                     orders.c.state,
                     orders.c.created,
+                    orders.c.last_updated,
                 )
             )
             row = connection.execute(stmt).one()
@@ -80,6 +81,12 @@ def update_order_documents(
                     for d_id in documents
                 ],
             )
+            stmt = (
+                orders.update()
+                .where(orders.c.order_id == order_id)
+                .values(last_updated=func.now())
+            )
+            connection.execute(stmt)
             result = _read_order_from_db(connection, order_id)
             connection.commit()
             return result
@@ -126,6 +133,7 @@ def _read_order_from_db(connection: Connection, order_id: OrderId) -> Order:
             orders.c.user_identifier,
             orders.c.state,
             orders.c.created,
+            orders.c.last_updated,
         )
         .select_from(orders)
         .where(orders.c.order_id == order_id)

@@ -421,6 +421,7 @@ class Query:
                     orders.c.user_identifier,
                     orders.c.state,
                     orders.c.created,
+                    orders.c.last_updated,
                 )
                 .select_from(orders)
                 .where(orders.c.order_id.in_(ids))
@@ -442,7 +443,7 @@ class Query:
     ) -> OrderCursor:
         """
         Returns all orders that satisfy every specified filter in the given
-        list. The returned orders are sorted by time of creation
+        list. The returned orders are sorted by time of the last update
         (newest first).
 
         The endpoint is paginated, i.e. it returns at most 100 results at once.
@@ -460,7 +461,7 @@ class Query:
                 _elementsAfterCursorClause(
                     cursor,
                     CursorKind.ORDER,
-                    orders.c.created,
+                    orders.c.last_updated,
                     orders.c.order_id,
                 )
             )
@@ -473,9 +474,10 @@ class Query:
                     orders.c.user_identifier,
                     orders.c.state,
                     orders.c.created,
+                    orders.c.last_updated,
                 )
                 # columns for DISTINCT ON must correspond to ORDER BY
-                .distinct(orders.c.created, orders.c.order_id)
+                .distinct(orders.c.last_updated, orders.c.order_id)
                 .select_from(
                     orders.join(
                         order_lecture,
@@ -486,7 +488,7 @@ class Query:
                     )
                 )
                 .where(condition)
-                .order_by(desc(orders.c.created), orders.c.order_id)
+                .order_by(desc(orders.c.last_updated), orders.c.order_id)
             )
             rows, count = _execute_with_count(connection, stmt, limit)
             result = [Order.from_db(row) for row in rows]
@@ -496,7 +498,7 @@ class Query:
                 # we need to paginate the result, using the last row as cursor
                 last = result[-1]
                 result = result[:-1]
-                cursor = Cursor(CursorKind.ORDER, last.created, last.id)
+                cursor = Cursor(CursorKind.ORDER, last.last_updated, last.id)
 
         return OrderCursor(result, cursor, count)
 

@@ -227,6 +227,8 @@ class OrderFilter:
     state: Optional[List[OrderState]]
     created_before: Optional[datetime.datetime]
     created_after: Optional[datetime.datetime]
+    updated_before: Optional[datetime.datetime]
+    updated_after: Optional[datetime.datetime]
 
     def __init__(
         self,
@@ -237,6 +239,8 @@ class OrderFilter:
         state: Optional[List[OrderState]] = None,
         created_before: Optional[datetime.datetime] = None,
         created_after: Optional[datetime.datetime] = None,
+        updated_before: Optional[datetime.datetime] = None,
+        updated_after: Optional[datetime.datetime] = None,
     ):
         self.tag = tag
         self.tag_is_present = tag_is_present
@@ -245,6 +249,8 @@ class OrderFilter:
         self.state = state
         self.created_before = created_before
         self.created_after = created_after
+        self.updated_before = updated_before
+        self.updated_after = updated_after
 
     def transform(self: OrderFilter) -> Any:
         return createFilter(
@@ -266,6 +272,16 @@ class OrderFilter:
             comparisonClause(
                 orders.c.created,
                 self.created_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            comparisonClause(
+                orders.c.last_updated,
+                self.updated_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                orders.c.last_updated,
+                self.updated_after,
                 FilterOperator.GREATER_EQUAL,
             ),
         )

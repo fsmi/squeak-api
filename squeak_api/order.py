@@ -39,6 +39,9 @@ class Order:
     )
     state: OrderState
     created: datetime.datetime
+    last_updated: datetime.datetime = gql_field(
+        """Timestamp of last change of the selected documents or the state."""
+    )
 
     @gql_field
     async def num_pages(self, info: Info[GQLContext, Any]) -> int:
@@ -76,17 +79,20 @@ class Order:
         tag: Optional[str],
         state: OrderState,
         created: datetime.datetime,
+        last_updated: datetime.datetime,
     ):
         assert (
             isinstance(id, UUID)
             and (not tag or isinstance(tag, str))
             and isinstance(state, OrderState)
             and isinstance(created, datetime.datetime)
+            and isinstance(last_updated, datetime.datetime)
         )
         self.id = id
         self.tag = tag
         self.state = state
         self.created = created
+        self.last_updated = last_updated
 
     async def load_eagerly(self, context: GQLContext) -> None:
         """
@@ -109,6 +115,7 @@ class Order:
             row.user_identifier,
             OrderState.from_db_str(row.state),
             row.created,
+            row.last_updated,
         )
 
 

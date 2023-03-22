@@ -205,12 +205,14 @@ def create_order(
     user_identifier: Optional[str] = None,
     state: OrderState = OrderState.PENDING,
     created: datetime = datetime.now(),
+    last_updated: datetime = datetime.now(),
 ):
     return {
         "order_id": order_id,
         "user_identifier": user_identifier,
         "state": state.to_db_str(),
         "created": created,
+        "last_updated": last_updated,
     }
 
 

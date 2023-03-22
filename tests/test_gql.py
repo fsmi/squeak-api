@@ -580,6 +580,7 @@ def test_order():
         "abc",
         OrderState.PENDING,
         datetime.now(),
+        datetime.now(),
     )
     query = """
         {
@@ -588,14 +589,16 @@ def test_order():
                 tag
                 state
                 created
+                lastUpdated
             }
         }
         """
     expected_data = {
-        "id":       to_data(order.id),
-        "tag":      to_data(order.tag),
-        "state":    to_data(order.state),
-        "created":  to_data(order.created),
+        "id":           to_data(order.id),
+        "tag":          to_data(order.tag),
+        "state":        to_data(order.state),
+        "created":      to_data(order.created),
+        "lastUpdated":  to_data(order.last_updated),
     }
 
     @strawberry.type

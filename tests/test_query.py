@@ -170,7 +170,12 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                create_order(ORDER_0, "a", created=_future(days=1)),
+                create_order(
+                    ORDER_0,
+                    "a",
+                    created=_future(days=1),
+                    last_updated=_future(days=1)
+                ),
                 create_order(
                     ORDER_1,
                     state=OrderState.PRINTED,
@@ -858,6 +863,14 @@ def test_orders():
     assert _restrict(o_cursor["results"], ["id"]) == []
     assert o_cursor["cursor"] is None
     assert o_cursor["totalAvailable"] == 0
+
+    result = _order_filter_query(
+        f'{{updatedAfter: "{_future(hours=8).isoformat()}"}}'
+    )
+    o_cursor = result.data["orders"]
+    assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
+    assert o_cursor["cursor"] is None
+    assert o_cursor["totalAvailable"] == 1
 
     result = _order_filter_query('{tag: ""}')
     o_cursor = result.data["orders"]
