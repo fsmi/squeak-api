@@ -48,6 +48,28 @@ def test_set_and_get_file():
             assert expected_txt == file.read()
 
 
+def test_iter_files():
+    with tempdir():
+        file_handler = DefaultFileHandler({"file-path": "test"})
+        os.mkdir("test")
+        for _ in file_handler.iter_all_files():
+            assert False
+
+        id1 = uuid.uuid4()
+        id2 = uuid.uuid4()
+        with open(MINIMAL_PDF, "rb") as file:
+            file_handler.set_file(id1, file.read(), suffix=".test")
+        with open(MINIMAL_PDF, "rb") as file:
+            file_handler.set_file(id2, file.read(), suffix=".abc")
+        for info in file_handler.iter_all_files():
+            assert info.size_in_byte == os.path.getsize(MINIMAL_PDF)
+            assert (
+                info.document_id == id1 and info.suffix == ".test"
+            ) or (
+                info.document_id == id2 and info.suffix == ".abc"
+            )
+
+
 def test_get_url():
     with tempdir():
         file_handler = DefaultFileHandler(

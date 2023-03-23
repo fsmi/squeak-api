@@ -1,9 +1,13 @@
 """
 Provides file handling functionality, specifically including PDF processing.
 """
+from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
-from typing import IO, Dict
+from dataclasses import dataclass
+from datetime import datetime
+from typing import IO, Dict, Iterator
 
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.typing import AnyPath
@@ -69,3 +73,32 @@ class FileHandler(ABC):
         (required for XSendfile).
         """
         raise NotImplementedError()
+
+    def iter_all_files(self) -> Iterator[FileInfo]:
+        """
+        Returns an iterator over all existing files. Subclasses are not
+        required to implement this, thus the method should not be used for
+        critical functionality.
+        """
+        raise NotImplementedError()
+
+
+@dataclass
+class FileInfo:
+    document_id: DocumentId
+    suffix: str
+    last_accessed: datetime
+    last_modified: datetime
+    size_in_byte: int
+
+    @staticmethod
+    def from_stat(
+        document_id: DocumentId, suffix: str, stat: os.stat_result
+    ) -> FileInfo:
+        return FileInfo(
+            document_id,
+            suffix,
+            last_accessed=datetime.fromtimestamp(stat.st_atime),
+            last_modified=datetime.fromtimestamp(stat.st_mtime),
+            size_in_byte=stat.st_size,
+        )

@@ -1,13 +1,15 @@
+import os
 import shutil
 from os import path
 from pathlib import Path
-from typing import IO, Dict
+from typing import IO, Dict, Iterator
+from uuid import UUID
 
 from squeak_api.scalars import DocumentId
 from squeak_api.utils.general import check_value_non_empty, join_urls
 from squeak_api.utils.typing import AnyPath
 
-from . import PROCESSED, FileHandler
+from . import PROCESSED, FileHandler, FileInfo
 
 
 class DefaultFileHandler(FileHandler):
@@ -66,3 +68,20 @@ class DefaultFileHandler(FileHandler):
         self, id: DocumentId, suffix: str = PROCESSED
     ) -> str:
         return path.join(str(id)[0:2], str(id)) + suffix
+
+    def iter_all_files(self) -> Iterator[FileInfo]:
+        UUID_LENGTH = 36
+
+        for dir in os.listdir(self.file_path):
+            dir_path = os.path.join(self.file_path, dir)
+            assert (
+                os.path.isdir(dir_path) and len(dir) == 2
+            ), os.path.abspath(dir_path)
+            for basename in os.listdir(dir_path):
+                file = os.path.join(dir_path, basename)
+                assert (
+                    os.path.isfile(file) and len(basename) >= UUID_LENGTH
+                ), os.path.abspath(file)
+                document_id = DocumentId(UUID(basename[0:UUID_LENGTH]))
+                suffix = basename[UUID_LENGTH:]
+                yield FileInfo.from_stat(document_id, suffix, os.stat(file))
