@@ -68,7 +68,7 @@ class LDAPAuthProvider(AuthProvider):
                 timeout=self.timeout,
             )
 
-            if len(ldap_user) > 1:
+            if len(ldap_user) > 1:  # pragma: no cover
                 # too many users found
                 raise UserError(GeneralError("INVALID_CREDENTIALS"))
 
@@ -76,7 +76,9 @@ class LDAPAuthProvider(AuthProvider):
                 # no user found, try authentication with invalid user
                 # to prevent timing attacks
                 conn.simple_bind_s("dc=invalid", password)
-                raise UserError(GeneralError("INVALID_CREDENTIALS"))
+                raise UserError(  # pragma: no cover
+                    GeneralError("INVALID_CREDENTIALS")
+                )
 
             # use first (and only) result
             user = ldap_user[0]

@@ -88,15 +88,13 @@ def gql_enum(
     return wrap(cls)
 
 
-def gql_enum_value(value: Any, doc: Optional[str] = None) -> Any:
+def gql_enum_value(value: Any, doc: str) -> Any:
     """
     Can be used instead of strawberry.enum_value to include documentation for
     enum values in docstring syntax.
     """
 
-    if doc:
-        doc = inspect.cleandoc(doc)
-    return strawberry.enum_value(value, description=doc)
+    return strawberry.enum_value(value, description=inspect.cleandoc(doc))
 
 
 # Because gql_field might have a different return type depending ont he input,

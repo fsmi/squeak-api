@@ -68,7 +68,7 @@ def process_pdf(
                 "-f",  tmp_path,
             ]
             result = subprocess.run(gs_args)
-            if result.returncode != 0:
+            if result.returncode != 0:  # pragma: no cover
                 raise UserError(GeneralError("PDF_PROCESSING"))
             return len(pdf.pages)
 

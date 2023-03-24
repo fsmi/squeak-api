@@ -142,6 +142,15 @@ def test_compare_money():
         assert Money(Decimal(0)) < 0
 
 
+def test_money_ops():
+    assert Money(Decimal(1)) + Money(Decimal(2)) == Money(Decimal(3))
+    assert Money(Decimal(1)) - Money(Decimal(2)) == Money(Decimal(-1))
+    with pytest.raises(TypeError):
+        assert Money(Decimal(1)) + "1"
+    with pytest.raises(TypeError):
+        assert Money(Decimal(1)) - "1"
+
+
 def test_hash_money():
     assert hash(Money(Decimal(10)))
 

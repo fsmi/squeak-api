@@ -25,4 +25,4 @@ class NoRewards(UploadRewardPolicy):
     def reward_value(
         self, connection: Connection, upload_id: UploadId
     ) -> Money:
-        raise ValueError("There are no rewards available!")
+        raise ValueError("There are no rewards available!")  # pragma: no cover

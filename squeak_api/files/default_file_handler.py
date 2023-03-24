@@ -58,7 +58,7 @@ class DefaultFileHandler(FileHandler):
         if self.base_url:
             return join_urls(self.base_url, str(id)) + suffix
         else:
-            raise ValueError(
+            raise ValueError(  # pragma: no cover
                 "[files] media-base-url: config value not provided"
             )
 

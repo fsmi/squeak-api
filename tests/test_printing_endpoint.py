@@ -278,6 +278,7 @@ async def test_printing_basic():
         "pricing.price.per_page": Money(Decimal("0.1")),
         "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
         "printing.print_frontpage": True,
+        "printing.reverse_frontpage_orientation": True,
         "printing.print_billing": True,
         "printing.frontpage_generator": fp_test,
         "printing.printer_connection": printer,
@@ -320,6 +321,7 @@ async def test_printing_basic():
 
         with override_config({
             "printing.print_billing": False,
+            "printing.reverse_frontpage_orientation": False,
         }):
             response = await print_query(
                 [DOCUMENT_2],

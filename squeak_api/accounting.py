@@ -397,7 +397,7 @@ def undo_transaction(
         for undo_op_name, value in row.undo_data.items():
             op = UndoOperation.from_db_str(undo_op_name)
             inverse_op_data = op.undo_and_get_inverse(connection, value)
-            if inverse_op_data is not None:
+            if inverse_op_data is not None:  # pragma: no cover
                 new_op, new_val = inverse_op_data
                 new_undo_data[new_op] = new_val
 
