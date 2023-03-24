@@ -10,10 +10,10 @@ from strawberry.schema import Schema
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
-from squeak_api.database import (document_examiner, document_lecture,
-                                 documents, examiners, faculties,
-                                 lecture_alias, lectures, order_document,
-                                 orders)
+from squeak_api.database import (deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, examiners,
+                                 faculties, lecture_alias, lectures,
+                                 order_document, orders)
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
@@ -23,8 +23,8 @@ from squeak_api.schema import schema
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
-from .test_db import (create_document, create_examiner, create_lecture,
-                      create_order, setup_db)
+from .test_db import (create_deposit, create_document, create_examiner,
+                      create_lecture, create_order, setup_db)
 from .utils.auth import context_with_permissions
 
 ZERO_PAGES = os.path.abspath(f"{__package__}/resources/zero_pages.pdf")
@@ -43,11 +43,13 @@ DOCUMENT_3 = uuid.uuid4()
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
+LECTURE_2 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 ORDER_2 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
@@ -215,6 +217,7 @@ def setup_data():
             [
                 create_lecture(LECTURE_0, "GBI", FACULTY_0),
                 create_lecture(LECTURE_1, "GdI", FACULTY_0, validated=False),
+                create_lecture(LECTURE_2, "LA", FACULTY_0),
             ],
         )
         con.execute(
@@ -252,6 +255,10 @@ def setup_data():
             ],
         )
         con.execute(
+            deposits.insert(),
+            [create_deposit(DEPOSIT_0, None)],
+        )
+        con.execute(
             document_lecture.insert(),
             [
                 {"document_id": DOCUMENT_0, "lecture_id": LECTURE_0},
@@ -277,6 +284,10 @@ def setup_data():
                 {"order_id": ORDER_2, "document_id": DOCUMENT_0},
                 {"order_id": ORDER_2, "document_id": DOCUMENT_3},
             ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [{"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_2}],
         )
         con.commit()
 
@@ -612,6 +623,10 @@ async def test_delete_lecture():
     assert error["errorCode"] == "INVALID_ID"
     assert error["dataKind"] == "LECTURE"
     assert error["invalidId"] == str(lecture_id)
+
+    response = await _delete_lecture_query(LECTURE_2)
+    error = response.data["deleteLecture"]
+    assert error["errorCode"] == "LECTURE_STILL_REFERENCED"
 
 
 async def _unvalidated_examiner_query(name, prename=None, institute=None):

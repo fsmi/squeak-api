@@ -227,7 +227,8 @@ define_error(
 define_error(
     "LECTURE_STILL_REFERENCED",
     GeneralError,
-    "The lecture is referenced by a document and thus can not be deleted.",
+    "The lecture is referenced by a document or deposit and thus can not be "
+    "deleted.",
 )
 define_error(
     "EXAMINER_STILL_REFERENCED",
