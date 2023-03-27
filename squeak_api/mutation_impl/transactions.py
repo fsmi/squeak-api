@@ -5,9 +5,10 @@ Also defines the possible errors for the endpoints.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Sequence
+from uuid import UUID
 
-from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy import Table, func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
@@ -16,8 +17,8 @@ from squeak_api.accounting import (Transaction, TransactionList,
                                    TransactionType, UndoOperation,
                                    record_transaction)
 from squeak_api.context import GQLContext
-from squeak_api.database import (deposit_lecture, deposits, documents,
-                                 insert_if_not_empty, lectures,
+from squeak_api.database import (deposit_lecture, deposits, document_lecture,
+                                 documents, insert_if_not_empty, lectures,
                                  printer_accounting_position,
                                  update_if_not_empty, upload_lecture, uploads)
 from squeak_api.document import Lecture
@@ -43,8 +44,11 @@ payout_reward_errors = (InvalidIdError, GeneralError)
 print_errors = (InvalidIdError, StringTooLargeError, PriceError, GeneralError)
 
 
-def _get_lectures_of_deposit(
-    connection: Connection, deposit_id: DepositId
+def _get_associated_lectures(
+    connection: Connection,
+    relation_table: Table,
+    id_column: str,
+    id_list: Sequence[UUID],
 ) -> List[Lecture]:
     stmt = (
         select(
@@ -53,34 +57,14 @@ def _get_lectures_of_deposit(
             lectures.c.validated,
             lectures.c.comment,
         )
+        .distinct()
         .select_from(
             lectures.join(
-                deposit_lecture,
-                lectures.c.lecture_id == deposit_lecture.c.lecture_id,
+                relation_table,
+                lectures.c.lecture_id == relation_table.c.lecture_id,
             )
         )
-        .where(deposit_lecture.c.deposit_id == deposit_id)
-    )
-    return [Lecture.from_db(row) for row in connection.execute(stmt)]
-
-
-def _get_lectures_of_upload(
-    connection: Connection, upload_id: UploadId
-) -> List[Lecture]:
-    stmt = (
-        select(
-            lectures.c.lecture_id,
-            lectures.c.name,
-            lectures.c.validated,
-            lectures.c.comment,
-        )
-        .select_from(
-            lectures.join(
-                upload_lecture,
-                lectures.c.lecture_id == upload_lecture.c.lecture_id,
-            )
-        )
-        .where(upload_lecture.c.upload_id == upload_id)
+        .where(relation_table.c[id_column].in_(id_list))
     )
     return [Lecture.from_db(row) for row in connection.execute(stmt)]
 
@@ -107,7 +91,9 @@ def _create_deposit_impl(
         ],
     )
 
-    result_lectures = _get_lectures_of_deposit(connection, deposit_id)
+    result_lectures = _get_associated_lectures(
+        connection, deposit_lecture, "deposit_id", [deposit_id]
+    )
     if len(result_lectures) == 0:
         raise UserError(GeneralError("NO_LECTURE_PROVIDED"))
 
@@ -324,7 +310,9 @@ def return_deposit(
             row = connection.execute(stmt).one()
 
             value = Money.from_db(row.value).inversed()
-            lecture_list = _get_lectures_of_deposit(connection, deposit_id)
+            lecture_list = _get_associated_lectures(
+                connection, deposit_lecture, "deposit_id", [deposit_id]
+            )
             result = record_transaction(
                 connection,
                 value,
@@ -391,7 +379,9 @@ def payout_reward(
             value = cfg.rewards.reward_policy.reward_value(
                 connection, upload_id
             ).inversed()
-            lecture_list = _get_lectures_of_upload(connection, upload_id)
+            lecture_list = _get_associated_lectures(
+                connection, upload_lecture, "upload_id", [upload_id]
+            )
             result = record_transaction(
                 connection,
                 value,
@@ -496,6 +486,9 @@ def print_documents(
 
             # create transaction for printing
             exam_price = prices.exams
+            associated_lectures = _get_associated_lectures(
+                connection, document_lecture, "document_id", document_ids
+            )
             exam_transaction = record_transaction(
                 connection,
                 exam_price,
@@ -503,7 +496,7 @@ def print_documents(
                 accounting_position_id,
                 context.actor,
                 tag,
-                # TODO: lectures?
+                associated_lectures,
             )
 
             # create new deposits and according transactions

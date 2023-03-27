@@ -71,6 +71,10 @@ def _restrict(
     return list(map(mapping, input))
 
 
+def _lecture_set(lecture_list):
+    return {dict["id"] for dict in lecture_list["lectures"]}
+
+
 def _check_transactions(
     con: Connection, sum: Money, *, n_prints=0, n_deposits=0, n_donations=0
 ):
@@ -291,6 +295,7 @@ async def test_printing_basic():
             "value": Money(Decimal("0.1")).serialize(),
             "transactionType": "EXAM_PRINTED",
         }]
+        _lecture_set(result[0]) == {str(LECTURE_0)}
         assert not fp_test.was_used
         _check_transactions(con, Money(Decimal("0.1")), n_prints=1)
 
@@ -312,6 +317,7 @@ async def test_printing_basic():
             "value": Money(Decimal("0.5")).serialize(),
             "transactionType": "DONATION",
         }]
+        _lecture_set(result[0]) == {str(LECTURE_0), str(LECTURE_1)}
         assert fp_test.was_used
         fp_test.was_used = False
         assert fp_test.used_billing
