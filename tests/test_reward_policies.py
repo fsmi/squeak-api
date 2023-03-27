@@ -35,12 +35,13 @@ UPLOAD_3 = uuid.uuid4()
 
 
 @contextmanager
-def setup_config(num_rewarded):
+def setup_config(num_rewarded, only_published=True):
     first_n_policy = FirstNUploads({
         "num-rewarded-documents": str(num_rewarded),
         "reward-value": '1.00',
         "grace-period-days": '2',
         "applicable-document-types": '["WRITTEN_EXAM", "ORAL_EXAM"]',
+        "only-count-published": str(only_published),
     })
     with override_config({"rewards.reward_policy": first_n_policy}) as config:
         yield config
@@ -73,12 +74,18 @@ def setup_data():
             documents.insert(),
             [
                 create_document(DOCUMENT_0, document_type="written"),
-                create_document(DOCUMENT_1, document_type="written"),
-                create_document(DOCUMENT_2, document_type="written"),
+                create_document(
+                    DOCUMENT_1, document_type="written", published_on=None
+                ),
+                create_document(
+                    DOCUMENT_2,
+                    document_type="written",
+                    published_on=_future(days=-4),
+                ),
                 create_document(DOCUMENT_3, document_type="oral", data={}),
                 create_document(DOCUMENT_4, document_type="oral", data={}),
                 create_document(DOCUMENT_5, document_type="oral", data={}),
-                create_document(DOCUMENT_6, document_type="oral", data={}),
+                create_document(DOCUMENT_6, document_type="oral", data={})
             ]
         )
         con.execute(
@@ -118,14 +125,20 @@ def setup_data():
         con.commit()
 
 
-@pytest.mark.asyncio
-async def test_rewards_for_lectures():
+def test_rewards_for_lectures():
     with setup_config(1), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
         assert reward_lists == [
             [], [DocumentType.WRITTEN_EXAM]
+        ]
+    with setup_config(2, False), database.connect() as conn:
+        reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
+            conn, [LECTURE_0, LECTURE_1]
+        )
+        assert reward_lists == [
+            [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
         ]
     with setup_config(2), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
@@ -134,13 +147,21 @@ async def test_rewards_for_lectures():
         assert reward_lists == [
             [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
         ]
-    with setup_config(3), database.connect() as conn:
+    with setup_config(3, False), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
         assert reward_lists == [
             [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
         ]
+    with setup_config(3), database.connect() as conn:
+        [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
+            conn, [LECTURE_0, LECTURE_1]
+        )
+        assert set(list_0) == {
+            DocumentType.ORAL_EXAM, DocumentType.WRITTEN_EXAM
+        }
+        assert set(list_1) == {DocumentType.WRITTEN_EXAM}
     with setup_config(4), database.connect() as conn:
         [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
@@ -151,32 +172,40 @@ async def test_rewards_for_lectures():
         assert set(list_1) == {DocumentType.WRITTEN_EXAM}
 
 
-@pytest.mark.asyncio
-async def test_reward_available():
-    with setup_config(1), database.connect() as conn:
+def test_reward_available():
+    with setup_config(1, False), database.connect() as conn:
         reward_available = cfg.rewards.reward_policy.reward_available(
             conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
         )
         assert reward_available == [False, False, False, True]
-    with setup_config(2), database.connect() as conn:
+    with setup_config(1), database.connect() as conn:
+        reward_available = cfg.rewards.reward_policy.reward_available(
+            conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
+        )
+        assert reward_available == [False, True, False, True]
+    with setup_config(2, False), database.connect() as conn:
         reward_available = cfg.rewards.reward_policy.reward_available(
             conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
         )
         assert reward_available == [False, False, True, True]
-    with setup_config(3), database.connect() as conn:
+    with setup_config(2), database.connect() as conn:
+        reward_available = cfg.rewards.reward_policy.reward_available(
+            conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
+        )
+        assert reward_available == [True, True, True, True]
+    with setup_config(3, False), database.connect() as conn:
         reward_available = cfg.rewards.reward_policy.reward_available(
             conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
         )
         assert reward_available == [True, False, True, True]
-    with setup_config(4), database.connect() as conn:
+    with setup_config(4, False), database.connect() as conn:
         reward_available = cfg.rewards.reward_policy.reward_available(
             conn, [UPLOAD_0, UPLOAD_1, UPLOAD_2, UPLOAD_3]
         )
         assert reward_available == [True, True, True, True]
 
 
-@pytest.mark.asyncio
-async def test_reward_value():
+def test_reward_value():
     with setup_config(1), database.connect() as conn:
         value = cfg.rewards.reward_policy.reward_value(conn, UPLOAD_0)
         assert value == Money(Decimal(1))

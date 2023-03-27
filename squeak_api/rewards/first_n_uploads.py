@@ -2,7 +2,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Dict, List
 
-from sqlalchemy import func, not_, or_, select, tuple_  # type: ignore[import]
+from sqlalchemy import (and_, func, not_, or_, select,  # type: ignore[import]
+                        tuple_)
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.orm import aliased  # type: ignore[import]
 
@@ -10,7 +11,7 @@ from squeak_api.database import (document_lecture, documents, upload_lecture,
                                  uploads)
 from squeak_api.document import DocumentType
 from squeak_api.scalars import LectureId, Money, UploadId
-from squeak_api.utils.general import str_to_enum_list
+from squeak_api.utils.general import bool_from_str, str_to_enum_list
 
 from . import UploadRewardPolicy
 
@@ -29,6 +30,8 @@ class FirstNUploads(UploadRewardPolicy):
     grace_period: timedelta
     #: only these types of documents can be rewarded
     applicable_types: List[DocumentType]
+    #: whether only published documents are counted
+    only_count_published: bool
 
     def __init__(self, config: Dict[str, str]):
         self.num_rewarded = int(config["num-rewarded-documents"])
@@ -41,6 +44,11 @@ class FirstNUploads(UploadRewardPolicy):
             error_msg="[rewards] applicable-types must have the format "
             '["WRITTEN_EXAM", "WRITTEN_MOCK", ...]',
         )
+        self.only_count_published = bool_from_str(
+            config["only-count-published"],
+            "[rewards]",
+            "only-count-published",
+        )
 
     def rewards_for_lectures(
         self, connection: Connection, lecture_ids: List[LectureId]
@@ -52,6 +60,13 @@ class FirstNUploads(UploadRewardPolicy):
         applicable_types_db = [
             d_type.to_db_str() for d_type in self.applicable_types
         ]
+        filters = [
+            document_lecture.c.lecture_id.in_(lecture_ids),
+            documents.c.document_type.in_(applicable_types_db),
+        ]
+        if self.only_count_published:
+            filters.append(documents.c.published_on != None)  # noqa: E711
+
         # inner query selects all lecture/document type pairs where no reward
         # is applicable
         inner_stmt = (
@@ -62,10 +77,7 @@ class FirstNUploads(UploadRewardPolicy):
                     documents.c.document_id == document_lecture.c.document_id,
                 )
             )
-            .where(
-                document_lecture.c.lecture_id.in_(lecture_ids),
-                documents.c.document_type.in_(applicable_types_db),
-            )
+            .where(*filters)
             # group by lecture/document type, than we can count the number of
             # already available documents for each combination
             .group_by(document_lecture.c.lecture_id, documents.c.document_type)
@@ -100,6 +112,22 @@ class FirstNUploads(UploadRewardPolicy):
         # upload/lecture pairs without reward
         document_of_upload = aliased(documents)
         original_upload = aliased(uploads)
+        if self.only_count_published:
+            timestamp_filter = and_(
+                # mind the grace period
+                documents.c.published_on != None,  # noqa: E711
+                documents.c.published_on < end_of_considered_timespan,
+            )
+        else:
+            timestamp_filter = or_(
+                # mind the grace period
+                uploads.c.created < end_of_considered_timespan,
+                # also count non-upload documents (null due to outer join)
+                # => probably shouldn't appear in practice, but ensures
+                # the behavior is consistent to `rewards_for_lectures`
+                uploads.c.created == None,  # noqa: E711
+            )
+
         inner_stmt = (
             select(original_upload.c.upload_id, upload_lecture.c.lecture_id)
             .select_from(
@@ -135,14 +163,7 @@ class FirstNUploads(UploadRewardPolicy):
                 == documents.c.document_type,
                 # don't count yourself
                 document_of_upload.c.document_id != documents.c.document_id,
-                or_(
-                    # mind the grace period
-                    uploads.c.created < end_of_considered_timespan,
-                    # also count non-upload documents (null due to outer join)
-                    # => probably shouldn't appear in practice, but ensures
-                    # the behavior is consistent to `rewards_for_lectures`
-                    uploads.c.created == None,  # noqa: E711
-                ),
+                timestamp_filter,
             )
             .group_by(original_upload.c.upload_id, upload_lecture.c.lecture_id)
             .having(func.count() >= self.num_rewarded)
