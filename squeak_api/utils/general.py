@@ -5,7 +5,7 @@ import tempfile
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
-from typing import Iterator, List, Optional, Type, TypeVar
+from typing import Any, Iterator, List, Optional, Type, TypeVar
 
 
 def check_value_non_empty(value: str, section: str, key: str) -> None:
@@ -22,9 +22,18 @@ def bool_from_str(val: str, section: str, key: str) -> bool:
         raise ValueError(f"[{section}] {key}: not a valid boolean value.")
 
 
-def none_if_empty(val: str) -> Optional[str]:
-    if val == "":
+T = TypeVar("T", str, List[Any])
+
+
+def none_if_empty(val: Optional[T]) -> Optional[T]:
+    if not val:
         return None
+    return val
+
+
+def stripped(val: Optional[str]) -> Optional[str]:
+    if val is not None:
+        return val.strip()
     return val
 
 

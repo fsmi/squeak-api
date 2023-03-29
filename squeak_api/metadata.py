@@ -1,0 +1,290 @@
+"""
+Implements the GQL interface for metadata that is attached to a document.
+The metadata can be used to generate the first page(s) of the PDF using Jinja
+templates.
+
+The metadata of a document is a set of key-value pairs where the key is a
+string and the value is a `Metadata` object. To properly define which metadata
+is accepted by a specific document type (e.g. ORAL_EXAM), we need metadata
+types. For this, we implement a mini-language which supports primitive values,
+lists and tuples (note that the GQL interface does not differentiate lists and
+tuples). Values provided by the client are then type-checked against the
+type that is specified for the key.
+Basically, the GQL interface for the metadata is dynamically typed and type
+checking is performed at each query. The types are not directly exposed through
+GQL (except as string). Instead, it is expected that clients either configure
+or hardcode which input is required for which key.
+
+For example, the key "course_list" might have the type [(String, String, Int)].
+Then, [("LA I", "Prof. A", 2022), ("LA II", "Prof. B", 2023)] would be a valid
+value.
+
+Note: Optional types are not supported. Furthermore, strings and lists must not
+be empty (empty values are considered a type error).
+
+Since we need/want to use different languages to speak to clients (GQL), the
+database (JSON) and Jinja (Python values), we need some amount of data
+transformations. The normalized form for all metadata is the `Metadata`
+abstract class, which also is the GQL output type. Constructing `Metadata`
+values from GQL or JSON involves a typecheck against the specification, thus
+the results are guaranteed to have the correct type.
+
+The following is an overview of our data flow:
+
+                        typecheck   --->  Python value*  =>  Jinja template
+                            |       |
+                            v
+Client  =>  MetadataInput  -->  Metadata  =>  Client
+
+                                    ^
+                                    |
+                                    v
+
+                   Database  <=>  JSON
+
+*) "Python value" means a value which is actually a List/Tuple/str/int/...
+"""
+from __future__ import annotations
+
+import json
+from abc import ABC, abstractmethod
+from datetime import date
+from typing import Any, List, Optional, Tuple
+
+from .scalars import Semester
+from .utils.general import none_if_empty, stripped
+from .utils.gql_annotations import (gql_field, gql_input, gql_interface,
+                                    gql_type)
+
+
+class MetadataTypeError(Exception):
+    pass
+
+
+@gql_input
+class MetadataInput:
+    """
+    Metadata input value. Exactly one field must be non-null.
+
+    A metadata input value must always correspond to type that is defined for
+    this key (see config.documents). The list field is used to represent both
+    lists and tuples.
+
+    Note that empty strings/empty lists are considered as if no value was
+    provided (i.e. they can be used instead of null for optional values, but
+    empty strings/lists within another list cause a type error).
+    """
+
+    string: Optional[str]
+    int: Optional[int]
+    float: Optional[float]
+    boolean: Optional[bool]
+    semester: Optional[Semester]
+    date: Optional[date]
+    list: Optional[List[MetadataInput]]
+
+    def __init__(
+        self,
+        string: Optional[str] = None,
+        int: Optional[int] = None,  # type: ignore[valid-type]
+        float: Optional[float] = None,  # type: ignore[valid-type]
+        boolean: Optional[bool] = None,
+        semester: Optional[Semester] = None,
+        date: Optional[date] = None,  # type: ignore[valid-type]
+        list: Optional[List[MetadataInput]] = None,
+    ):
+        self._check(string, int, float, boolean, semester, date, list)
+        self.string = none_if_empty(stripped(string))
+        self.int = int
+        self.float = float
+        self.boolean = boolean
+        self.semester = semester
+        self.date = date
+        self.list = none_if_empty(list)
+
+    def is_empty(self) -> bool:
+        return (
+            self.string is None
+            and self.int is None
+            and self.float is None
+            and self.boolean is None
+            and self.semester is None
+            and self.date is None
+            and self.list is None
+        )
+
+    def __str__(self) -> str:
+        if self.string is not None:
+            return repr(self.string)
+        elif self.int is not None:
+            return str(self.int)
+        elif self.float is not None:
+            return str(self.float)
+        elif self.boolean is not None:
+            return str(self.boolean).lower()
+        elif self.semester is not None:
+            return str(self.semester)
+        elif self.date is not None:
+            return self.date.isoformat()
+        elif self.list is not None:
+            return f"[{', '.join([str(val) for val in self.list])}]"
+        else:
+            return "<empty>"
+
+    def _check(self, *args: Any) -> None:
+        found: bool = False
+        for arg in args:
+            if arg is not None and found:
+                raise ValueError("MetadataInput contains more than one value")
+            elif arg is not None:
+                found = True
+        if not found:
+            raise ValueError("MetadataInput contains no value")
+
+
+@gql_interface
+class Metadata(ABC):
+    """A metadata value."""
+    # Main class for representing metadata. Input should always be normalized
+    # to this, using the `parse_input` or `parse_json` method of the MetaType.
+    # Provides transformations into a Python or a JSON value.
+
+    @gql_field
+    def json(self) -> str:
+        """Returns a JSON representation of the metadata."""
+        return self.to_json()
+
+    def to_json(self) -> str:
+        return json.dumps(self._to_json_val())
+
+    @abstractmethod
+    def to_python_val(self) -> Any:
+        pass
+
+    def _to_json_val(self) -> Any:
+        return self.to_python_val()
+
+    @staticmethod
+    def _from_json(value: Any) -> Metadata:
+        raise NotImplementedError()
+
+
+@gql_type
+class MetadataString(Metadata):
+    string: str
+
+    def __init__(self, string: str):
+        self.string = string
+
+    def to_python_val(self) -> str:
+        return self.string
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataString:
+        assert isinstance(value, str)
+        return MetadataString(value)
+
+
+@gql_type
+class MetadataInt(Metadata):
+    int_: int = gql_field("", name="int")
+
+    def __init__(self, int_: int):
+        self.int_ = int_
+
+    def to_python_val(self) -> int:
+        return self.int_
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataInt:
+        assert isinstance(value, int)
+        return MetadataInt(value)
+
+
+@gql_type
+class MetadataFloat(Metadata):
+    float_: float = gql_field("", name="float")
+
+    def __init__(self, float_: float):
+        self.float_ = float_
+
+    def to_python_val(self) -> float:
+        return self.float_
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataFloat:
+        assert isinstance(value, float)
+        return MetadataFloat(value)
+
+
+@gql_type
+class MetadataBoolean(Metadata):
+    boolean: bool
+
+    def __init__(self, boolean: bool):
+        self.boolean = boolean
+
+    def to_python_val(self) -> bool:
+        return self.boolean
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataBoolean:
+        assert isinstance(value, bool)
+        return MetadataBoolean(value)
+
+
+@gql_type
+class MetadataSemester(Metadata):
+    semester: Semester
+
+    def __init__(self, semester: Semester):
+        self.semester = semester
+
+    def to_python_val(self) -> Semester:
+        return self.semester
+
+    def _to_json_val(self) -> str:
+        return str(self.semester)
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataSemester:
+        assert isinstance(value, str)
+        return MetadataSemester(Semester.parse(value))
+
+
+@gql_type
+class MetadataDate(Metadata):
+    date_: date = gql_field("", name="date")
+
+    def __init__(self, date_: date):
+        self.date_ = date_
+
+    def to_python_val(self) -> date:
+        return self.date_
+
+    def _to_json_val(self) -> str:
+        return self.date_.isoformat()
+
+    @staticmethod
+    def _from_json(value: Any) -> MetadataDate:
+        assert isinstance(value, str)
+        return MetadataDate(date.fromisoformat(value))
+
+
+@gql_type
+class MetadataList(Metadata):
+    values: List[Metadata]
+
+    def __init__(self, values: List[Metadata], is_tuple: bool):
+        self.values = values
+        self._is_tuple = is_tuple
+
+    def to_python_val(self) -> Tuple[Any, ...] | List[Any]:
+        vals = [val.to_python_val() for val in self.values]
+        if self._is_tuple:
+            return tuple(vals)
+        else:
+            return vals
+
+    def _to_json_val(self) -> List[Any]:
+        return [val._to_json_val() for val in self.values]

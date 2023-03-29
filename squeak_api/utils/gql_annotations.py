@@ -17,7 +17,7 @@ from strawberry.types import Info
 from squeak_api.permission import Access, Permission
 
 from . import GQL_COMMENT_LINE_LENGTH
-from .general import break_line
+from .general import break_line, none_if_empty
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -258,7 +258,7 @@ def _field_or_mutation(
     elif isinstance(resolver_or_doc, str):
         return strawberry_decorator(
             name=name,
-            description=inspect.cleandoc(resolver_or_doc),
+            description=none_if_empty(inspect.cleandoc(resolver_or_doc)),
             permission_classes=permissions,
             directives=directives,
         )
