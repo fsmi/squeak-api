@@ -8,6 +8,9 @@ from enum import Enum
 from importlib import import_module, resources
 from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
 
+from squeak_api.metadata_handling import MetadataHandler
+from squeak_api.metadata_typing import MetaDefinition
+
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import FileHandler
@@ -139,6 +142,8 @@ class Config:
         self.printing = printing
         self.cleanup = cleanup
         self._init = True
+
+        self.documents.initialize_plugin()
 
 
 # It seems this can't be statically typed at the moment:
@@ -352,13 +357,65 @@ class DocumentsConfig:
         """Document types that are allowed for exam requests."""
     )
 
+    @gql_field(name="metadataDefinition")
+    def metadata_definition_gql(
+        self, document_type: DocumentType
+    ) -> List[MetaDefinition]:
+        """
+        The metadata definition for the specified document type (empty list if
+        no metadata is supported).
+
+        The definition is a list of key-value pairs, where some keys may be
+        optional. For a document of this type, a value must be provided for
+        each of the required keys (except if opt-out is allowed).
+
+        Note: The types of the keys are only represented as strings and not
+        really intended for dynamic interpretation. Instead, it is expected
+        that clients either configure or hardcode which input is required for
+        which key (based on this endpoint).
+
+        See also: MetaDefinition, MetadataInput.
+        """
+
+        return list(self.metadata_definition(document_type).values())
+
     def __init__(
         self,
         allowed_upload_types: List[DocumentType],
         allowed_exam_request_types: List[DocumentType],
+        metadata_handler: MetadataHandler,
     ):
         self.allowed_upload_types = allowed_upload_types
         self.allowed_exam_request_types = allowed_exam_request_types
+        self.metadata_handler = metadata_handler  # not exposed through GQL!
+
+    def initialize_plugin(self) -> None:
+        # we don't do this in __init__, so that the config parsing can be
+        # completed before this is called
+        defs = self.metadata_handler.parameter_definitions()
+        self.metadata_defs: Dict[DocumentType, Dict[str, MetaDefinition]] = {
+            d_type: {d.key: d for d in list} for d_type, list in defs.items()
+        }
+        # check consistency between different document types
+        all_keys: Set[str] = set()
+        for param_def in self.metadata_defs.values():
+            all_keys.update(param_def)
+        for key in all_keys:
+            type = None
+            for param_def in self.metadata_defs.values():
+                if key in param_def and type is None:
+                    type = param_def[key].type
+                elif key in param_def and type != param_def[key].type:
+                    raise ValueError(
+                        f'Inkonsistent types for metadata key "{key}": {type},'
+                        f" {param_def[key].type}. If the same key is used for"
+                        " multiple document types, the type must be equal!"
+                    )
+
+    def metadata_definition(
+        self, d_type: DocumentType
+    ) -> Dict[str, MetaDefinition]:
+        return self.metadata_defs.get(d_type, {})
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> DocumentsConfig:
@@ -373,9 +430,13 @@ class DocumentsConfig:
             error_msg='[documents] allowed-exam-request-types must have the '
             'format ["WRITTEN_EXAM", "WRITTEN_MOCK", ...]'
         )
+        metadata_handler = load_class_from_path(
+            s["metadata-handler"], MetadataHandler, s
+        )
         return DocumentsConfig(
             allowed_upload_types,
             allowed_exam_request_types,
+            metadata_handler,
         )
 
 

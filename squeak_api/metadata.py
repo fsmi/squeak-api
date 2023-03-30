@@ -49,12 +49,15 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from datetime import date
-from typing import Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 from .scalars import Semester
 from .utils.general import none_if_empty, stripped
 from .utils.gql_annotations import (gql_field, gql_input, gql_interface,
                                     gql_type)
+
+if TYPE_CHECKING:
+    from .metadata_typing import MetaType
 
 
 class MetadataTypeError(Exception):
@@ -140,6 +143,34 @@ class MetadataInput:
                 found = True
         if not found:
             raise ValueError("MetadataInput contains no value")
+
+
+@gql_type
+class MetaDefinition:
+    """Metadata is defined as pairs of keys and associated metadata values."""
+
+    key: str
+    optional: bool = gql_field(
+        """If true, no value needs to be provided for this key."""
+    )
+
+    @gql_field(name="type")
+    def type_gql(self) -> str:
+        """
+        The type of values associated to this key. Represented as string with a
+        similar syntax as the GraphQL type system uses.
+
+        However, types never allow null, and lists and strings may not be empty
+        (an empty list/string is considered as if the value is not present).
+        Also, tuples are supported, e.g. (String, Int).
+        """
+
+        return self.type.gql_format()
+
+    def __init__(self, key: str, optional: bool, type: MetaType):
+        self.key = key
+        self.optional = optional
+        self.type = type
 
 
 @gql_interface

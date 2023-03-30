@@ -42,21 +42,24 @@ def override_config(
     *,
     typecheck: bool = True,
 ) -> Iterator[None]:
-    kwargs: dict[str, Any]
-    if isinstance(kwargs_or_key, str):
-        kwargs = {kwargs_or_key: value}
-    else:
-        kwargs = kwargs_or_key
+    try:
+        kwargs: dict[str, Any]
+        if isinstance(kwargs_or_key, str):
+            kwargs = {kwargs_or_key: value}
+        else:
+            kwargs = kwargs_or_key
 
-    original: dict[str, Any] = {}
+        original: dict[str, Any] = {}
 
-    for config in kwargs:
-        original[config] = _set_config(
-            config, kwargs[config], typecheck=typecheck
-        )
+        for config in kwargs:
+            original[config] = _set_config(
+                config, kwargs[config], typecheck=typecheck
+            )
+        cfg.documents.initialize_plugin()
 
-    yield
-
-    # Reset
-    for config in kwargs:
-        _set_config(config, original[config], typecheck=False)
+        yield
+    finally:
+        # Reset
+        for config in kwargs:
+            _set_config(config, original[config], typecheck=False)
+        cfg.documents.initialize_plugin()

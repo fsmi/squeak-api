@@ -19,7 +19,8 @@ from typing import Any, Iterator, List, Type
 
 from .metadata import (Metadata, MetadataBoolean, MetadataDate, MetadataFloat,
                        MetadataInput, MetadataInt, MetadataList,
-                       MetadataSemester, MetadataString, MetadataTypeError)
+                       MetadataSemester, MetadataString, MetadataTypeError,
+                       MetaDefinition)
 
 
 class MetaTypeParsingError(Exception):
@@ -44,15 +45,6 @@ class MetaParsingError(Exception):
         self.filename = filename
         self.line = line
         super().__init__(f"{msg}\n{filename}, line {line}")
-
-
-@dataclass
-class MetaDefinition:
-    """Metadata is defined as pairs of keys and associated metadata values."""
-
-    key: str
-    optional: bool
-    type: MetaType
 
 
 class MetaType(ABC):
