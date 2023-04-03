@@ -1500,9 +1500,15 @@ def _update_file_query(
 
 
 def test_update_document_file(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+    ]}
+
     new_id = uuid.uuid4()
     with setup_config(setup_file=True), override_config({
-        "files.max_size": 100000
+        "files.max_size": 100000,
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": True,
     }):
         assert _file_is_processed_pdf()
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
@@ -1568,6 +1574,39 @@ def test_update_document_file(graphql_client):
         error = response.data["updateDocumentFile"]
         assert error["errorCode"] == "NO_FILE_AVAILABLE"
         assert _file_is_processed_pdf(document_id)
+
+        with override_config("files.max_size", 100000000):
+            # with metadata
+            response = _create_document_query(
+                graphql_client, [LECTURE_0], [EXAMINER_0],
+                metadata='[{key: "key1", value: {string: "testval"} }]',
+            )
+            result = response.data["createDocument"]
+            doc_id = result["id"]
+            assert result["numPages"] == 2
+            assert result["metadata"][0] == {
+                "key": "key1",
+                "value": {"json": '"testval"'},
+            }
+            assert _file_exists(doc_id, pages=2)
+
+            response = _update_file_query(graphql_client, doc_id, MEDIUM_PDF)
+            result = response.data["updateDocumentFile"]
+            assert result["numPages"] == 3
+            assert result["metadata"][0] == {
+                "key": "key1",
+                "value": {"json": '"testval"'},
+            }
+            assert _file_exists(result["id"], pages=3)
+
+            response = _update_file_query(graphql_client, doc_id, None)
+            result = response.data["updateDocumentFile"]
+            assert result["numPages"] is None
+            assert result["metadata"][0] == {
+                "key": "key1",
+                "value": {"json": '"testval"'},
+            }
+            assert not _file_exists(result["id"])
 
 
 def _update_file_query_incorrect_type(

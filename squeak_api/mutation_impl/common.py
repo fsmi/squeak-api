@@ -3,14 +3,15 @@
 from typing import IO, Dict, List, Optional, Union
 from uuid import UUID
 
-from sqlalchemy import Sequence, and_, func, not_  # type: ignore[import]
+from sqlalchemy import (Sequence, and_, func, not_,  # type: ignore[import]
+                        select)
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
                                  documents, exam_requests, insert_if_not_empty,
                                  update_if_not_empty, uploads)
-from squeak_api.document import (DocumentInput, DocumentUpdateInput,
+from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
                                  RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, UserError
@@ -150,8 +151,10 @@ def update_document_file_impl(
     file_handler = cfg.files.file_handler
     if file is not None:
         with new_tmp_path() as result, new_tmp_path() as original:
+            doc = _read_document_from_db(connection, document_id)
             num_pages = process_pdf(
-                file, result, original, max_file_size, None
+                file, result, original, max_file_size,
+                DocumentBasicData.from_document(connection, doc),
             )
             stmt = documents.update().where(
                 documents.c.document_id == document_id
@@ -247,3 +250,29 @@ def cleanup_document(document_id: Optional[DocumentId]) -> None:
         cfg.printing.printer_connection.document_updated(
             cfg.files.file_handler, document_id
         )
+
+
+def _read_document_from_db(
+    connection: Connection, document_id: DocumentId
+) -> Document:
+    stmt = (
+        select(
+            documents.c.document_id,
+            documents.c.exam_date,
+            documents.c.semester,
+            documents.c.public_comment,
+            documents.c.internal_comment,
+            documents.c.document_type,
+            documents.c.file_exists,
+            documents.c.num_pages,
+            documents.c.published_on,
+            documents.c.downloadable,
+            documents.c.rating,
+            documents.c.last_updated,
+            documents.c.data,
+        )
+        .select_from(documents)
+        .where(documents.c.document_id == document_id)
+    )
+    result = connection.execute(stmt).one()
+    return Document.from_db(result)

@@ -16,9 +16,9 @@ from strawberry.types import Info
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
-from squeak_api.database import (documents, examiners, insert_if_not_empty,
-                                 lecture_alias, lectures, order_document,
-                                 orders, update_if_not_empty)
+from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
+                                 lectures, order_document, orders,
+                                 update_if_not_empty)
 from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
                                  Examiner, ExaminerInput, ExaminerUpdateInput,
                                  Lecture, LectureInput, LectureUpdateInput)
@@ -28,9 +28,10 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.typing import check_upload_type
 
-from .common import (FileBackup, cleanup_document, delete_document_impl,
-                     insert_document_with_file, set_document_is_public,
-                     update_document_data_impl, update_document_file_impl)
+from .common import (FileBackup, _read_document_from_db, cleanup_document,
+                     delete_document_impl, insert_document_with_file,
+                     set_document_is_public, update_document_data_impl,
+                     update_document_file_impl)
 
 # define possible errors
 lecture_errors = (InvalidIdError, GeneralError, StringTooLargeError)
@@ -464,29 +465,3 @@ def _read_examiner_from_db(
         .where(examiners.c.examiner_id == examiner_id)
     )
     return Examiner.from_db(connection.execute(stmt).one())
-
-
-def _read_document_from_db(
-    connection: Connection, document_id: DocumentId
-) -> Document:
-    stmt = (
-        select(
-            documents.c.document_id,
-            documents.c.exam_date,
-            documents.c.semester,
-            documents.c.public_comment,
-            documents.c.internal_comment,
-            documents.c.document_type,
-            documents.c.file_exists,
-            documents.c.num_pages,
-            documents.c.published_on,
-            documents.c.downloadable,
-            documents.c.rating,
-            documents.c.last_updated,
-            documents.c.data,
-        )
-        .select_from(documents)
-        .where(documents.c.document_id == document_id)
-    )
-    result = connection.execute(stmt).one()
-    return Document.from_db(result)

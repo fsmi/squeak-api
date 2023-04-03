@@ -8,12 +8,17 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Dict, List, Union
 
-from squeak_api.document import (DocumentInput, DocumentType,
+from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy.engine.base import Connection  # type: ignore[import]
+
+from squeak_api.database import (document_examiner, document_lecture,
+                                 examiners, lectures)
+from squeak_api.document import (Document, DocumentInput, DocumentType,
                                  DocumentUpdateInput, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.metadata import Metadata
 from squeak_api.metadata_typing import MetaDefinition
-from squeak_api.scalars import ExaminerId, LectureId, Semester
+from squeak_api.scalars import DocumentId, ExaminerId, LectureId, Semester
 
 UpdateInput = Union[DocumentUpdateInput, RestrictedDocumentUpdateInput]
 
@@ -66,6 +71,40 @@ class MetadataHandler(ABC):
         pass
 
 
+def _get_lectures_of_document(
+    connection: Connection, document_id: DocumentId
+) -> List[LectureId]:
+    result = connection.execute(
+        select(lectures.c.lecture_id)
+        .select_from(
+            lectures.join(
+                document_lecture,
+                lectures.c.lecture_id == document_lecture.c.lecture_id,
+            )
+        )
+        .where(document_lecture.c.document_id == document_id)
+    ).scalars().all()
+    assert isinstance(result, list)
+    return result
+
+
+def _get_examiners_of_document(
+    connection: Connection, document_id: DocumentId
+) -> List[ExaminerId]:
+    result = connection.execute(
+        select(examiners.c.examiner_id)
+        .select_from(
+            examiners.join(
+                document_examiner,
+                examiners.c.examiner_id == document_examiner.c.examiner_id,
+            )
+        )
+        .where(document_examiner.c.document_id == document_id)
+    ).scalars().all()
+    assert isinstance(result, list)
+    return result
+
+
 @dataclass
 class DocumentBasicData:
     date: datetime.date
@@ -87,4 +126,18 @@ class DocumentBasicData:
             input.lecture_ids,
             input.examiner_ids,
             metadata,
+        )
+
+    @staticmethod
+    def from_document(conn: Connection, doc: Document) -> DocumentBasicData:
+        return DocumentBasicData(
+            doc.date,
+            doc.semester,
+            doc.type(),  # type: ignore
+            # we could also use the data loaders here, but since they open a
+            # new database connection (and thus transaction) this would
+            # potentially lead to incoherent data
+            _get_lectures_of_document(conn, doc.id),
+            _get_examiners_of_document(conn, doc.id),
+            doc.metadata,
         )
