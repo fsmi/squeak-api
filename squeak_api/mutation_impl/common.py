@@ -3,7 +3,7 @@
 from typing import Dict, List, Optional, Union
 from uuid import UUID
 
-from sqlalchemy import and_, func  # type: ignore[import]
+from sqlalchemy import and_, func, not_  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from strawberry.file_uploads import Upload
 
@@ -88,9 +88,7 @@ def insert_document_with_file(
             num_pages = process_pdf(file.file, result, original)
 
         stmt = documents.insert().values(
-            **data.to_db(),
-            file_exists=(file is not None),
-            num_pages=num_pages,
+            **data.to_db(), num_pages=num_pages
         ).returning(documents.c.document_id)
         document_id = connection.execute(stmt).scalar_one()
         _insert_document_lectures_and_examiners(
@@ -137,9 +135,7 @@ def update_document_file_impl(
             stmt = documents.update().where(
                 documents.c.document_id == document_id
             ).values(
-                num_pages=num_pages,
-                last_updated=func.now(),
-                file_exists=True,
+                num_pages=num_pages, last_updated=func.now()
             )
             connection.execute(stmt)
             old_files.register_backup()
@@ -149,7 +145,7 @@ def update_document_file_impl(
         stmt = (
             documents.update()
             .where(documents.c.document_id == document_id)
-            .values(file_exists=False)
+            .values(num_pages=0)
         )
         connection.execute(stmt)
         old_files.register_backup()
@@ -209,7 +205,7 @@ def set_document_is_public(
             connection, documents,
             and_(
                 documents.c.document_id == document_id,
-                documents.c.published_on == None,  # noqa: E711
+                not_(documents.c.public),
             ),
             values={"published_on": func.now()},
         )

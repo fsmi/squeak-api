@@ -120,11 +120,15 @@ def create_document(
     internal_comment: str = "",
     rating: str = "neutral",
     file_exists: bool = True,
-    num_pages: int = 0,
+    num_pages: int = 1,
     published_on: Optional[datetime] = datetime.now(),
     downloadable: bool = False,
     data={"solution": "none"},
 ):
+    if not file_exists:
+        num_pages = 0
+    else:
+        assert num_pages > 0
     return {
         "document_id": id,
         "exam_date": exam_date,
@@ -133,7 +137,6 @@ def create_document(
         "internal_comment": internal_comment,
         "rating": rating,
         "document_type": document_type,
-        "file_exists": file_exists,
         "num_pages": num_pages,
         "published_on": published_on,
         "downloadable": downloadable,

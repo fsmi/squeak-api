@@ -164,8 +164,7 @@ class DocumentFilter:
             inListClause(document_lecture.c.lecture_id, self.lecture_ids),
             inListClause(document_examiner.c.examiner_id, self.examiner_ids),
             comparisonClause(
-                # map to boolean value (sqlalchemy overloads the != operator)
-                documents.c.published_on != None,  # noqa: E711
+                documents.c.public,
                 self.public,
                 FilterOperator.EQUAL,
             ),

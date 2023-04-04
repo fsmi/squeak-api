@@ -1,3 +1,8 @@
+CREATE VIEW documents_unified AS
+    SELECT (num_pages > 0) AS file_exists, (published_on IS NOT NULL) AS public, *
+    FROM documents;
+
+
 CREATE VIEW uploads_unified AS
     SELECT upload_id, document_id, deposit_id, state, uploads.created, deposit_available, reward_available,
         COALESCE(uploads.user_identifier, deposits.user_identifier) AS user_identifier

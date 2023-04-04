@@ -116,7 +116,7 @@ def setup_data():
                     DOCUMENT_0,
                     exam_date=_future(days=3),
                     semester="2021WS",
-                    num_pages=0,
+                    num_pages=1,
                 ),
                 create_document(
                     DOCUMENT_1,
@@ -153,7 +153,7 @@ def setup_data():
                     exam_date=_future(days=-1),
                     semester="2020SS",
                     downloadable=True,
-                    num_pages=0,
+                    num_pages=1,
                     data={"solution": "unofficial"},
                 ),
                 create_document(

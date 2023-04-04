@@ -125,16 +125,15 @@ def update_upload_data(
         try:
             # load upload data
             stmt = (
-                select(documents.c.document_id, documents.c.published_on)
+                select(documents.c.document_id, documents.c.public)
                 .select_from(documents)
                 .where(_is_associated_document(upload_id))
             )
             document_row = connection.execute(stmt).one()
             document_id = document_row.document_id
             old_files.set_id(document_id)
-            public = (document_row.published_on is not None)
 
-            if public:
+            if document_row.public:
                 return GeneralError("UPLOAD_ALREADY_PUBLISHED")
 
             # update state

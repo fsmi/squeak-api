@@ -38,7 +38,7 @@ rating = Enum(
 )
 
 # basic tables
-documents = Table("documents", _metadata)
+_documents = Table("documents", _metadata)  # not used
 faculties = Table("faculties", _metadata)
 lectures = Table("lectures", _metadata)
 examiners = Table("examiners", _metadata)
@@ -71,6 +71,9 @@ upload_lecture = Table("upload_lecture", _metadata)
 # Note that the view is updatable, thus we only need the original table
 # when accessing deleted entries
 deposits = Table("active_deposits", _metadata)
+
+# this is actually a view that adds the `file_exists` and `public` columns
+documents = Table("documents_unified", _metadata)
 
 _engine: Engine
 _schema_initialized = False

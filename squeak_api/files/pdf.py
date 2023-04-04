@@ -48,6 +48,8 @@ def process_pdf(
             pikepdf.open(output_path_original) as pdf,
         ):
             pdf.flatten_annotations("all")
+            if len(pdf.pages) == 0:
+                raise UserError(GeneralError("PDF_PROCESSING"))
             pdf.save(tmp_path, linearize=True)
 
             gs_args = [

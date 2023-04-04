@@ -354,8 +354,7 @@ class Query:
         if not info.context.actor.has_permissions(
             Permission.QUERY_NON_PUBLIC_DOCUMENTS
         ):
-            # map to boolean value (sqlalchemy overloads the != operator)
-            clauses.append(documents.c.published_on != None)  # noqa: E711
+            clauses.append(documents.c.public)
         condition = conjunction(clauses)
 
         with database.connect() as connection:

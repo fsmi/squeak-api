@@ -27,6 +27,7 @@ from .test_db import (create_document, create_examiner, create_lecture,
                       create_order, setup_db)
 from .utils.auth import context_with_permissions
 
+ZERO_PAGES = os.path.abspath(f"{__package__}/resources/zero_pages.pdf")
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 MEDIUM_PDF = os.path.abspath(f"{__package__}/resources/document.pdf")
 TEXTFILE = os.path.abspath(f"{__package__}/resources/textfile")
@@ -128,6 +129,7 @@ def _document_fields(resolve_lecture_fields=False):
         publishedOn
         downloadable
         type
+        numPages
         faculty {{
             id
         }}
@@ -934,6 +936,7 @@ def test_create_document_basic(graphql_client):
         assert result["examiners"] == [{"id": str(EXAMINER_0)}]
         assert result["public"] is False
         assert result["downloadable"] is False
+        assert result["numPages"] is None
         assert not _file_exists()
 
         response = _create_document_query(
@@ -947,6 +950,7 @@ def test_create_document_basic(graphql_client):
         assert result["type"] == "WRITTEN_EXAM"
         assert result["public"] is True
         assert result["downloadable"] is True
+        assert result["numPages"] == 1
         assert _file_exists(result["id"])
         assert _file_exists(result["id"], ORIGINAL)
 
@@ -1039,6 +1043,13 @@ def test_create_document_invalid_data(graphql_client):
 
         response = _create_document_query(
             graphql_client, [LECTURE_0], [EXAMINER_0], filepath=TEXTFILE
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "PDF_PROCESSING"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=ZERO_PAGES
         )
         error = response.data["createDocument"]
         assert error["errorCode"] == "PDF_PROCESSING"
@@ -1236,7 +1247,7 @@ async def test_update_document_data_invalid_data():
     with database.connect() as con:
         con.execute(documents.update().where(
             documents.c.document_id == DOCUMENT_2
-        ).values(file_exists=True))
+        ).values(num_pages=1))
         con.commit()
 
     response = await _update_document_data_query(
@@ -1308,11 +1319,13 @@ def test_update_document_file(graphql_client):
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
+        assert result["numPages"] == 1
         assert _file_is_processed_pdf()
 
         response = _update_file_query(graphql_client, DOCUMENT_0, None)
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
+        assert result["numPages"] is None
         assert not _file_exists(DOCUMENT_0)
         assert not _file_exists(DOCUMENT_0, ORIGINAL)
 

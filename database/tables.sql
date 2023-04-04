@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	public_comment text DEFAULT '' NOT NULL,
 	internal_comment text DEFAULT '' NOT NULL,
 	document_type document_type NOT NULL,
-	file_exists boolean NOT NULL,
+	-- num_pages must be zero exactly if no associated file exists for the document
 	num_pages integer NOT NULL,
 	published_on timestamp with time zone,
 	downloadable boolean DEFAULT false NOT NULL,
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	-- The semester format is the year followed by either 'WS' or 'SS'.
 	-- Note that this format allows lexicographical sorting.
 	CONSTRAINT semester_format CHECK (semester SIMILAR TO '[0-9]{4}(W|S)S'),
-	CONSTRAINT public_requires_file CHECK (file_exists OR published_on IS NULL),
+	CONSTRAINT public_requires_file CHECK ((num_pages > 0) OR published_on IS NULL),
 	CONSTRAINT valid_document CHECK (
 		(document_type IN ('written', 'written_mock') AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
@@ -40,7 +40,7 @@ CREATE OR REPLACE FUNCTION document_check_validity() RETURNS trigger AS $$
 		END IF;
 		IF EXISTS (
 			SELECT FROM uploads WHERE uploads.document_id = NEW.document_id
-		) AND NOT NEW.file_exists THEN
+		) AND NEW.num_pages = 0 THEN
 			RAISE EXCEPTION '[upload_file_deleted] Tried to delete file of document with id %, although it is an upload.', NEW.document_id;
 		END IF;
 
@@ -164,7 +164,7 @@ CREATE OR REPLACE FUNCTION upload_check_validity() RETURNS trigger AS $$
 	BEGIN
 		IF NOT EXISTS (
 			SELECT FROM documents
-			WHERE documents.document_id = NEW.document_id AND documents.file_exists
+			WHERE documents.document_id = NEW.document_id AND documents.num_pages > 0
 		) THEN
 			RAISE EXCEPTION '[upload_has_file] The inserted upload with id % has no file.', NEW.upload_id;
 		END IF;

@@ -95,6 +95,7 @@ def setup_data():
                     DOCUMENT_1,
                     internal_comment="not published",
                     published_on=None,
+                    num_pages=1,
                 ),
                 create_document(
                     DOCUMENT_2,
@@ -326,7 +327,7 @@ async def test_load_num_documents_and_pages_of_order():
     result_list = await calculate_num_documents_and_pages_of_order(
         [ORDER_0, ORDER_1]
     )
-    assert result_list == [(3, 13), (1, 3)]
+    assert result_list == [(3, 14), (1, 3)]
 
     result_list = await calculate_num_documents_and_pages_of_order([ORDER_1])
     assert result_list == [(1, 3)]
