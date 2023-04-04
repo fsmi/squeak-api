@@ -27,7 +27,7 @@ from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import DepositId, DocumentId, UploadId
 from squeak_api.utils.typing import check_upload_type
 
-from .common import (cleanup_document, delete_document_impl,
+from .common import (FileBackup, cleanup_document, delete_document_impl,
                      insert_document_with_file, set_document_is_public,
                      update_document_data_impl, update_document_file_impl)
 
@@ -121,7 +121,7 @@ def update_upload_data(
     file: Optional[Upload],
 ) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
     with database.connect() as connection:
-        old_file = None
+        old_files = FileBackup()
         try:
             # load upload data
             stmt = (
@@ -131,6 +131,7 @@ def update_upload_data(
             )
             document_row = connection.execute(stmt).one()
             document_id = document_row.document_id
+            old_files.set_id(document_id)
             public = (document_row.published_on is not None)
 
             if public:
@@ -150,8 +151,8 @@ def update_upload_data(
                 update_document_data_impl(connection, document_id, data)
             if file is not None:
                 # preserve old file for error case
-                old_file = update_document_file_impl(
-                    connection, document_id, file
+                update_document_file_impl(
+                    connection, old_files, document_id, file
                 )
 
             result = _read_upload_from_db(connection, upload_id)
@@ -160,8 +161,7 @@ def update_upload_data(
 
         except Exception as e:
             connection.rollback()
-            if old_file is not None:
-                cfg.files.file_handler.set_file(document_id, old_file)
+            old_files.restore()
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(e, upload_errors, {NoResultFound: invalid_id})
 

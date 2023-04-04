@@ -1,6 +1,6 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
-from typing import List, Optional, Union
+from typing import Dict, List, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import and_, func  # type: ignore[import]
@@ -14,9 +14,46 @@ from squeak_api.database import (Table, document_examiner, document_lecture,
 from squeak_api.document import (DocumentInput, DocumentUpdateInput,
                                  RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
+from squeak_api.files import PROCESSED
 from squeak_api.files.pdf import process_pdf
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.general import new_tmp_path
+
+
+class FileBackup:
+    """
+    Implements a generic way to store the state of the files of a document at
+    the start of an endpoint, allowing to restore the state if an error occurs.
+    """
+
+    def __init__(self, document_id: Optional[DocumentId] = None):
+        self.document_id = document_id
+        self.backups: Dict[str, Optional[bytes]] = {}
+
+    def set_id(self, document_id: DocumentId) -> None:
+        assert self.document_id is None
+        self.document_id = document_id
+
+    def register_backup_for_suffix(self, suffix: str) -> None:
+        assert self.document_id is not None
+        if suffix not in self.backups:
+            try:
+                with cfg.files.file_handler.get_file(self.document_id) as file:
+                    self.backups[suffix] = file.read()
+            except FileNotFoundError:
+                self.backups[suffix] = None
+
+    def register_backup(self) -> None:
+        self.register_backup_for_suffix(PROCESSED)
+
+    def restore(self) -> None:
+        if self.document_id is not None:
+            file_handler = cfg.files.file_handler
+            for suffix, data in self.backups.items():
+                if data is None:
+                    file_handler.delete_file(self.document_id, suffix)
+                else:
+                    file_handler.set_file(self.document_id, data, suffix)
 
 
 def delete_by_id(
@@ -84,16 +121,11 @@ def update_document_data_impl(
 
 
 def update_document_file_impl(
-    connection: Connection, document_id: DocumentId, file: Optional[Upload]
-) -> Optional[bytes]:
-    """Returns the old file, such that it can be restored in error cases."""
-
-    old_file = None
-    try:
-        old_file = cfg.files.file_handler.get_file(document_id).read()
-    except FileNotFoundError:
-        pass  # return None
-
+    connection: Connection,
+    old_files: FileBackup,
+    document_id: DocumentId,
+    file: Optional[Upload],
+) -> None:
     if file is not None:
         with new_tmp_path() as filepath:
             num_pages = process_pdf(file.file, filepath)
@@ -105,6 +137,7 @@ def update_document_file_impl(
                 file_exists=True,
             )
             connection.execute(stmt)
+            old_files.register_backup()
             cfg.files.file_handler.set_file(document_id, filepath)
     else:
         stmt = (
@@ -113,9 +146,8 @@ def update_document_file_impl(
             .values(file_exists=False)
         )
         connection.execute(stmt)
+        old_files.register_backup()
         cfg.files.file_handler.delete_file(document_id)
-
-    return old_file
 
 
 def delete_document_impl(

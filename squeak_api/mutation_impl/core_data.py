@@ -28,7 +28,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.typing import check_upload_type
 
-from .common import (cleanup_document, delete_document_impl,
+from .common import (FileBackup, cleanup_document, delete_document_impl,
                      insert_document_with_file, set_document_is_public,
                      update_document_data_impl, update_document_file_impl)
 
@@ -359,17 +359,16 @@ def update_document_file(
 ) -> Document | InvalidIdError | FileTooLargeError | GeneralError:
     check_upload_type(file)
     with database.connect() as connection:
-        old_file = None
+        old_files = FileBackup(document_id)
         try:
-            old_file = update_document_file_impl(connection, document_id, file)
+            update_document_file_impl(connection, old_files, document_id, file)
             result = _read_document_from_db(connection, document_id)
             connection.commit()
             return result
 
         except Exception as e:
             connection.rollback()
-            if old_file is not None:
-                cfg.files.file_handler.set_file(document_id, old_file)
+            old_files.restore()
             invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
             return map_error(
                 e, update_document_file_errors, {NoResultFound: invalid_id}

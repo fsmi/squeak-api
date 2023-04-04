@@ -1303,6 +1303,19 @@ def test_update_document_file(graphql_client):
         assert result["id"] == str(DOCUMENT_0)
         assert not _file_exists(DOCUMENT_0)
 
+        # evil test to check whether orphaned files can be created
+        class FailAfterSetFileHandler(DocumentTestFileHandler):
+            def set_file(self, id, input) -> None:
+                super().set_file(id, input)
+                raise RuntimeError()
+
+        with override_config("files.file_handler", FailAfterSetFileHandler()):
+            response = _update_file_query(
+                graphql_client, DOCUMENT_0, MINIMAL_PDF, asserts_errors=False
+            )
+            assert response.data is None
+            assert not _file_exists(DOCUMENT_0)
+
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)
         result = response.data["updateDocumentFile"]
         assert result["id"] == str(DOCUMENT_0)
