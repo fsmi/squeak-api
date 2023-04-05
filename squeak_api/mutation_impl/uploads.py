@@ -36,6 +36,7 @@ from .common import (FileBackup, cleanup_document, delete_document_impl,
 upload_errors = (
     InvalidIdError,
     FileTooLargeError,
+    MetadataError,
     GeneralError
 )
 upload_with_tag_errors = (
@@ -124,13 +125,15 @@ def _create_upload(
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
     "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA",
-    "UPLOAD_ALREADY_PUBLISHED"
+    "UPLOAD_ALREADY_PUBLISHED", "METADATA_MISSING_KEY",
+    "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR", "METADATA_TOO_LARGE"
 ])
 def update_upload_data(
     upload_id: UploadId,
     data: Optional[RestrictedDocumentUpdateInput],
     file: Optional[Upload],
-) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
+) -> (DocumentUpload | InvalidIdError
+      | FileTooLargeError | MetadataError | GeneralError):
     with database.connect() as connection:
         old_files = FileBackup()
         try:
@@ -158,7 +161,10 @@ def update_upload_data(
             # update the document
             if data is not None:
                 _check_type_is_valid_for_upload(data.type)
-                update_document_data_impl(connection, document_id, data)
+                update_document_data_impl(
+                    connection, old_files, document_id, data,
+                    update_file_if_necessary=(file is None),
+                )
             if file is not None:
                 # preserve old file for error case
                 update_document_file_impl(

@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import uuid
 from datetime import date
 
@@ -10,7 +11,8 @@ from squeak_api.document import DocumentType, RestrictedDocumentInput
 from squeak_api.error import FileTooLargeError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
-from squeak_api.files.pdf import process_pdf, reverse_pages
+from squeak_api.files.pdf import (process_pdf, process_pdf_trusted_input,
+                                  reverse_pages)
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.mutation_impl.common import FileBackup
@@ -135,6 +137,12 @@ def test_process_pdf():
         with pytest.raises(UserError) as e:
             process_pdf(pdf, tmp_path, orig, 0, None)
         assert isinstance(e.value.error, FileTooLargeError)
+
+    # edge case: we create a stream that is not backed by a file
+    proc = subprocess.Popen(["cat", MINIMAL_PDF], stdout=subprocess.PIPE)
+    with new_tmp_path() as tmp_path:
+        assert process_pdf_trusted_input(proc.stdout, tmp_path, None) == 1
+    proc.wait()
 
 
 def test_file_backup():

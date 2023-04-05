@@ -1,6 +1,6 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
-from typing import IO, Dict, List, Optional, Union
+from typing import IO, Any, Dict, List, Optional, Union
 from uuid import UUID
 
 from sqlalchemy import (Sequence, and_, func, not_,  # type: ignore[import]
@@ -11,13 +11,14 @@ from squeak_api import cfg
 from squeak_api.database import (Table, document_examiner, document_lecture,
                                  documents, exam_requests, insert_if_not_empty,
                                  update_if_not_empty, uploads)
-from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
-                                 RestrictedDocumentInput,
+from squeak_api.document import (Document, DocumentInput, DocumentType,
+                                 DocumentUpdateInput, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
-from squeak_api.files.pdf import process_pdf
-from squeak_api.metadata import metadata_from_input, metadata_to_db
+from squeak_api.files.pdf import process_pdf, process_pdf_trusted_input
+from squeak_api.metadata import (metadata_from_db, metadata_from_input,
+                                 metadata_to_db, split_data)
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.general import new_tmp_path
@@ -123,21 +124,68 @@ def insert_document_with_file(
 
 def update_document_data_impl(
     connection: Connection,
+    old_files: FileBackup,
     document_id: DocumentId,
-    data: Union[DocumentUpdateInput, RestrictedDocumentUpdateInput],
+    update: Union[DocumentUpdateInput, RestrictedDocumentUpdateInput],
+    update_file_if_necessary: bool = True,
 ) -> None:
+    # compute updated metadata
+    # Note that we explicitly preserve metadata when changing the document
+    # type (even if keys are not defined for the new type). This might be
+    # useful to avoid that users have to re-enter the data.
+    old_row = _read_document_row(connection, document_id)
+    old_data, metadata = split_data(old_row.data)
+    type = update.type or DocumentType.from_db_str(old_row.document_type)
+    if update.delete_old_metadata:
+        metadata = {}
+    metadata.update(metadata_to_db(metadata_from_input(
+        type, update.metadata or [], require_all_keys=False
+    )))
+    # check that the resulting metadata is valid
+    metadata_parsed = metadata_from_db(
+        document_id, type, metadata,
+        allow_empty=cfg.documents.metadata_opt_out_allowed,
+    )
+
+    # construct the row
+    new_row = update.to_db()
+    new_row["data"] = dict(**new_row.get("data", old_data), **metadata)
+
+    if update_file_if_necessary and old_row.file_exists:
+        # if necessary, create a new file
+        basic_data = DocumentBasicData.from_document(
+            connection, Document.from_db(old_row)
+        )
+        if cfg.documents.metadata_handler.should_update_pdf(
+            basic_data, update
+        ):
+            basic_data = basic_data.apply_update(update, metadata_parsed)
+            with (
+                new_tmp_path() as result,
+                cfg.files.file_handler.get_file(document_id, ORIGINAL) as file,
+            ):
+                num_pages = process_pdf_trusted_input(file, result, basic_data)
+                old_files.register_backup_for_suffix(PROCESSED)
+                cfg.files.file_handler.set_file(document_id, result)
+                cfg.printing.printer_connection.document_updated(
+                    cfg.files.file_handler, document_id
+                )
+                new_row["num_pages"] = num_pages
+                new_row["last_updated"] = func.now()
+
+    # apply update
     update_if_not_empty(
         connection, documents,
         documents.c.document_id == document_id,
-        values=data.to_db(),
+        values=new_row,
     )
-    if data.lecture_ids is not None:
+    if update.lecture_ids is not None:
         delete_by_id(connection, document_id, "document_id", document_lecture)
-    if data.examiner_ids is not None:
+    if update.examiner_ids is not None:
         delete_by_id(connection, document_id, "document_id", document_examiner)
     _insert_document_lectures_and_examiners(
         connection, document_id,
-        data.lecture_ids or [], data.examiner_ids or [],
+        update.lecture_ids or [], update.examiner_ids or [],
     )
 
 
@@ -255,6 +303,12 @@ def cleanup_document(document_id: Optional[DocumentId]) -> None:
 def _read_document_from_db(
     connection: Connection, document_id: DocumentId
 ) -> Document:
+    return Document.from_db(_read_document_row(connection, document_id))
+
+
+def _read_document_row(
+    connection: Connection, document_id: DocumentId
+) -> Any:
     stmt = (
         select(
             documents.c.document_id,
@@ -274,5 +328,4 @@ def _read_document_from_db(
         .select_from(documents)
         .where(documents.c.document_id == document_id)
     )
-    result = connection.execute(stmt).one()
-    return Document.from_db(result)
+    return connection.execute(stmt).one()

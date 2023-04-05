@@ -52,6 +52,7 @@ create_document_errors = (
 )
 update_document_data_errors = (
     InvalidIdError,
+    MetadataError,
     GeneralError,
 )
 update_document_file_errors = (
@@ -344,14 +345,16 @@ def create_document(
 @possible_errors(error_codes=[
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "INVALID_DOCUMENT_DATA", "NO_FILE_AVAILABLE",
-    "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED"
+    "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED", "METADATA_MISSING_KEY",
+    "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR", "METADATA_TOO_LARGE"
 ])
 def update_document_data(
     document_id: DocumentId, data: DocumentUpdateInput
-) -> Document | InvalidIdError | GeneralError:
+) -> Document | InvalidIdError | MetadataError | GeneralError:
     with database.connect() as connection:
+        old_files = FileBackup(document_id)
         try:
-            update_document_data_impl(connection, document_id, data)
+            update_document_data_impl(connection, old_files, document_id, data)
             if data.public is not None:
                 set_document_is_public(connection, document_id, data.public)
             result = _read_document_from_db(connection, document_id)
@@ -360,6 +363,7 @@ def update_document_data(
 
         except Exception as e:
             connection.rollback()
+            old_files.restore()
             invalid_id = InvalidIdError(DataKind.DOCUMENT, document_id)
             return map_error(
                 e, update_document_data_errors, {NoResultFound: invalid_id}

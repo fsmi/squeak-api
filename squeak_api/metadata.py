@@ -347,7 +347,9 @@ metadata_types: List[type] = [
 
 
 def metadata_from_input(
-    type: DocumentType, input: List[MetadataInputPair]
+    type: DocumentType,
+    input: List[MetadataInputPair],
+    require_all_keys: bool = True,
 ) -> Dict[str, Metadata]:
     from . import cfg
 
@@ -370,13 +372,14 @@ def metadata_from_input(
                     definition.type.gql_format(),
                 ))
 
-    for definition in param_def.values():
-        if not definition.optional and definition.key not in result:
-            raise UserError(MetadataError(
-                "METADATA_MISSING_KEY",
-                definition.key,
-                definition.type.gql_format(),
-            ))
+    if require_all_keys:
+        for definition in param_def.values():
+            if not definition.optional and definition.key not in result:
+                raise UserError(MetadataError(
+                    "METADATA_MISSING_KEY",
+                    definition.key,
+                    definition.type.gql_format(),
+                ))
     return result
 
 
@@ -410,6 +413,18 @@ def metadata_from_db(
                 definition.type.gql_format(),
             ))
     return result
+
+
+def split_data(input: Dict[str, str]) -> Tuple[Dict[str, str], Dict[str, str]]:
+    from . import cfg
+
+    def filter(is_metadata: bool) -> Dict[str, str]:
+        return {
+            key: value for key, value in input.items()
+            if key.startswith(cfg.documents.metadata_prefix) == is_metadata
+        }
+
+    return filter(False), filter(True)
 
 
 def metadata_to_db(data: Dict[str, Metadata]) -> Dict[str, str]:

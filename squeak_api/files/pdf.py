@@ -1,5 +1,6 @@
 import subprocess
-from typing import IO, Optional
+from io import BytesIO
+from typing import IO, BinaryIO, Optional, Union
 
 import pikepdf
 from pikepdf import PdfError
@@ -52,13 +53,27 @@ def process_pdf(
     if current_size > max_file_size_in_byte:
         raise UserError(FileTooLargeError(max_file_size_in_byte // 1000))
 
-    # process the pdf
+    return process_pdf_trusted_input(
+        output_path_original, output_path_processed, data
+    )
+
+
+def process_pdf_trusted_input(
+    input: Union[str, IO[bytes]],
+    output_path_processed: str,
+    data: Optional[DocumentBasicData],
+) -> int:
+    """
+    Linearizes and cleans the pdf and returns the number of pages.
+
+    Same as `process_pdf`, except this function can take a path as input and
+    does not check the file size.
+    """
+
     metadata = cfg.documents.metadata_handler
-    try:
-        with (
-            new_tmp_path() as tmp_path,
-            pikepdf.open(output_path_original) as pdf,
-        ):
+
+    def _process(input: Union[str, BinaryIO]) -> int:
+        with new_tmp_path() as tmp_path, pikepdf.open(input) as pdf:
             # based on metadata, generate some parts of the pdf
             if data and metadata.should_generate_pdf(data):
                 metadata.generate_pdf_from_metadata(data, tmp_path)
@@ -86,6 +101,13 @@ def process_pdf(
             if result.returncode != 0:  # pragma: no cover
                 raise UserError(GeneralError("PDF_PROCESSING"))
             return len(pdf.pages)
+
+    try:
+        if not isinstance(input, (str, BinaryIO)):
+            # edge case: input from stream that is not file-backed
+            with BytesIO(input.read()) as stream:
+                return _process(stream)
+        return _process(input)
 
     except PdfError:
         raise UserError(GeneralError("PDF_PROCESSING"))

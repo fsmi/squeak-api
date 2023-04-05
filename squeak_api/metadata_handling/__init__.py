@@ -114,6 +114,18 @@ class DocumentBasicData:
     examiner_ids: List[ExaminerId]
     metadata: Dict[str, Metadata]
 
+    def apply_update(
+        self, update: UpdateInput, metadata: Dict[str, Metadata]
+    ) -> DocumentBasicData:
+        return DocumentBasicData(
+            update.date or self.date,
+            update.semester or self.semester,
+            update.type or self.type,
+            update.lecture_ids or self.lecture_ids,
+            update.examiner_ids or self.examiner_ids,
+            metadata,
+        )
+
     @staticmethod
     def from_document_input(
         input: Union[DocumentInput, RestrictedDocumentInput],

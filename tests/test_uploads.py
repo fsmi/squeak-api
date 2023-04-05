@@ -5,6 +5,7 @@ import uuid
 from contextlib import contextmanager
 from importlib import resources
 
+import pikepdf
 import pytest
 from starlette.testclient import TestClient
 from strawberry.asgi import GraphQL
@@ -82,6 +83,7 @@ _upload_fields = """
         publishedOn
         downloadable
         type
+        numPages
         faculty {
             id
         }
@@ -121,15 +123,18 @@ class UploadTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
-def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
+def _file_exists(document_id=None, suffix=PROCESSED, pages=None) -> bool:
     if not os.path.exists(TEST_FOLDER):
         return False
     if document_id is None:
         return len(os.listdir(TEST_FOLDER)) > 0
 
     try:
-        cfg.files.file_handler.get_file(document_id, suffix)
-        return True
+        with cfg.files.file_handler.get_file(document_id, suffix) as file:
+            if pages is not None:
+                with pikepdf.open(file) as pdf:
+                    return len(pdf.pages) == pages
+            return True
     except FileNotFoundError:
         return False
 
@@ -284,10 +289,9 @@ def setup_config(setup_file: bool = False):
         if setup_file:
             with open(MINIMAL_PDF, 'rb') as file:
                 data = file.read()
-                cfg.files.file_handler.set_file(DOCUMENT_0, data)
-                cfg.files.file_handler.set_file(DOCUMENT_1, data)
-                cfg.files.file_handler.set_file(DOCUMENT_2, data)
-                cfg.files.file_handler.set_file(DOCUMENT_3, data)
+                for doc in [DOCUMENT_0, DOCUMENT_1, DOCUMENT_2, DOCUMENT_3]:
+                    cfg.files.file_handler.set_file(doc, data)
+                    cfg.files.file_handler.set_file(doc, data, ORIGINAL)
         yield tmpdir
 
 
@@ -558,7 +562,7 @@ def test_create_upload_metadata(graphql_client):
             "key": "key1",
             "value": {"json": '"testval"'},
         }
-        assert _file_exists(result["id"])
+        assert _file_exists(result["id"], pages=2)
 
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0], [EXAMINER_0],
@@ -704,6 +708,8 @@ def update_data_query(
     semester=None,
     type=None,
     written_exam_data="null",
+    metadata=None,
+    delete_old=None,
 ):
     lecture_str = "null"
     if lectures is not None:
@@ -717,6 +723,9 @@ def update_data_query(
     semester_str = "null"
     if semester:
         semester_str = f'"{semester}"'
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
     data = f"""
     {{
         date: {date_str},
@@ -724,7 +733,9 @@ def update_data_query(
         type: {type or "null"},
         lectureIds: {lecture_str},
         examinerIds: {examiner_str},
-        writtenExamData: {written_exam_data}
+        writtenExamData: {written_exam_data},
+        metadata: {metadata_str},
+        deleteOldMetadata: {str(bool(delete_old)).lower()},
     }}
     """
     return _update_data_query(graphql_client, upload, data, filepath)
@@ -984,6 +995,67 @@ def test_update_data_already_published(graphql_client):
         error = response.data["updateUploadData"]
         assert error["errorCode"] == "UPLOAD_ALREADY_PUBLISHED"
         assert _file_is_min_pdf()
+
+
+def test_update_data_metadata(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key", False, parse_meta_type("int")),
+        MetaDefinition("str", True, parse_meta_type("str")),
+    ]}
+
+    with setup_config(True), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": True,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = update_data_query(
+            graphql_client, UPLOAD_0,
+            metadata='[{key: "key", value: {int: 1} }]',
+        )
+        result = response.data["updateUploadData"]["document"]
+        assert result["numPages"] == 2
+        assert _file_exists(DOCUMENT_0, ORIGINAL, pages=1)
+        assert _file_exists(DOCUMENT_0, pages=2)
+
+        response = update_data_query(
+            graphql_client, UPLOAD_0, delete_old=True, lectures=[]
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+        # test that file is correctly restored no. 1
+        assert _file_exists(DOCUMENT_0, pages=2)
+
+        response = update_data_query(
+            graphql_client, UPLOAD_0, delete_old=True, lectures=[],
+            filepath=MINIMAL_PDF,
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+        # test that file is correctly restored no. 2
+        assert _file_exists(DOCUMENT_0, ORIGINAL, pages=1)
+        assert _file_exists(DOCUMENT_0, pages=2)
+
+        response = update_data_query(
+            graphql_client, UPLOAD_0, delete_old=True
+        )
+        result = response.data["updateUploadData"]["document"]
+        assert result["numPages"] == 1
+        assert _file_exists(DOCUMENT_0, ORIGINAL, pages=1)
+        assert _file_exists(DOCUMENT_0, pages=1)
+
+        response = update_data_query(
+            graphql_client, UPLOAD_0,
+            metadata=f'[{{key: "str", value: {{string: "{long_string}"}} }}]',
+        )
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "METADATA_TOO_LARGE"
+
+        with override_config("documents.metadata_opt_out_allowed", False):
+            response = update_data_query(
+                graphql_client, UPLOAD_0, metadata='[]'
+            )
+            error = response.data["updateUploadData"]
+            assert error["errorCode"] == "METADATA_MISSING_KEY"
 
 
 def update_assignment_query(graphql_client, kind, upload, arg):

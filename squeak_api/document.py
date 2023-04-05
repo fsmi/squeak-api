@@ -415,6 +415,13 @@ class RestrictedDocumentUpdateInput:
     type: Optional[DocumentType]
     lecture_ids: Optional[List[LectureId]]
     examiner_ids: Optional[List[ExaminerId]]
+    metadata: Optional[List[MetadataInputPair]]
+    delete_old_metadata: Optional[bool] = gql_field(
+        """
+        If true, any already existing metadata is deleted when applying the
+        update. Otherwise, only specified keys are updated (default: false).
+        """
+    )
 
     writtenExamData: Optional[WrittenExamData]
 
@@ -442,6 +449,8 @@ class RestrictedDocumentUpdateInput:
         type: Optional[DocumentType] = None,
         lecture_ids: Optional[List[LectureId]] = None,
         examiner_ids: Optional[List[ExaminerId]] = None,
+        metadata: Optional[List[MetadataInputPair]] = None,
+        delete_old_metadata: Optional[bool] = None,
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
@@ -449,6 +458,8 @@ class RestrictedDocumentUpdateInput:
         self.type = type
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
+        self.metadata = metadata
+        self.delete_old_metadata = delete_old_metadata
         self.writtenExamData = writtenExamData
 
 
@@ -542,6 +553,13 @@ class DocumentUpdateInput:
     rating: Optional[Rating]
     lecture_ids: Optional[List[LectureId]]
     examiner_ids: Optional[List[ExaminerId]]
+    metadata: Optional[List[MetadataInputPair]]
+    delete_old_metadata: Optional[bool] = gql_field(
+        """
+        If true, any already existing metadata is deleted when applying the
+        update. Otherwise, only specified keys are updated (default: false).
+        """
+    )
 
     writtenExamData: Optional[WrittenExamData]
 
@@ -587,6 +605,8 @@ class DocumentUpdateInput:
         rating: Optional[Rating] = None,
         lecture_ids: Optional[List[LectureId]] = None,
         examiner_ids: Optional[List[ExaminerId]] = None,
+        metadata: Optional[List[MetadataInputPair]] = None,
+        delete_old_metadata: Optional[bool] = None,
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
@@ -599,6 +619,8 @@ class DocumentUpdateInput:
         self.rating = rating
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
+        self.metadata = metadata
+        self.delete_old_metadata = delete_old_metadata
         self.writtenExamData = writtenExamData
 
 

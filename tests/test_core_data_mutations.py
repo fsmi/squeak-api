@@ -1282,7 +1282,12 @@ async def _update_document_data_query(
     downloadable=None,
     rating=None,
     written_exam_data="null",
+    metadata=None,
+    delete_old=None,
 ):
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
     query = f"""
         mutation {{
             updateDocumentData(
@@ -1298,7 +1303,9 @@ async def _update_document_data_query(
                     rating: {_optional_str(rating, quote=False)},
                     lectureIds: {_optional_list(lectures)},
                     examinerIds: {_optional_list(examiners)},
-                    writtenExamData: {written_exam_data}
+                    writtenExamData: {written_exam_data},
+                    metadata: {metadata_str},
+                    deleteOldMetadata: {str(bool(delete_old)).lower()},
             }}) {{
                 ... on Document {{
                     {_document_fields(False)}
@@ -1307,6 +1314,11 @@ async def _update_document_data_query(
                     errorCode
                     dataKind
                     invalidId
+                }}
+                ... on MetadataError {{
+                    errorCode
+                    key
+                    expectedType
                 }}
                 ... on Error {{
                     errorCode
@@ -1458,6 +1470,244 @@ async def test_update_document_data_invalid_data():
     )
     error = response.data["updateDocumentData"]
     assert error["errorCode"] == "LECTURE_NOT_VALIDATED"
+
+
+@pytest.mark.asyncio
+async def test_update_document_data_metadata():
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+        MetaDefinition("key2", True, parse_meta_type("int")),
+    ], DocumentType.WRITTEN_EXAM: [
+        MetaDefinition("key0", False, parse_meta_type("bool")),
+        MetaDefinition("key2", True, parse_meta_type("int")),
+    ], DocumentType.WRITTEN_MOCK: [
+        MetaDefinition("key0", False, parse_meta_type("bool")),
+    ]}
+
+    with setup_config(setup_file=True), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="ORAL_EXAM", delete_old=True,
+            metadata='[{key: "key1", value: {string: "x"} }]',
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "ORAL_EXAM"
+        assert result["metadata"][0] == {
+            "key": "key1", "value": {"json": '"x"'}
+        }
+
+        response = await _update_document_data_query(DOCUMENT_1)
+        result = response.data["updateDocumentData"]
+        assert result["metadata"][0] == {
+            "key": "key1", "value": {"json": '"x"'}
+        }
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, metadata='[{key: "key2", value: {int: 0} }]',
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "ORAL_EXAM"
+        assert len(result["metadata"][0]) == 2
+        assert {
+            "key": "key1", "value": {"json": '"x"'}
+        } in result["metadata"]
+        assert {
+            "key": "key2", "value": {"json": "0"}
+        } in result["metadata"]
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="WRITTEN_EXAM",
+            metadata='[{key: "key0", value: {boolean: true} }]',
+            written_exam_data="{solutionType: NONE}",
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "WRITTEN_EXAM"
+        assert len(result["metadata"][0]) == 2
+        assert {
+            "key": "key0", "value": {"json": "true"}
+        } in result["metadata"]
+        assert {
+            "key": "key2", "value": {"json": "0"}
+        } in result["metadata"]
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="WRITTEN_EXAM",
+            metadata='[{key: "key0", value: {boolean: true} }]',
+            written_exam_data="{solutionType: NONE}",
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "WRITTEN_EXAM"
+        assert len(result["metadata"][0]) == 2
+        assert {
+            "key": "key0", "value": {"json": "true"}
+        } in result["metadata"]
+        assert {
+            "key": "key2", "value": {"json": "0"}
+        } in result["metadata"]
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, delete_old=True,
+            metadata='[{key: "key0", value: {boolean: false} }]',
+        )
+        result = response.data["updateDocumentData"]
+        assert result["metadata"][0] == {
+            "key": "key0", "value": {"json": 'false'}
+        }
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="ORAL_EXAM",
+            metadata='[{key: "key1", value: {string: "x"} }]',
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "ORAL_EXAM"
+        assert result["metadata"][0] == {
+            "key": "key1", "value": {"json": '"x"'}
+        }
+
+        # preserve metadata when changing the type
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="WRITTEN_MOCK",
+            written_exam_data="{solutionType: NONE}",
+        )
+        result = response.data["updateDocumentData"]
+        assert result["metadata"][0] == {
+            "key": "key0", "value": {"json": 'false'}
+        }
+
+        with override_config("documents.metadata_opt_out_allowed", True):
+            response = await _update_document_data_query(
+                DOCUMENT_1, delete_old=True
+            )
+            result = response.data["updateDocumentData"]
+            assert result["metadata"] == []
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="ORAL_REEXAM"
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "ORAL_REEXAM"
+        assert result["metadata"] == []
+
+        # error cases
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="ORAL_EXAM"
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+        assert error["key"] == "key1"
+        assert error["expectedType"] == "String"
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="ORAL_EXAM",
+            metadata='[{key: "key1", value: {string: "x"} }]',
+        )
+        response = await _update_document_data_query(
+            DOCUMENT_1, delete_old=True,
+            metadata='[{key: "key2", value: {int: 1} }]',
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+        assert error["key"] == "key1"
+        assert error["expectedType"] == "String"
+
+        response = await _update_document_data_query(
+            DOCUMENT_1,
+            metadata='[{key: "key3", value: {int: 1} }]',
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"
+        assert error["key"] == "key3"
+
+        response = await _update_document_data_query(
+            DOCUMENT_1,
+            metadata='[{key: "key1", value: {int: 1} }]',
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "METADATA_TYPE_ERROR"
+        assert error["key"] == "key1"
+        assert error["expectedType"] == "String"
+
+        response = await _update_document_data_query(
+            DOCUMENT_1,
+            metadata=f'[{{key: "key1", value: {{string: "{long_string}"}} }}]',
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "METADATA_TOO_LARGE"
+        assert error["key"] == "key1"
+
+
+@pytest.mark.asyncio
+async def test_update_document_data_new_file(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key", True, parse_meta_type("int")),
+    ]}
+
+    class MetadataUpdateTest(MetadataTestHandler):
+        def should_generate_pdf(self, data):
+            return len(data.metadata) > 0
+
+        def should_update_pdf(self, data, update):
+            return bool(update.metadata) or update.lecture_ids is not None
+
+        def generate_pdf_from_metadata(self, data, output_path):
+            n_pages = len(data.lecture_ids)
+            with pikepdf.open(MINIMAL_PDF) as pdf:
+                while n_pages > 1:
+                    pdf.pages.append(pdf.pages[0])
+                    n_pages -= 1
+                pdf.save(output_path)
+
+    with setup_config(setup_file=True), override_config({
+        "documents.metadata_handler": MetadataUpdateTest(defs),
+        "documents.metadata_opt_out_allowed": False,
+    }):
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=MINIMAL_PDF
+        )
+        result = response.data["createDocument"]
+        document_id = result["id"]
+        assert result["numPages"] == 1
+        assert _file_exists(document_id, pages=1)
+
+        response = await _update_document_data_query(
+            document_id, metadata='[{key: "key", value: {int: 1} }]'
+        )
+        result = response.data["updateDocumentData"]
+        assert result["numPages"] == 2
+        assert _file_exists(document_id, pages=2)
+
+        response = await _update_document_data_query(
+            document_id, lectures=[LECTURE_0, LECTURE_1]
+        )
+        result = response.data["updateDocumentData"]
+        assert result["numPages"] == 3
+        assert _file_exists(document_id, pages=3)
+
+        response = await _update_document_data_query(
+            document_id, delete_old=True
+        )
+        result = response.data["updateDocumentData"]
+        assert result["numPages"] == 3
+        assert _file_exists(document_id, pages=3)
+
+        response = await _update_document_data_query(
+            document_id, lectures=[]
+        )
+        error = response.data["updateDocumentData"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+        # test that the file is correctly restored
+        assert _file_exists(document_id, pages=3)
+
+        # update only applies here
+        response = await _update_document_data_query(
+            document_id, lectures=[LECTURE_0]
+        )
+        result = response.data["updateDocumentData"]
+        assert result["numPages"] == 1
+        assert _file_exists(document_id, pages=1)
 
 
 def _update_file_query(
