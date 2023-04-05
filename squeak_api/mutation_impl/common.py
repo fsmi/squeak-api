@@ -16,6 +16,8 @@ from squeak_api.document import (DocumentInput, DocumentUpdateInput,
 from squeak_api.error import DataKind, GeneralError, InvalidIdError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.pdf import process_pdf
+from squeak_api.metadata import metadata_from_input, metadata_to_db
+from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.general import new_tmp_path
 
@@ -84,21 +86,28 @@ def delete_by_id(
 
 def insert_document_with_file(
     connection: Connection,
-    data: Union[DocumentInput, RestrictedDocumentInput],
+    input: Union[DocumentInput, RestrictedDocumentInput],
     file: Optional[IO[bytes]],
     max_file_size: int,
 ) -> DocumentId:
     with new_tmp_path() as result, new_tmp_path() as original:
+        metadata = metadata_from_input(input.type, input.metadata or [])
         num_pages = 0
         if file:
-            num_pages = process_pdf(file, result, original, max_file_size)
+            num_pages = process_pdf(
+                file, result, original, max_file_size,
+                DocumentBasicData.from_document_input(input, metadata),
+            )
 
+        # insert database row with metadata
+        row = input.to_db()
+        row["data"] = dict(row.get("data", {}), **metadata_to_db(metadata))
         stmt = documents.insert().values(
-            **data.to_db(), num_pages=num_pages
+            **row, num_pages=num_pages
         ).returning(documents.c.document_id)
         document_id = connection.execute(stmt).scalar_one()
         _insert_document_lectures_and_examiners(
-            connection, document_id, data.lecture_ids, data.examiner_ids
+            connection, document_id, input.lecture_ids, input.examiner_ids
         )
 
         if file:
@@ -141,7 +150,9 @@ def update_document_file_impl(
     file_handler = cfg.files.file_handler
     if file is not None:
         with new_tmp_path() as result, new_tmp_path() as original:
-            num_pages = process_pdf(file, result, original, max_file_size)
+            num_pages = process_pdf(
+                file, result, original, max_file_size, None
+            )
             stmt = documents.update().where(
                 documents.c.document_id == document_id
             ).values(

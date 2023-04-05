@@ -356,6 +356,12 @@ class DocumentsConfig:
     allowed_exam_request_types: List[DocumentType] = gql_field(
         """Document types that are allowed for exam requests."""
     )
+    metadata_opt_out_allowed: bool = gql_field(
+        """
+        If true, it is allowed to create documents without any metadata
+        although there are required metadata keys for the document type.
+        """
+    )
 
     @gql_field(name="metadataDefinition")
     def metadata_definition_gql(
@@ -383,16 +389,20 @@ class DocumentsConfig:
         self,
         allowed_upload_types: List[DocumentType],
         allowed_exam_request_types: List[DocumentType],
+        metadata_opt_out_allowed: bool,
         metadata_handler: MetadataHandler,
         metadata_prefix: str,
+        metadata_value_max_size: int,
     ):
         check_value_non_empty(metadata_prefix, "documents", "metadata-prefix")
         self.allowed_upload_types = allowed_upload_types
         self.allowed_exam_request_types = allowed_exam_request_types
+        self.metadata_opt_out_allowed = metadata_opt_out_allowed
 
         # not exposed through GQL:
         self.metadata_handler = metadata_handler
         self.metadata_prefix = metadata_prefix
+        self.metadata_value_max_size = metadata_value_max_size
 
     def initialize_plugin(self) -> None:
         # we don't do this in __init__, so that the config parsing can be
@@ -441,8 +451,13 @@ class DocumentsConfig:
         return DocumentsConfig(
             allowed_upload_types,
             allowed_exam_request_types,
+            bool_from_str(
+                s["metadata-opt-out-allowed"], "documents",
+                "metadata-opt-out-allowed",
+            ),
             metadata_handler,
             s["metadata-db-prefix"],
+            int(s["metadata-value-max-size"]),
         )
 
 

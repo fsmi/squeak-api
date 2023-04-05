@@ -21,6 +21,8 @@ from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.metadata_handling import MetadataHandler
+from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import UploadState, UploadStateInput
 from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
@@ -89,6 +91,12 @@ _upload_fields = """
         lectures {
             id
         }
+        metadata {
+            key
+            value {
+                json
+            }
+        }
     }
 """
 
@@ -129,6 +137,23 @@ def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
 class RewardAvailablePolicy(NoRewards):
     def reward_available(self, connection, upload_ids):
         return [True for _ in upload_ids]
+
+
+class MetadataTestHandler(MetadataHandler):
+    def __init__(self, defs):
+        self.defs = defs
+
+    def parameter_definitions(self):
+        return self.defs
+
+    def should_generate_pdf(self, data):
+        return len(data.metadata) > 0
+
+    def should_update_pdf(self, data, update):
+        return bool(update.metadata) or update.delete_old_metadata
+
+    def generate_pdf_from_metadata(self, data, output_path):
+        shutil.copy(MINIMAL_PDF, output_path)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -299,10 +324,14 @@ def upload_query_by_tag(
     type="ORAL_EXAM",
     written_exam_data="null",
     filepath=MINIMAL_PDF,
+    metadata=None,
     asserts_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
 
     query = f"""
         mutation($file: Upload!) {{
@@ -312,7 +341,8 @@ def upload_query_by_tag(
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
-                writtenExamData: {written_exam_data}
+                writtenExamData: {written_exam_data},
+                metadata: {metadata_str},
             }}, file: $file) {{
                 ... on DocumentUpload {{
                     {_upload_fields}
@@ -507,6 +537,55 @@ def test_io_error(graphql_client):
         )
         assert response.data is None
         assert "error during file handling" in response.errors[0]["message"]
+
+
+def test_create_upload_metadata(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+    ]}
+
+    with setup_config(), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {string: "testval"} }]',
+        )
+        result = response.data["createUploadForTag"]["document"]
+        assert result["metadata"][0] == {
+            "key": "key1",
+            "value": {"json": '"testval"'},
+        }
+        assert _file_exists(result["id"])
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {boolean: false} }]',
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "METADATA_TYPE_ERROR"
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "keyX", value: {boolean: false} }]',
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"
+
+        response = upload_query_by_tag(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata=f'[{{key: "key1", value: {{string: "{long_string}"}} }}]',
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "METADATA_TOO_LARGE"
 
 
 def upload_query_by_deposit(

@@ -23,8 +23,8 @@ from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
                                  Examiner, ExaminerInput, ExaminerUpdateInput,
                                  Lecture, LectureInput, LectureUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
-                              InvalidIdError, StringTooLargeError, map_error,
-                              possible_errors)
+                              InvalidIdError, MetadataError,
+                              StringTooLargeError, map_error, possible_errors)
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
 from squeak_api.utils.typing import check_upload_type
 
@@ -46,6 +46,7 @@ validate_errors = (InvalidIdError,)
 create_document_errors = (
     InvalidIdError,
     FileTooLargeError,
+    MetadataError,
     GeneralError,
 )
 update_document_data_errors = (
@@ -306,11 +307,13 @@ async def delete_examiner(
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED", "DUPLICATE_ID",
     "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_DOCUMENT_DATA",
-    "NO_FILE_AVAILABLE"
+    "NO_FILE_AVAILABLE", "METADATA_MISSING_KEY", "METADATA_INVALID_KEY",
+    "METADATA_TYPE_ERROR", "METADATA_TOO_LARGE"
 ])
 def create_document(
     data: DocumentInput, file: Optional[Upload]
-) -> (Document | InvalidIdError | FileTooLargeError | GeneralError):
+) -> (Document | InvalidIdError
+      | FileTooLargeError | MetadataError | GeneralError):
     """
     Note: Using an ASGI server, the runtime type for the Upload scalar is
     `starlette.datastructures.UploadFile` (link_). It has a member `file` which

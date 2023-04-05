@@ -334,6 +334,7 @@ class Mutation:
         In the data, at least one lecture and at least one examiner must be
         provided. For public documents, the lectures and examiners must be
         validated and a file must be present. The file must be a valid PDF.
+        Metadata must be provided as specified for the document type.
 
         Returns the created document or an according error.
         """
@@ -431,6 +432,7 @@ class Mutation:
         must be provided. The file must be a valid PDF. Further, the server
         might restrict which document types are allowed for uploads (see
         config.documents).
+        Metadata must be provided as specified for the document type.
 
         Returns the created upload or an according error.
 
@@ -455,6 +457,7 @@ class Mutation:
         provided. The file must be a valid PDF. Further, the server might
         restrict which document types are allowed for uploads (see
         config.documents).
+        Metadata must be provided as specified for the document type.
 
         Returns the created upload or an according error.
 

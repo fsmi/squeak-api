@@ -346,6 +346,40 @@ metadata_types: List[type] = [
 ]
 
 
+def metadata_from_input(
+    type: DocumentType, input: List[MetadataInputPair]
+) -> Dict[str, Metadata]:
+    from . import cfg
+
+    if len(input) == 0 and cfg.documents.metadata_opt_out_allowed:
+        return {}
+
+    param_def = cfg.documents.metadata_definition(type) or {}
+    result = {}
+    for m in input:
+        if m.key not in param_def:
+            raise UserError(MetadataError("METADATA_INVALID_KEY", m.key))
+        definition = param_def[m.key]
+        if not m.value.is_empty():
+            try:
+                result[m.key] = definition.type.parse_input(m.value)
+            except MetadataTypeError:
+                raise UserError(MetadataError(
+                    "METADATA_TYPE_ERROR",
+                    definition.key,
+                    definition.type.gql_format(),
+                ))
+
+    for definition in param_def.values():
+        if not definition.optional and definition.key not in result:
+            raise UserError(MetadataError(
+                "METADATA_MISSING_KEY",
+                definition.key,
+                definition.type.gql_format(),
+            ))
+    return result
+
+
 def metadata_from_db(
     id: UUID,
     d_type: DocumentType,
@@ -376,3 +410,16 @@ def metadata_from_db(
                 definition.type.gql_format(),
             ))
     return result
+
+
+def metadata_to_db(data: Dict[str, Metadata]) -> Dict[str, str]:
+    from . import cfg
+
+    def to_db(key: str, val: Metadata) -> str:
+        json = val.to_json()
+        if len(json) > cfg.documents.metadata_value_max_size:
+            raise UserError(MetadataError("METADATA_TOO_LARGE", key))
+        return json
+
+    prefix = cfg.documents.metadata_prefix
+    return {(prefix + key): to_db(key, val) for key, val in data.items()}

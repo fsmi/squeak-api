@@ -1,7 +1,9 @@
 import os
+import shutil
 import uuid
 from contextlib import contextmanager
 
+import pikepdf
 import pytest
 from starlette.testclient import TestClient
 from strawberry.asgi import GraphQL
@@ -14,10 +16,13 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lecture_alias, lectures,
                                  order_document, orders)
+from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.files.pdf import process_pdf
+from squeak_api.metadata_handling import MetadataHandler
+from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.utils.config import override_config
@@ -142,6 +147,12 @@ def _document_fields(resolve_lecture_fields=False):
             id
             {lecture_fields}
         }}
+        metadata {{
+            key
+            value {{
+                json
+            }}
+        }}
     """
 
 
@@ -153,15 +164,35 @@ class DocumentTestFileHandler(DefaultFileHandler):
         return TEST_FOLDER
 
 
-def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
+class MetadataTestHandler(MetadataHandler):
+    def __init__(self, defs):
+        self.defs = defs
+
+    def parameter_definitions(self):
+        return self.defs
+
+    def should_generate_pdf(self, data):
+        return len(data.metadata) > 0
+
+    def should_update_pdf(self, data, update):
+        return bool(update.metadata) or update.delete_old_metadata
+
+    def generate_pdf_from_metadata(self, data, output_path):
+        shutil.copy(MINIMAL_PDF, output_path)
+
+
+def _file_exists(document_id=None, suffix=PROCESSED, pages=None) -> bool:
     if not os.path.exists(TEST_FOLDER):
         return False
     if document_id is None:
         return len(os.listdir(TEST_FOLDER)) > 0
 
     try:
-        cfg.files.file_handler.get_file(document_id, suffix)
-        return True
+        with cfg.files.file_handler.get_file(document_id, suffix) as file:
+            if pages is not None:
+                with pikepdf.open(file) as pdf:
+                    return len(pdf.pages) == pages
+            return True
     except FileNotFoundError:
         return False
 
@@ -173,7 +204,7 @@ def setup_config(setup_file: bool = False):
     ):
         if setup_file:
             with open(MINIMAL_PDF, 'rb') as file:
-                process_pdf(file, PROCESSED_FILE, "original.pdf", 10000)
+                process_pdf(file, PROCESSED_FILE, "original.pdf", 10000, None)
             with open(PROCESSED_FILE, 'rb') as file:
                 data = file.read()
                 cfg.files.file_handler.set_file(DOCUMENT_0, data)
@@ -883,6 +914,7 @@ def _create_document_query(
     rating="NEUTRAL",
     written_exam_data="null",
     filepath=MINIMAL_PDF,
+    metadata=None,
     asserts_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
@@ -894,6 +926,9 @@ def _create_document_query(
     internal_comment_str = "null"
     if internal_comment:
         internal_comment_str = f'"{internal_comment}"'
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
 
     query = f"""
         mutation($file: Upload) {{
@@ -908,7 +943,8 @@ def _create_document_query(
                 rating: {rating},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
-                writtenExamData: {written_exam_data}
+                writtenExamData: {written_exam_data},
+                metadata: {metadata_str},
             }}, file: $file) {{
                 ... on Document {{
                     {_document_fields(False)}
@@ -921,6 +957,11 @@ def _create_document_query(
                 ... on FileTooLargeError {{
                     errorCode
                     maximumFileSize
+                }}
+                ... on MetadataError {{
+                    errorCode
+                    key
+                    expectedType
                 }}
                 ... on Error {{
                     errorCode
@@ -1069,6 +1110,139 @@ def test_create_document_invalid_data(graphql_client):
         error = response.data["createDocument"]
         assert error["errorCode"] == "PDF_PROCESSING"
         assert not _file_exists()
+
+
+@pytest.mark.asyncio
+async def test_create_document_metadata(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+        MetaDefinition("key2", True, parse_meta_type("Semester")),
+    ]}
+
+    with setup_config(), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], filepath=None,
+            metadata='[{key: "key1", value: {string: "testval"} }]',
+        )
+        result = response.data["createDocument"]
+        assert result["type"] == "ORAL_EXAM"
+        assert result["numPages"] is None
+        assert result["metadata"][0] == {
+            "key": "key1",
+            "value": {"json": '"testval"'},
+        }
+        assert not _file_exists(result["id"])
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {string: "testval"} }, '
+            '{key: "key2", value: {semester: "WS2022"} }]',
+        )
+        result = response.data["createDocument"]
+        assert result["type"] == "ORAL_EXAM"
+        assert result["numPages"] == 2
+        assert len(result["metadata"]) == 2
+        assert {
+            "key": "key1",
+            "value": {"json": '"testval"'},
+        } in result["metadata"]
+        assert {
+            "key": "key2",
+            "value": {"json": '"WS 2022"'},
+        } in result["metadata"]
+        assert _file_exists(result["id"], ORIGINAL, pages=1)
+        assert _file_exists(result["id"], pages=2)
+        result = await _delete_document_query(result["id"])
+        assert "id" in result.data["deleteDocument"]
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+        assert error["key"] == "key1"
+        assert error["expectedType"] == "String"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {string: ""} }]',
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+        assert error["key"] == "key1"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "invalid", value: {string: "x"} }]',
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"
+        assert error["key"] == "invalid"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="WRITTEN_EXAM",
+            metadata='[{key: "key1", value: {string: "x"} }]',
+            written_exam_data="{solutionType: NONE}",
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"
+        assert error["key"] == "key1"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {int: 0} }]',
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_TYPE_ERROR"
+        assert error["key"] == "key1"
+        assert not _file_exists()
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata=f'[{{key: "key1", value: {{string: "{long_string}"}} }}]',
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "METADATA_TOO_LARGE"
+        assert error["key"] == "key1"
+        assert not _file_exists()
+
+        with override_config(
+            "documents.metadata_opt_out_allowed", True
+        ):
+            response = _create_document_query(
+                graphql_client, [LECTURE_0], [EXAMINER_0],
+            )
+            result = response.data["createDocument"]
+            assert result["numPages"] == 1
+            assert result["metadata"] == []
+            assert _file_exists(result["id"], pages=1)
+
+        defs = {DocumentType.WRITTEN_EXAM: [
+            MetaDefinition("key1", False, parse_meta_type("int")),
+        ]}
+        with override_config(
+            "documents.metadata_handler", MetadataTestHandler(defs)
+        ):
+            response = _create_document_query(
+                graphql_client, [LECTURE_0], [EXAMINER_0], type="WRITTEN_EXAM",
+                metadata='[{key: "key1", value: {int: 0} }]',
+                written_exam_data="{solutionType: NONE}",
+            )
+            result = response.data["createDocument"]
+            assert result["numPages"] == 2
+            assert result["metadata"][0] == {
+                "key": "key1",
+                "value": {"json": "0"},
+            }
+            assert _file_exists(result["id"], pages=2)
 
 
 def _optional_str(value, quote=True):

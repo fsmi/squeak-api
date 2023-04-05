@@ -21,8 +21,9 @@ from squeak_api.database import (documents, update_if_not_empty, uploads,
 from squeak_api.document import (DocumentType, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
-                              InvalidIdError, StringTooLargeError, UserError,
-                              map_error, possible_errors)
+                              InvalidIdError, MetadataError,
+                              StringTooLargeError, UserError, map_error,
+                              possible_errors)
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import DepositId, DocumentId, UploadId
 from squeak_api.utils.typing import check_upload_type
@@ -32,12 +33,17 @@ from .common import (FileBackup, cleanup_document, delete_document_impl,
                      update_document_data_impl, update_document_file_impl)
 
 # define possible errors
-upload_errors = (InvalidIdError, FileTooLargeError, GeneralError)
+upload_errors = (
+    InvalidIdError,
+    FileTooLargeError,
+    GeneralError
+)
 upload_with_tag_errors = (
     InvalidIdError,
     FileTooLargeError,
     StringTooLargeError,
-    GeneralError,
+    MetadataError,
+    GeneralError
 )
 update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
@@ -48,14 +54,15 @@ delete_errors = (InvalidIdError, GeneralError)
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "STRING_TOO_LARGE", "FILE_TOO_LARGE", "PDF_PROCESSING",
-    "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA"
+    "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA", "METADATA_MISSING_KEY",
+    "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR", "METADATA_TOO_LARGE"
 ])
 def create_upload_for_tag(
     tag: Optional[str],
     data: RestrictedDocumentInput,
     file: Upload,
-) -> (DocumentUpload | InvalidIdError
-      | FileTooLargeError | StringTooLargeError | GeneralError):
+) -> (DocumentUpload | InvalidIdError | FileTooLargeError
+      | StringTooLargeError | MetadataError | GeneralError):
     return _create_upload(tag, None, data, file)
 
 
@@ -63,13 +70,15 @@ def create_upload_for_tag(
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
     "INVALID_TYPE_FOR_UPLOAD", "INVALID_DOCUMENT_DATA",
-    "DEPOSIT_ALREADY_REFERENCED"
+    "DEPOSIT_ALREADY_REFERENCED", "METADATA_MISSING_KEY",
+    "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR", "METADATA_TOO_LARGE"
 ])
 def create_upload_for_deposit(
     deposit: DepositId,
     data: RestrictedDocumentInput,
     file: Upload,
-) -> DocumentUpload | InvalidIdError | FileTooLargeError | GeneralError:
+) -> (DocumentUpload | InvalidIdError
+      | FileTooLargeError | MetadataError | GeneralError):
     # StringTooLargeError is not possible here, but this is rather hard
     # to type statically
     return _create_upload(
@@ -82,8 +91,8 @@ def _create_upload(
     deposit: Optional[DepositId],
     data: RestrictedDocumentInput,
     file: Upload,
-) -> (DocumentUpload | InvalidIdError
-      | FileTooLargeError | StringTooLargeError | GeneralError):
+) -> (DocumentUpload | InvalidIdError | FileTooLargeError
+      | StringTooLargeError | MetadataError | GeneralError):
     check_upload_type(file, allow_none=False)
     with database.connect() as connection:
         document_id = None

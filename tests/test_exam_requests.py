@@ -1,4 +1,5 @@
 import os
+import shutil
 import uuid
 from contextlib import contextmanager
 
@@ -17,6 +18,8 @@ from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.metadata_handling import MetadataHandler
+from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.utils.config import override_config
@@ -40,6 +43,8 @@ EXAMINER_0 = uuid.uuid4()
 EXAMINER_1 = uuid.uuid4()
 REQUEST_0 = uuid.uuid4()
 
+long_string = "".join(["x" for x in range(0, 1000)])
+
 
 class DocumentTestFileHandler(DefaultFileHandler):
     def __init__(self):
@@ -47,6 +52,23 @@ class DocumentTestFileHandler(DefaultFileHandler):
 
     def _folder(self, id) -> str:
         return TEST_FOLDER
+
+
+class MetadataTestHandler(MetadataHandler):
+    def __init__(self, defs):
+        self.defs = defs
+
+    def parameter_definitions(self):
+        return self.defs
+
+    def should_generate_pdf(self, data):
+        return len(data.metadata) > 0
+
+    def should_update_pdf(self, data, update):
+        return bool(update.metadata) or update.delete_old_metadata
+
+    def generate_pdf_from_metadata(self, data, output_path):
+        shutil.copy(MINIMAL_PDF, output_path)
 
 
 def _file_exists(document_id=None, suffix=PROCESSED) -> bool:
@@ -149,6 +171,7 @@ def _create_request_query(
     rating="NEUTRAL",
     written_exam_data="null",
     filepath=MINIMAL_PDF,
+    metadata=None,
     asserts_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
@@ -160,6 +183,9 @@ def _create_request_query(
     internal_comment_str = "null"
     if internal_comment:
         internal_comment_str = f'"{internal_comment}"'
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
 
     query = f"""
         mutation($file: Upload) {{
@@ -175,7 +201,8 @@ def _create_request_query(
                     rating: {rating},
                     lectureIds: [{lecture_str}],
                     examinerIds: [{examiner_str}],
-                    writtenExamData: {written_exam_data}
+                    writtenExamData: {written_exam_data},
+                    metadata: {metadata_str},
             }}, file: $file) {{
                 ... on ExamRequest {{
                     state
@@ -190,6 +217,12 @@ def _create_request_query(
                         }}
                         lectures {{
                             id
+                        }}
+                        metadata {{
+                            key
+                            value {{
+                                json
+                            }}
                         }}
                     }}
                 }}
@@ -341,6 +374,55 @@ def test_create_request_invalid_data(graphql_client):
         error = response.data["createExamRequest"]
         assert error["errorCode"] == "PDF_PROCESSING"
         assert not _file_exists()
+
+
+def test_create_request_metadata(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+    ]}
+
+    with setup_config(), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = _create_request_query(
+            graphql_client, "NEW", [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {string: "testval"} }]',
+        )
+        result = response.data["createExamRequest"]["document"]
+        assert result["metadata"][0] == {
+            "key": "key1",
+            "value": {"json": '"testval"'},
+        }
+        assert _file_exists(result["id"])
+
+        response = _create_request_query(
+            graphql_client, "NEW", [LECTURE_0], [EXAMINER_0],
+        )
+        error = response.data["createExamRequest"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+
+        response = _create_request_query(
+            graphql_client, "NEW", [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {int: 0} }]',
+        )
+        error = response.data["createExamRequest"]
+        assert error["errorCode"] == "METADATA_TYPE_ERROR"
+
+        response = _create_request_query(
+            graphql_client, "NEW", [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "keyX", value: {int: 0} }]',
+        )
+        error = response.data["createExamRequest"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"
+
+        response = _create_request_query(
+            graphql_client, "NEW", [LECTURE_0], [EXAMINER_0],
+            metadata=f'[{{key: "key1", value: {{string: "{long_string}"}} }}]',
+        )
+        error = response.data["createExamRequest"]
+        assert error["errorCode"] == "METADATA_TOO_LARGE"
 
 
 async def _update_request_state_query(request_id, state):

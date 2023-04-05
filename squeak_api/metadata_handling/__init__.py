@@ -8,7 +8,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Dict, List, Union
 
-from squeak_api.document import (DocumentType, DocumentUpdateInput,
+from squeak_api.document import (DocumentInput, DocumentType,
+                                 DocumentUpdateInput, RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.metadata import Metadata
 from squeak_api.metadata_typing import MetaDefinition
@@ -73,3 +74,17 @@ class DocumentBasicData:
     lecture_ids: List[LectureId]
     examiner_ids: List[ExaminerId]
     metadata: Dict[str, Metadata]
+
+    @staticmethod
+    def from_document_input(
+        input: Union[DocumentInput, RestrictedDocumentInput],
+        metadata: Dict[str, Metadata],
+    ) -> DocumentBasicData:
+        return DocumentBasicData(
+            input.date,
+            input.semester,
+            input.type,
+            input.lecture_ids,
+            input.examiner_ids,
+            metadata,
+        )

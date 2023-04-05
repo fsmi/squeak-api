@@ -419,6 +419,26 @@ define_error(
     client_notes="Use the config.documents.metadataDefinition endpoint to get "
     "the metadata parameter definitions."
 )
+define_error(
+    "METADATA_INVALID_KEY",
+    MetadataError,
+    "The provided metadata key is not valid for this document type.",
+    client_notes="Use the config.documents.metadataDefinition endpoint to get "
+    "the metadata parameter definitions."
+)
+define_error(
+    "METADATA_TYPE_ERROR",
+    MetadataError,
+    "The provided metadata value has incorrect type.",
+    client_notes="Use the config.documents.metadataDefinition endpoint to get "
+    "the metadata parameter definitions."
+)
+define_error(
+    "METADATA_TOO_LARGE",
+    MetadataError,
+    "The provided metadata value is too large (likely because of an included "
+    "string).",
+)
 
 
 # define error mapping
@@ -543,6 +563,8 @@ E1 = TypeVar("E1", bound=Error)
 E2 = TypeVar("E2", bound=Error)
 E3 = TypeVar("E3", bound=Error)
 E4 = TypeVar("E4", bound=Error)
+E5 = TypeVar("E5", bound=Error)
+E6 = TypeVar("E6", bound=Error)
 
 
 @overload
@@ -578,6 +600,26 @@ def map_error(
     expected_type: Tuple[Type[E1], Type[E2], Type[E3], Type[E4]],
     tmp_mapping: Dict[Type[Exception], Error] = {},
 ) -> E1 | E2 | E3 | E4:
+    ...
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Tuple[Type[E1], Type[E2], Type[E3], Type[E4], Type[E5]],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1 | E2 | E3 | E4 | E5:
+    ...
+
+
+@overload
+def map_error(
+    e: Exception,
+    expected_type: Tuple[
+        Type[E1], Type[E2], Type[E3], Type[E4], Type[E5], Type[E6]
+    ],
+    tmp_mapping: Dict[Type[Exception], Error] = {},
+) -> E1 | E2 | E3 | E4 | E5 | E6:
     ...
 
 

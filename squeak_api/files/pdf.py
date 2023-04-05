@@ -1,10 +1,12 @@
 import subprocess
-from typing import IO
+from typing import IO, Optional
 
 import pikepdf
 from pikepdf import PdfError
 
+from squeak_api import cfg
 from squeak_api.error import FileTooLargeError, GeneralError, UserError
+from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.utils.general import new_tmp_path
 
 # maximum number of bytes that is read at once
@@ -19,9 +21,12 @@ def process_pdf(
     output_path_processed: str,
     output_path_original: str,
     max_file_size_in_byte: int,
+    data: Optional[DocumentBasicData],
 ) -> int:
     """
-    Linearizes and cleans the pdf and returns the number of pages.
+    Linearizes and cleans the pdf and returns the number of pages. If
+    applicable, performs PDF generation based on metadata and prepends the
+    result to the input PDF.
 
     The result is written to `output_path_processed` and the original file is
     written to `output_path_original`. Raises a `FileTooLargeError` if the
@@ -48,16 +53,26 @@ def process_pdf(
         raise UserError(FileTooLargeError(max_file_size_in_byte // 1000))
 
     # process the pdf
+    metadata = cfg.documents.metadata_handler
     try:
         with (
             new_tmp_path() as tmp_path,
             pikepdf.open(output_path_original) as pdf,
         ):
+            # based on metadata, generate some parts of the pdf
+            if data and metadata.should_generate_pdf(data):
+                metadata.generate_pdf_from_metadata(data, tmp_path)
+                with pikepdf.open(tmp_path) as generated_pdf:
+                    for pos, page in enumerate(generated_pdf.pages):
+                        pdf.pages.insert(pos, page)
+
+            # save the pdf
             pdf.flatten_annotations("all")
             if len(pdf.pages) == 0:
                 raise UserError(GeneralError("PDF_PROCESSING"))
             pdf.save(tmp_path, linearize=True)
 
+            # call ghostscript on the pdf
             gs_args = [
                 "gs", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dQUIET",
                 # always output A4 pages (by scaling the input, if necessary)

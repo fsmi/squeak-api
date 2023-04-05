@@ -1,15 +1,20 @@
 import os
 import shutil
 import uuid
+from datetime import date
 
 import pikepdf
 import pytest
 
+from squeak_api.document import DocumentType, RestrictedDocumentInput
 from squeak_api.error import FileTooLargeError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.files.pdf import process_pdf, reverse_pages
+from squeak_api.metadata_handling import DocumentBasicData
+from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.mutation_impl.common import FileBackup
+from squeak_api.scalars import Semester
 from squeak_api.utils.general import new_tmp_path
 
 from .utils.config import override_config
@@ -82,20 +87,45 @@ def test_get_url():
 
 
 def test_process_pdf():
+    class MetadataTestHandler(NoMetadata):
+        def should_generate_pdf(self, data):
+            return True
+
+        def generate_pdf_from_metadata(self, data, output_path):
+            shutil.copy(MINIMAL_PDF, output_path)
+
     with (
         new_tmp_path() as tmp_path,
         new_tmp_path() as orig,
         open(MINIMAL_PDF, "rb") as pdf,
     ):
-        assert process_pdf(pdf, tmp_path, orig, 10000) == 1
+        assert process_pdf(pdf, tmp_path, orig, 10000, None) == 1
         assert os.path.exists(MINIMAL_PDF)
         with (
             open(MINIMAL_PDF, "rb") as pdf,
             open(orig, "rb") as original,
         ):
-            expected = pdf.read()
-            result = original.read()
-            assert expected == result
+            assert pdf.read() == original.read()
+
+    with (
+        new_tmp_path() as tmp_path,
+        new_tmp_path() as orig,
+        open(MINIMAL_PDF, "rb") as pdf,
+        override_config("documents.metadata_handler", MetadataTestHandler({})),
+    ):
+        data = RestrictedDocumentInput(
+            date.today(),
+            Semester.parse("SS2023"),
+            DocumentType.ORAL_EXAM,
+            [uuid.uuid4()],
+            [uuid.uuid4()],
+        )
+        assert process_pdf(
+            pdf, tmp_path, orig, 10000,
+            DocumentBasicData.from_document_input(data, {})
+        ) == 2
+        with pikepdf.open(tmp_path) as pdf:
+            assert len(pdf.pages) == 2
 
     with (
         new_tmp_path() as tmp_path,
@@ -103,7 +133,7 @@ def test_process_pdf():
         open(MINIMAL_PDF, "rb") as pdf,
     ):
         with pytest.raises(UserError) as e:
-            process_pdf(pdf, tmp_path, orig, 0)
+            process_pdf(pdf, tmp_path, orig, 0, None)
         assert isinstance(e.value.error, FileTooLargeError)
 
 

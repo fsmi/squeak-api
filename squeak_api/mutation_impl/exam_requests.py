@@ -15,8 +15,9 @@ from squeak_api import cfg, database
 from squeak_api.database import exam_requests
 from squeak_api.document import DocumentInput, DocumentType
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
-                              InvalidIdError, StringTooLargeError, UserError,
-                              map_error, possible_errors)
+                              InvalidIdError, MetadataError,
+                              StringTooLargeError, UserError, map_error,
+                              possible_errors)
 from squeak_api.order import ExamRequest, RequestState
 from squeak_api.scalars import RequestId
 from squeak_api.utils.typing import check_upload_type
@@ -24,7 +25,9 @@ from squeak_api.utils.typing import check_upload_type
 from .common import cleanup_document, insert_document_with_file
 
 # define possible errors
-create_request_errors = (InvalidIdError, FileTooLargeError, GeneralError)
+create_request_errors = (
+    InvalidIdError, FileTooLargeError, MetadataError, GeneralError
+)
 update_request_state_errors = (InvalidIdError,)
 
 
@@ -32,14 +35,16 @@ update_request_state_errors = (InvalidIdError,)
     "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
     "LECTURE_NOT_VALIDATED", "EXAMINER_NOT_VALIDATED", "DUPLICATE_ID",
     "FILE_TOO_LARGE", "PDF_PROCESSING", "INVALID_DOCUMENT_DATA",
-    "NO_FILE_AVAILABLE", "INVALID_TYPE_FOR_EXAM_REQUEST"
+    "NO_FILE_AVAILABLE", "INVALID_TYPE_FOR_EXAM_REQUEST",
+    "METADATA_MISSING_KEY", "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR",
+    "METADATA_TOO_LARGE"
 ])
 def create_exam_request(
     state: RequestState,
     data: DocumentInput,
     file: Optional[Upload],
-) -> (ExamRequest | InvalidIdError
-      | FileTooLargeError | StringTooLargeError | GeneralError):
+) -> (ExamRequest | InvalidIdError | FileTooLargeError
+      | StringTooLargeError | MetadataError | GeneralError):
     check_upload_type(file)
     with database.connect() as connection:
         document_id = None

@@ -13,7 +13,8 @@ from uuid import UUID
 from strawberry.types import Info
 
 from .files import ORIGINAL
-from .metadata import Metadata, MetadataPair, metadata_from_db
+from .metadata import (Metadata, MetadataInputPair, MetadataPair,
+                       metadata_from_db)
 from .permission import Permission
 from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
@@ -364,6 +365,7 @@ class RestrictedDocumentInput:
     type: DocumentType
     lecture_ids: List[LectureId]
     examiner_ids: List[ExaminerId]
+    metadata: Optional[List[MetadataInputPair]]
 
     writtenExamData: Optional[WrittenExamData]
 
@@ -388,6 +390,7 @@ class RestrictedDocumentInput:
         type: DocumentType,
         lecture_ids: List[LectureId],
         examiner_ids: List[ExaminerId],
+        metadata: Optional[List[MetadataInputPair]] = None,
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
@@ -395,6 +398,7 @@ class RestrictedDocumentInput:
         self.type = type
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
+        self.metadata = metadata
         self.writtenExamData = writtenExamData
 
 
@@ -466,6 +470,7 @@ class DocumentInput:
     rating: Rating
     lecture_ids: List[LectureId]
     examiner_ids: List[ExaminerId]
+    metadata: Optional[List[MetadataInputPair]]
 
     writtenExamData: Optional[WrittenExamData]
 
@@ -502,6 +507,7 @@ class DocumentInput:
         rating: Rating,
         lecture_ids: List[LectureId],
         examiner_ids: List[ExaminerId],
+        metadata: Optional[List[MetadataInputPair]] = None,
         writtenExamData: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
@@ -514,6 +520,7 @@ class DocumentInput:
         self.rating = rating
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
+        self.metadata = metadata
         self.writtenExamData = writtenExamData
 
 
