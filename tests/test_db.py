@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
@@ -8,7 +9,7 @@ from sqlalchemy import text
 
 from squeak_api import (OralExamType, OrderState, Rating, RequestState,
                         Semester, SemesterKind, SolutionType, UploadState,
-                        WrittenExamType, database)
+                        WrittenExamType, cfg, database)
 from squeak_api.accounting import TransactionType
 from squeak_api.document import DocumentType
 from squeak_api.scalars import Money
@@ -125,11 +126,15 @@ def create_document(
     downloadable: bool = False,
     last_updated: datetime = datetime.now(),
     data={"solution": "none"},
+    metadata={},
 ):
     if not file_exists:
         num_pages = 0
     else:
         assert num_pages > 0
+    prefix = cfg.documents.metadata_prefix
+    for key, val in metadata.items():
+        data[prefix + key] = json.dumps(val)
     return {
         "document_id": id,
         "exam_date": exam_date,

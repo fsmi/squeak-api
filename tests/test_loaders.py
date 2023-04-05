@@ -1,4 +1,5 @@
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -14,8 +15,9 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lecture_alias, lectures,
                                  order_document, orders, uploads)
-from squeak_api.document import (Document, Examiner, Faculty, Lecture,
-                                 OralExam, WrittenExam)
+from squeak_api.document import (Document, DocumentType, Examiner, Faculty,
+                                 Lecture, OralExam, WrittenExam)
+from squeak_api.error import UserError
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_aliases_of_lecture,
                                 load_deposit_of_upload,
@@ -28,6 +30,8 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document,
                                 load_lectures_of_order)
+from squeak_api.metadata_handling.no_metadata import NoMetadata
+from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
 from squeak_api.rewards.no_rewards import NoRewards
@@ -103,6 +107,7 @@ def setup_data():
                     num_pages=10,
                     data={},
                     published_on=None,
+                    metadata={"test_key": ('"abc"', 0)},
                 ),
                 create_document(DOCUMENT_3),
             ],
@@ -184,6 +189,28 @@ def setup_data():
             ],
         )
         con.commit()
+
+
+@contextmanager
+def setup_metadata_def(second_key=False):
+    class MetadataTestHandler(NoMetadata):
+        def parameter_definitions(self):
+            defs = [
+                MetaDefinition(
+                    "test_key", False, parse_meta_type("Tuple[str, int]")
+                ),
+                MetaDefinition("optional", True, parse_meta_type("str"))
+            ]
+            if second_key:
+                defs.append(MetaDefinition(
+                    "other_key", False, parse_meta_type("str")
+                ))
+            return {DocumentType.ORAL_EXAM: defs}
+
+    with override_config(
+        "documents.metadata_handler", MetadataTestHandler({})
+    ):
+        yield
 
 
 @pytest.mark.asyncio
@@ -308,18 +335,19 @@ async def test_load_lectures_of_deposit():
 
 @pytest.mark.asyncio
 async def test_load_documents_of_order():
-    document_list = await load_documents_of_order([ORDER_0, ORDER_1])
-    assert len(document_list) == 2
+    with setup_metadata_def():
+        document_list = await load_documents_of_order([ORDER_0, ORDER_1])
+        assert len(document_list) == 2
 
-    entry_0 = document_list[0]
-    assert len(entry_0) == 3
-    assert entry_0[0].id == DOCUMENT_0
-    assert entry_0[1].id == DOCUMENT_1
-    assert entry_0[2].id == DOCUMENT_2
+        entry_0 = document_list[0]
+        assert len(entry_0) == 3
+        assert entry_0[0].id == DOCUMENT_0
+        assert entry_0[1].id == DOCUMENT_1
+        assert entry_0[2].id == DOCUMENT_2
 
-    entry_1 = document_list[1]
-    assert len(entry_1) == 1
-    assert entry_1[0].id == DOCUMENT_0
+        entry_1 = document_list[1]
+        assert len(entry_1) == 1
+        assert entry_1[0].id == DOCUMENT_0
 
 
 @pytest.mark.asyncio
@@ -335,14 +363,21 @@ async def test_load_num_documents_and_pages_of_order():
 
 @pytest.mark.asyncio
 async def test_load_document_of_upload():
-    document_list = await load_document_of_upload([UPLOAD_0, UPLOAD_1])
-    assert len(document_list) == 2
-    assert document_list[0].id == DOCUMENT_0
-    assert document_list[1].id == DOCUMENT_2
+    with setup_metadata_def():
+        document_list = await load_document_of_upload([UPLOAD_0, UPLOAD_1])
+        assert len(document_list) == 2
+        assert document_list[0].id == DOCUMENT_0
+        assert document_list[1].id == DOCUMENT_2
 
-    document_list = await load_document_of_upload([UPLOAD_1])
-    assert len(document_list) == 1
-    assert document_list[0].id == DOCUMENT_2
+        document_list = await load_document_of_upload([UPLOAD_1])
+        assert len(document_list) == 1
+        assert document_list[0].id == DOCUMENT_2
+
+
+@pytest.mark.asyncio
+async def test_load_document_invalid_metadata():
+    with setup_metadata_def(True), pytest.raises(UserError):
+        await load_document_of_upload([UPLOAD_1])
 
 
 @pytest.mark.asyncio
@@ -390,9 +425,10 @@ async def test_document_validated():
             )
         ).data["document"]["validated"]
 
-    assert await query_validated(DOCUMENT_0)
-    assert not await query_validated(DOCUMENT_1)
-    assert not await query_validated(DOCUMENT_2)
+    with setup_metadata_def():
+        assert await query_validated(DOCUMENT_0)
+        assert not await query_validated(DOCUMENT_1)
+        assert not await query_validated(DOCUMENT_2)
 
 
 @pytest.mark.asyncio
@@ -492,7 +528,7 @@ async def test_gql_query():
         "pricing.price.per_oral_exam_deposit": Money(Decimal(2)),
         "pricing.price.rounding_mode": RoundingMode.HALF_AWAY_FROM_ZERO,
         "pricing.price.rounding_target": Money(Decimal("0.1"))
-    }):
+    }), setup_metadata_def():
         result = (
             await schema.execute(
                 query, context_value=context_with_permissions([])

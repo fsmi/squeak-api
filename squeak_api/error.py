@@ -127,6 +127,28 @@ class PriceError(Error):
         self.correct_price = correct_price
 
 
+@gql_type
+class MetadataError(Error):
+    """Error that indicates invalid metadata input."""
+
+    key: str = gql_field(
+        """The erroneous key."""
+    )
+    expected_type: Optional[str] = gql_field(
+        """Only present if it makes sense for the specific error."""
+    )
+
+    def __init__(
+        self,
+        error_code: str,
+        key: str,
+        expected_type: Optional[str] = None
+    ):
+        super().__init__(error_code)
+        self.key = key
+        self.expected_type = expected_type
+
+
 @gql_enum
 class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
@@ -388,6 +410,14 @@ define_error(
     "INVALID_CREDENTIALS",
     GeneralError,
     "The provided username does not exist or the password is incorrect.",
+)
+
+define_error(
+    "METADATA_MISSING_KEY",
+    MetadataError,
+    "The metadata is missing a key that is required for this document type.",
+    client_notes="Use the config.documents.metadataDefinition endpoint to get "
+    "the metadata parameter definitions."
 )
 
 

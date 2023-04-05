@@ -384,10 +384,15 @@ class DocumentsConfig:
         allowed_upload_types: List[DocumentType],
         allowed_exam_request_types: List[DocumentType],
         metadata_handler: MetadataHandler,
+        metadata_prefix: str,
     ):
+        check_value_non_empty(metadata_prefix, "documents", "metadata-prefix")
         self.allowed_upload_types = allowed_upload_types
         self.allowed_exam_request_types = allowed_exam_request_types
-        self.metadata_handler = metadata_handler  # not exposed through GQL!
+
+        # not exposed through GQL:
+        self.metadata_handler = metadata_handler
+        self.metadata_prefix = metadata_prefix
 
     def initialize_plugin(self) -> None:
         # we don't do this in __init__, so that the config parsing can be
@@ -437,6 +442,7 @@ class DocumentsConfig:
             allowed_upload_types,
             allowed_exam_request_types,
             metadata_handler,
+            s["metadata-db-prefix"],
         )
 
 

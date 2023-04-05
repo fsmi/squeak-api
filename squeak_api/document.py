@@ -13,6 +13,7 @@ from uuid import UUID
 from strawberry.types import Info
 
 from .files import ORIGINAL
+from .metadata import Metadata, MetadataPair, metadata_from_db
 from .permission import Permission
 from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
@@ -163,6 +164,16 @@ class Document:
         """
     )
 
+    @gql_field(perm=Permission.ACCESS_DOCUMENT_METADATA, name="metadata")
+    def metadata_gql(self) -> List[MetadataPair]:
+        """
+        Metadata of the document. Corresponds to the metadata definition for
+        this document type in config.documents.
+
+        Note: It is possible that legacy documents have no metadata at all.
+        """
+        return [MetadataPair(key, val) for key, val in self.metadata.items()]
+
     @gql_field
     async def validated(self, info: Info[GQLContext, Any]) -> bool:
         """
@@ -190,6 +201,7 @@ class Document:
         downloadable: bool,
         rating: Rating,
         last_updated: datetime.datetime,
+        metadata: Dict[str, Metadata],
     ):
         assert (
             isinstance(id, UUID)
@@ -203,6 +215,7 @@ class Document:
             and isinstance(downloadable, bool)
             and isinstance(rating, Rating)
             and isinstance(last_updated, datetime.datetime)
+            and (not metadata or isinstance(metadata, Dict))
         )
         self.id = id
         self.date = date
@@ -215,6 +228,7 @@ class Document:
         self.downloadable = downloadable
         self.rating = rating
         self.last_updated = last_updated
+        self.metadata = metadata
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -277,6 +291,9 @@ def document_from_db_values(
     if published_on:
         published_on_val = published_on.date()
     rating_val = Rating.from_db_str(rating)
+    metadata = metadata_from_db(
+        id, DocumentType.from_db_str(document_type), data
+    )
 
     if document_type in ["written", "written_mock"]:
         return WrittenExam(
@@ -291,6 +308,7 @@ def document_from_db_values(
             downloadable,
             rating_val,
             last_updated,
+            metadata,
             WrittenExamType.from_db_str(document_type),
             SolutionType.from_db_str(data["solution"]),
         )
@@ -308,6 +326,7 @@ def document_from_db_values(
             downloadable,
             rating_val,
             last_updated,
+            metadata,
             OralExamType.from_db_str(document_type),
         )
 
@@ -985,6 +1004,7 @@ class WrittenExam(Document):
         downloadable: bool,
         rating: Rating,
         last_updated: datetime.datetime,
+        metadata: Dict[str, Metadata],
         written_type: WrittenExamType,
         solution: SolutionType,
     ):
@@ -1000,6 +1020,7 @@ class WrittenExam(Document):
             downloadable,
             rating,
             last_updated,
+            metadata,
         )
         assert (
             isinstance(written_type, WrittenExamType)
@@ -1103,6 +1124,7 @@ class OralExam(Document):
         downloadable: bool,
         rating: Rating,
         last_updated: datetime.datetime,
+        metadata: Dict[str, Metadata],
         oral_type: OralExamType,
     ):
         super().__init__(
@@ -1117,6 +1139,7 @@ class OralExam(Document):
             downloadable,
             rating,
             last_updated,
+            metadata,
         )
         assert isinstance(oral_type, OralExamType)
         self.oral_type = oral_type

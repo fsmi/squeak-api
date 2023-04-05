@@ -8,6 +8,7 @@ from strawberry.schema_directive import Location
 @strawberry.enum(description="Set of available permissions for users.")
 class Permission(Enum):
     ACCESS_INTERNAL_DOCUMENT_DATA = "ACCESS_INTERNAL_DOCUMENT_DATA"
+    ACCESS_DOCUMENT_METADATA = "ACCESS_DOCUMENT_METADATA"
     QUERY_DOCUMENTS_BY_ID = "QUERY_DOCUMENTS_BY_ID"
     QUERY_DOCUMENTS = "QUERY_DOCUMENTS"
     QUERY_NON_PUBLIC_DOCUMENTS = "QUERY_NON_PUBLIC_DOCUMENTS"

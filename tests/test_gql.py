@@ -279,6 +279,7 @@ def test_written_exam_response(
         downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
+        metadata=[],
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
     )
@@ -394,6 +395,7 @@ def test_oral_exam_response(
         downloadable=downloadable,
         rating=Rating.NEUTRAL,
         last_updated=doc_updated,
+        metadata=[],
         oral_type=OralExamType.EXAM,
     )
     query = """
@@ -487,6 +489,7 @@ def test_oral_exam_eq():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
+        metadata=[],
         oral_type=OralExamType.EXAM,
     )
     document2 = copy.deepcopy(document)
@@ -515,6 +518,7 @@ def test_written_exam_eq():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
+        metadata=[],
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
     )
@@ -543,6 +547,7 @@ def test_oral_exam_repr():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
+        metadata=[],
         oral_type=OralExamType.EXAM,
     )
     assert repr(document) == (
@@ -565,6 +570,7 @@ def test_written_exam_repr():
         downloadable=False,
         rating=Rating.NEUTRAL,
         last_updated=datetime.now(),
+        metadata=[],
         written_type=WrittenExamType.EXAM,
         solution=SolutionType.OFFICIAL,
     )

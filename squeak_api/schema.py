@@ -14,7 +14,7 @@ from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
 from squeak_api.mutation import Mutation
 from squeak_api.mutation_impl.common import check_id_list_is_valid
 
-from . import cfg, database
+from . import cfg, database, metadata
 from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
@@ -814,6 +814,6 @@ class Query:
 schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
-    types=[WrittenExam, OralExam, Permission],
+    types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
     extensions=[MASK_ERRORS, InitializeDBSchema],
 )

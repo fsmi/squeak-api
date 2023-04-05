@@ -49,19 +49,28 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from datetime import date
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from uuid import UUID
 
+from .error import MetadataError, UserError
 from .scalars import Semester
 from .utils.general import none_if_empty, stripped
 from .utils.gql_annotations import (gql_field, gql_input, gql_interface,
                                     gql_type)
 
 if TYPE_CHECKING:
+    from .document import DocumentType
     from .metadata_typing import MetaType
 
 
 class MetadataTypeError(Exception):
     pass
+
+
+@gql_input
+class MetadataInputPair:
+    key: str
+    value: MetadataInput
 
 
 @gql_input
@@ -171,6 +180,16 @@ class MetaDefinition:
         self.key = key
         self.optional = optional
         self.type = type
+
+
+@gql_type
+class MetadataPair:
+    key: str
+    value: Metadata
+
+    def __init__(self, key: str, value: Metadata) -> None:
+        self.key = key
+        self.value = value
 
 
 @gql_interface
@@ -319,3 +338,41 @@ class MetadataList(Metadata):
 
     def _to_json_val(self) -> List[Any]:
         return [val._to_json_val() for val in self.values]
+
+
+metadata_types: List[type] = [
+    MetadataString, MetadataInt, MetadataBoolean,
+    MetadataSemester, MetadataDate, MetadataList,
+]
+
+
+def metadata_from_db(
+    id: UUID,
+    d_type: DocumentType,
+    data: Dict[str, str],
+    allow_empty: bool = True,
+) -> Dict[str, Metadata]:
+    from . import cfg
+
+    prefix = cfg.documents.metadata_prefix
+    data = {
+        key[len(prefix):]: val  # strip prefix
+        for key, val in data.items() if key.startswith(prefix)
+    }
+    if allow_empty and len(data) == 0:
+        # document without metadata (allowed for already existing documents)
+        return {}
+
+    param_def = cfg.documents.metadata_definition(d_type) or {}
+    result = {}
+    for definition in param_def.values():
+        key = definition.key
+        if key in data:
+            result[key] = definition.type.parse_json(data[key])
+        elif not definition.optional:
+            raise UserError(MetadataError(
+                "METADATA_MISSING_KEY",
+                definition.key,
+                definition.type.gql_format(),
+            ))
+    return result
