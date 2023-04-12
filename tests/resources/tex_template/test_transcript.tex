@@ -1,0 +1,45 @@
+{#
+	<BEGIN PARAMETERS>
+		examiner = str
+		grade = str
+		?grade_appropriate = str
+		?escape_test = Tuple[str, bool]
+	<END PARAMETERS>
+#}
+\documentclass{article}
+
+\usepackage{geometry}
+
+\usepackage{parskip}
+\usepackage{multicol}
+\usepackage{tabularx}
+\usepackage{tikz}
+
+\pgfdeclareimage[width=20mm]{fsmi@logo}{fsmi-logo}
+\geometry{a4paper,scale = 0.9}
+
+\begin{document}
+	\pagestyle{empty}
+
+	\begin{tikzpicture}
+		\node[inner sep = 0pt] (eule) {\pgfuseimage{fsmi@logo}};
+		\node[anchor = west] at (eule.east) {
+			\Large\noindent
+			\begin{tabular}{l}
+				Fragebogen der Fachschaft\\
+				Mathematik/Informatik zu\\  
+				\textbf{mündlichen Prüfungen}
+			\end{tabular}
+		};
+	\end{tikzpicture}
+
+	\begin{tabularx}{\textwidth}{@{}lXlX@{}}
+		\textbf{Examiner: }      & \multicolumn{3}{l}{ {{ examiner }} } \\[\bigskipamount]
+		\textbf{Date:}    & {{ date.strftime("%d.%m.%Y") }} & \textbf{Note:}   & {{ grade }} \\[\bigskipamount]
+		\multicolumn{4}{@{}l}{\textbf{Is the grade adequate?}\quad {{ "yes" if grade_appropriate else "-" }} }
+	\end{tabularx}
+	\par\bigskip%
+	{{ escape_test[0] if escape_test else "-" }} \\
+	{{ examiners[0] }} \\
+	{{ lectures[0] }} \\
+\end{document}

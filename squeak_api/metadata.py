@@ -49,7 +49,7 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from datetime import date
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from .error import MetadataError, UserError
@@ -211,6 +211,13 @@ class Metadata(ABC):
     def to_python_val(self) -> Any:
         pass
 
+    def map_strings(self, mapping: Callable[[str], str]) -> Metadata:
+        """
+        Returns a new Metadata value with `mapping` applied to all contained
+        strings (useful e.g. for escaping).
+        """
+        return self
+
     def _to_json_val(self) -> Any:
         return self.to_python_val()
 
@@ -228,6 +235,9 @@ class MetadataString(Metadata):
 
     def to_python_val(self) -> str:
         return self.string
+
+    def map_strings(self, mapping: Callable[[str], str]) -> MetadataString:
+        return MetadataString(mapping(self.string))
 
     @staticmethod
     def _from_json(value: Any) -> MetadataString:
@@ -335,6 +345,11 @@ class MetadataList(Metadata):
             return tuple(vals)
         else:
             return vals
+
+    def map_strings(self, mapping: Callable[[str], str]) -> MetadataList:
+        return MetadataList(
+            [val.map_strings(mapping) for val in self.values], self._is_tuple
+        )
 
     def _to_json_val(self) -> List[Any]:
         return [val._to_json_val() for val in self.values]

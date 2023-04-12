@@ -112,7 +112,9 @@ We have currently the following non-Python dependencies, which are available e.g
 
 .. code::
 
-  ghostscript postgresql libldap2-dev libsasl2-dev slapd wkhtmltopdf
+  ghostscript postgresql libldap2-dev libsasl2-dev slapd wkhtmltopdf latexmk
+
+The :code:`TexMetadata` plugin also requires a working TeX installation, such as :code:`texlive`.
 
 The Python dependencies (including developer dependencies) can be installed with pip using the following command:
 
