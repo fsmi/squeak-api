@@ -15,7 +15,9 @@ from __future__ import annotations
 import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Iterator, List, Type
+from typing import Any, Iterator, List, Optional, Type
+
+from sqlalchemy import DATE, INTEGER, REAL  # type: ignore [import]
 
 from .metadata import (Metadata, MetadataBoolean, MetadataDate, MetadataFloat,
                        MetadataInput, MetadataInt, MetadataList,
@@ -82,6 +84,10 @@ class MetaPrimiveType(MetaType):
     token: str
     gql_input_name: str
     gql_type: Type[Metadata]
+
+    # fields that are required to construct filters for this type
+    supports_ordering: bool
+    sql_conversion: Optional[Any] = None
 
     def parse_input(self, input: MetadataInput) -> Metadata:
         value = getattr(input, self.gql_input_name)
@@ -236,12 +242,14 @@ class MetaTypeParser:
     """Simple recursive descent parser."""
 
     _primitive_types = [
-        MetaPrimiveType("str", "string", MetadataString),
-        MetaPrimiveType("int", "int", MetadataInt),
-        MetaPrimiveType("float", "float", MetadataFloat),
-        MetaPrimiveType("bool", "boolean", MetadataBoolean),
-        MetaPrimiveType("Semester", "semester", MetadataSemester),
-        MetaPrimiveType("date", "date", MetadataDate),
+        MetaPrimiveType("str", "string", MetadataString, True),
+        MetaPrimiveType("int", "int", MetadataInt, True, INTEGER),
+        MetaPrimiveType(
+            "float", "float", MetadataFloat, True, REAL
+        ),
+        MetaPrimiveType("bool", "boolean", MetadataBoolean, False),
+        MetaPrimiveType("Semester", "semester", MetadataSemester, False),
+        MetaPrimiveType("date", "date", MetadataDate, True, DATE),
     ]
 
     def __init__(self, input: str):

@@ -2,12 +2,20 @@
 from __future__ import annotations
 
 import datetime
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional
 
+from sqlalchemy import and_, cast, not_, or_  # type: ignore[import]
+
+from squeak_api.metadata_typing import MetaPrimiveType
+from squeak_api.permission import Permission
+from squeak_api.utils.mask_errors import ExplicitError
+
+from . import cfg
 from .database import (deposit_lecture, deposits, document_examiner,
                        document_lecture, documents, exam_requests, lectures,
                        order_examiner, order_lecture, orders, uploads_unified)
 from .document import DocumentType, Rating, SolutionType
+from .metadata import MetadataInputPair, MetadataTypeError
 from .order import OrderState, RequestState, UploadState
 from .scalars import DocumentId, ExaminerId, FacultyId, LectureId, Semester
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
@@ -65,6 +73,43 @@ class DocumentFilter:
         """Only applied to documents with an associated exam request."""
     )
 
+    metadata_has_key: Optional[str] = gql_field(
+        """Any document where this metadata key is present.""",
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
+    metadata_misses_key: Optional[str] = gql_field(
+        """Any document where this metadata key is not present.""",
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
+    metadata_equal: Optional[MetadataInputPair] = gql_field(
+        """
+        Compares the metadata for the specified key. Note that an error is
+        raised if the provided value is invalid (invalid key or invalid type).
+
+        Only applied to document types that support the specified key.
+        Documents with correct type but without the key are excluded.
+        """,
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
+    metadata_less_equal: Optional[MetadataInputPair] = gql_field(
+        """
+        Only applicable to metadata of type: String, Int, Float or Date
+        (see metadataEqual)
+        """,
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
+    metadata_greater_equal: Optional[MetadataInputPair] = gql_field(
+        """
+        Only applicable to metadata of type: String, Int, Float or Date
+        (see metadataEqual)
+        """,
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
     def __init__(
         self,
         id: Optional[DocumentId] = None,
@@ -84,6 +129,11 @@ class DocumentFilter:
         written_solution_type: Optional[List[SolutionType]] = None,
         upload_state: Optional[List[UploadState]] = None,
         request_state: Optional[List[RequestState]] = None,
+        metadata_has_key: Optional[str] = None,
+        metadata_misses_key: Optional[str] = None,
+        metadata_equal: Optional[MetadataInputPair] = None,
+        metadata_less_equal: Optional[MetadataInputPair] = None,
+        metadata_greater_equal: Optional[MetadataInputPair] = None,
     ):
         self.id = id
         self.faculty = faculty
@@ -102,12 +152,100 @@ class DocumentFilter:
         self.written_solution_type = written_solution_type
         self.upload_state = upload_state
         self.request_state = request_state
+        self.metadata_has_key = metadata_has_key
+        self.metadata_misses_key = metadata_misses_key
+        self.metadata_equal = metadata_equal
+        self.metadata_less_equal = metadata_less_equal
+        self.metadata_greater_equal = metadata_greater_equal
+
+    def _metadata_clause(
+        self, input: Optional[MetadataInputPair], operator: FilterOperator
+    ) -> Optional[FilterClause]:
+        if input is not None:
+            # get the document types which support this metadata key
+            applicable_types = {
+                d_type: defs for d_type, defs
+                in cfg.documents.metadata_defs.items() if input.key in defs
+            }
+            if len(applicable_types) == 0:
+                raise ExplicitError(f"Invalid metadata key: {input.key}")
+
+            # get type and value
+            meta_defs = next(iter(applicable_types.values()))
+            meta_type = meta_defs[input.key].type
+            try:
+                value = meta_type.parse_input(input.value)
+            except MetadataTypeError:
+                raise ExplicitError(
+                    f"Metadata type error: key={input.key}, expected type="
+                    f"{meta_type.gql_format()}"
+                )
+
+            convert: Callable[[str], Any] = lambda x: x  # noqa: E731
+            if operator != FilterOperator.EQUAL:
+                # check whether the meta type supports comparison
+                if (
+                    not isinstance(meta_type, MetaPrimiveType)
+                    or not meta_type.supports_ordering
+                ):
+                    raise ExplicitError(
+                        "Metadata does not support comparison: "
+                        f"key={input.key}, type={meta_type.gql_format()}"
+                    )
+                p_type: MetaPrimiveType = meta_type  # make mypy happy
+                if p_type.sql_conversion is not None:
+                    # we need a type conversion in the query such that the
+                    # comparison is correct (instead of comparing the string)
+                    convert = lambda x: cast(  # noqa: E731
+                        x, p_type.sql_conversion
+                    )
+
+            # construct the SQL where clause
+            type_applicable = documents.c.document_type.in_(
+                [key.to_db_str() for key in applicable_types]
+            )
+            db_key = cfg.documents.metadata_prefix + input.key
+            compare = comparisonClause(
+                convert(documents.c.data[db_key]),
+                convert(value.to_json()),
+                operator,
+            )
+            assert compare is not None
+            return FilterClause(
+                or_(
+                    # don't apply the filter to document types without this key
+                    not_(type_applicable),
+                    and_(
+                        # however, exclude documents of fitting type where the
+                        # key is missing
+                        documents.c.data.has_key(db_key),  # noqa: W601
+                        compare.val,
+                    )
+                )
+            )
+        return None
 
     def transform(self) -> Any:
+        prefix = cfg.documents.metadata_prefix
+        has_key = None
+        if self.metadata_has_key is not None:
+            has_key = FilterClause(
+                documents.c.data.has_key(  # noqa: W601
+                    prefix + self.metadata_has_key
+                )
+            )
+        misses_key = None
+        if self.metadata_misses_key is not None:
+            misses_key = FilterClause(
+                not_(documents.c.data.has_key(  # noqa: W601
+                    prefix + self.metadata_misses_key
+                ))
+            )
         is_written = documents.c.document_type.in_(["written", "written_mock"])
         # map to boolean value (sqlalchemy overloads the != operator)
         has_upload = uploads_unified.c.upload_id != None  # noqa: E711
         has_request = exam_requests.c.request_id != None  # noqa: E711
+
         return createFilter(
             comparisonClause(
                 documents.c.document_id,
@@ -196,6 +334,15 @@ class DocumentFilter:
                     self.request_state,
                     RequestState.to_db_str,
                 ),
+            ),
+            has_key,
+            misses_key,
+            self._metadata_clause(self.metadata_equal, FilterOperator.EQUAL),
+            self._metadata_clause(
+                self.metadata_less_equal, FilterOperator.LESS_EQUAL
+            ),
+            self._metadata_clause(
+                self.metadata_greater_equal, FilterOperator.GREATER_EQUAL
             ),
         )
 

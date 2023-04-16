@@ -15,6 +15,7 @@ from squeak_api.metadata import (MetadataBoolean, MetadataDate, MetadataFloat,
                                  MetadataList, MetadataSemester,
                                  MetadataString, MetaDefinition)
 from squeak_api.metadata_handling import DocumentBasicData
+from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.metadata_handling.tex_metadata import TexMetadata
 from squeak_api.metadata_typing import (MetadataTypeError, MetaListType,
                                         MetaParsingError, MetaPrimiveType,
@@ -25,6 +26,7 @@ from squeak_api.metadata_typing import (MetadataTypeError, MetaListType,
 from squeak_api.scalars import Semester, SemesterKind
 from squeak_api.utils.general import new_tmp_path
 from tests.test_db import create_examiner, create_lecture, setup_db
+from tests.utils.config import override_config
 
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
@@ -119,7 +121,7 @@ def test_metadata_conversion():
 
 
 def test_meta_primitive_type():
-    p_type = MetaPrimiveType("str", "string", MetadataString)
+    p_type = MetaPrimiveType("str", "string", MetadataString, True)
     data = p_type.parse_input(MetadataInput(string="a'b"))
     assert data.to_python_val() == "a'b"
     data = p_type._get_value_from_json("a'b")
@@ -129,7 +131,9 @@ def test_meta_primitive_type():
 
 
 def test_meta_list_type():
-    l_type = MetaListType(MetaPrimiveType("str", "string", MetadataString))
+    l_type = MetaListType(
+        MetaPrimiveType("str", "string", MetadataString, True)
+    )
     data = l_type.parse_input(
         MetadataInput(list=[MetadataInput(string="a'b")])
     )
@@ -144,8 +148,8 @@ def test_meta_list_type():
 def test_meta_tuple_type():
     test_date = date(2022, 4, 1)
     t_type = MetaTupleType([
-        MetaPrimiveType("str", "string", MetadataString),
-        MetaPrimiveType("date", "date", MetadataDate),
+        MetaPrimiveType("str", "string", MetadataString, True),
+        MetaPrimiveType("date", "date", MetadataDate, True),
     ])
     data = t_type.parse_input(
         MetadataInput(list=[
@@ -324,6 +328,26 @@ def test_meta_parse_from_jinja_file_valid():
     assert def2.key == "opt_key"
     assert def2.optional
     assert def2.type.gql_format() == "[Int]"
+
+
+def test_metadata_inconsistent_definitions():
+    defs = {
+        DocumentType.ORAL_EXAM: [
+            MetaDefinition("bool", False, parse_meta_type("bool")),
+        ],
+        DocumentType.ORAL_REEXAM: [
+            MetaDefinition("bool", False, parse_meta_type("str")),
+        ]
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def parameter_definitions(self):
+            return defs
+    with pytest.raises(ValueError):
+        with override_config(
+            "documents.metadata_handler", MetadataTestHandler(defs)
+        ):
+            pass
 
 
 def test_create_tex_pdf():

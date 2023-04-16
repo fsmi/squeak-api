@@ -1,4 +1,5 @@
 import datetime
+import json
 import uuid
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -13,6 +14,9 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  examiners, faculties, lectures,
                                  order_document, orders, uploads)
 from squeak_api.document import DocumentType
+from squeak_api.metadata import MetaDefinition
+from squeak_api.metadata_handling.no_metadata import NoMetadata
+from squeak_api.metadata_typing import parse_meta_type
 from squeak_api.order import RequestState
 from squeak_api.permission import Permission
 from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
@@ -125,7 +129,17 @@ def setup_data():
                     rating="excellent",
                     published_on=None,
                     num_pages=5,
-                    data={},
+                    data={
+                        "_meta_bool": json.dumps(True),
+                        "_meta_int": json.dumps(-1),
+                        "_meta_float": json.dumps(2.5),
+                        "_meta_str": json.dumps("b\\c'd"),
+                        "_meta_date": json.dumps(
+                            _future(days=0).date().isoformat()
+                        ),
+                        "_meta_semester": json.dumps("SS 2022"),
+                        "_meta_list": json.dumps([["a", True], ["b", False]]),
+                    },
                 ),
                 create_document(
                     DOCUMENT_2,
@@ -162,7 +176,11 @@ def setup_data():
                     document_type="oral",
                     downloadable=True,
                     num_pages=6,
-                    data={},
+                    data={
+                        "_meta_bool": json.dumps(False),
+                        "_meta_int": json.dumps(1),
+                        "_meta_float": json.dumps(11.0),
+                    },
                 ),
             ],
         )
@@ -839,6 +857,266 @@ def test_documents():
     result = _document_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
+
+
+def test_documents_metadata():
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("bool", False, parse_meta_type("bool")),
+        MetaDefinition("int", False, parse_meta_type("int")),
+        MetaDefinition("float", False, parse_meta_type("float")),
+        MetaDefinition("str", True, parse_meta_type("str")),
+        MetaDefinition("date", True, parse_meta_type("date")),
+        MetaDefinition("semester", True, parse_meta_type("Semester")),
+        MetaDefinition("list", True, parse_meta_type("List[Tuple[str,bool]]")),
+        MetaDefinition("list2", True, parse_meta_type("List[str]")),
+    ]}
+
+    class MetadataTestHandler(NoMetadata):
+        def parameter_definitions(self):
+            return defs
+
+    with override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_prefix": "_meta_",
+    }):
+        result = _document_filter_query('{metadataHasKey: "date"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query('{metadataMissesKey: "bool"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_0)},
+            {"id": to_data(DOCUMENT_2)},
+            {"id": to_data(DOCUMENT_3)},
+            {"id": to_data(DOCUMENT_4)},
+        ]
+        result = _document_filter_query('{metadataMissesKey: "x"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_0)},
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_2)},
+            {"id": to_data(DOCUMENT_3)},
+            {"id": to_data(DOCUMENT_4)},
+            {"id": to_data(DOCUMENT_5)},
+        ]
+        result = _document_filter_query(
+            '{documentType: [ORAL_REEXAM], metadataHasKey: "semester"}'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_3)},
+        ]
+
+        result = _document_filter_query(
+            '{metadataEqual: {key: "bool", value: {boolean: true}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_0)},
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_2)},
+            {"id": to_data(DOCUMENT_3)},
+            {"id": to_data(DOCUMENT_4)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM, ORAL_REEXAM]},"
+            '{metadataEqual: {key: "bool", value: {boolean: false}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_3)},
+            {"id": to_data(DOCUMENT_5)},
+        ]
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "int", value: {int: -1}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataGreaterEqual: {key: "int", value: {int: 0}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_5)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataLessEqual: {key: "int", value: {int: 1}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_5)},
+        ]
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "float", value: {float: 2.5}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataGreaterEqual: {key: "float", value: {float: 12.0}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == []
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataLessEqual: {key: "float", value: {float: 2.5}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "str", value: {string: "b\\\\c\'d"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataGreaterEqual: {key: "str", value: {string: "a"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataLessEqual: {key: "str", value: {string: "a"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == []
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "date", value: {date: "'
+            f"{_future(days=0).date().isoformat()}"
+            '"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataGreaterEqual: {key: "date", value: {date: "'
+            f"{_future(days=-1).date().isoformat()}"
+            '"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "semester", value: {semester: "SS 2022"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "semester", value: {semester: "WS 2022"}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == []
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "list", value: {list:'
+            '[ {list: [{string: "a"}, {boolean: true}]}, '
+            '{list: [{string: "b"}, {boolean: false}]} ]'
+            '}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM]},"
+            '{metadataEqual: {key: "list", value: {list:'
+            '[ {list: [{string: "a"}, {boolean: true}]} ]'
+            '}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == []
+
+        result = _document_filter_query(
+            "{documentType: [ORAL_EXAM, ORAL_REEXAM]},"
+            '{metadataEqual: {key: "list2", value: {list:'
+            '[ {string: "x"} ]'
+            '}} }'
+        )
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_3)},
+        ]
+
+        # error cases
+        result = _document_filter_query(
+            '{metadataEqual: {key: "invalid", value: {string: "x"}} }'
+        )
+        assert result.data is None
+        assert (
+            len(result.errors) > 0
+            and "Invalid metadata key" in result.errors[0].message
+        )
+        result = _document_filter_query(
+            '{metadataEqual: {key: "bool", value: {string: "x"}} }'
+        )
+        assert result.data is None
+        assert (
+            len(result.errors) > 0
+            and "Metadata type error" in result.errors[0].message
+        )
+        result = _document_filter_query(
+            '{metadataGreaterEqual: {key: "bool", value: {boolean: true}} }'
+        )
+        assert result.data is None
+        assert (
+            len(result.errors) > 0
+            and "Metadata does not support comparison"
+            in result.errors[0].message
+        )
+        result = _document_filter_query(
+            '{metadataGreaterEqual: {key: "semester",'
+            'value: {semester: "SS 2022"}} }'
+        )
+        assert result.data is None
+        assert (
+            len(result.errors) > 0
+            and "Metadata does not support comparison"
+            in result.errors[0].message
+        )
+        result = _document_filter_query(
+            '{metadataGreaterEqual: {key: "list2",'
+            'value: {list: [{string: "x"}] }} }'
+        )
+        assert result.data is None
+        assert (
+            len(result.errors) > 0
+            and "Metadata does not support comparison"
+            in result.errors[0].message
+        )
 
 
 def _order_filter_query(
