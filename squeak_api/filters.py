@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 from typing import Any, Callable, List, Optional
 
 from sqlalchemy import and_, cast, not_, or_  # type: ignore[import]
@@ -110,6 +111,14 @@ class DocumentFilter:
         perm=Permission.ACCESS_DOCUMENT_METADATA
     )
 
+    text_search: Optional[str] = gql_field(
+        """
+        Full text search for documents that contain the provided string. The
+        search includes date, semester, public comments and all metadata.
+        """,
+        perm=Permission.ACCESS_DOCUMENT_METADATA
+    )
+
     def __init__(
         self,
         id: Optional[DocumentId] = None,
@@ -134,6 +143,7 @@ class DocumentFilter:
         metadata_equal: Optional[MetadataInputPair] = None,
         metadata_less_equal: Optional[MetadataInputPair] = None,
         metadata_greater_equal: Optional[MetadataInputPair] = None,
+        text_search: Optional[str] = None,
     ):
         self.id = id
         self.faculty = faculty
@@ -157,6 +167,7 @@ class DocumentFilter:
         self.metadata_equal = metadata_equal
         self.metadata_less_equal = metadata_less_equal
         self.metadata_greater_equal = metadata_greater_equal
+        self.text_search = text_search
 
     def _metadata_clause(
         self, input: Optional[MetadataInputPair], operator: FilterOperator
@@ -241,6 +252,10 @@ class DocumentFilter:
                     prefix + self.metadata_misses_key
                 ))
             )
+        if self.text_search is not None:
+            # we need to json-encode the search string, since the data is
+            # json-encoded
+            self.text_search = json.dumps(self.text_search)[1:-1]
         is_written = documents.c.document_type.in_(["written", "written_mock"])
         # map to boolean value (sqlalchemy overloads the != operator)
         has_upload = uploads_unified.c.upload_id != None  # noqa: E711
@@ -344,6 +359,7 @@ class DocumentFilter:
             self._metadata_clause(
                 self.metadata_greater_equal, FilterOperator.GREATER_EQUAL
             ),
+            matchingClause(documents.c.text, self.text_search),
         )
 
 

@@ -120,6 +120,7 @@ def setup_data():
                     exam_date=_future(days=3),
                     semester="2021WS",
                     num_pages=1,
+                    public_comment="_\"%\\_"
                 ),
                 create_document(
                     DOCUMENT_1,
@@ -1117,6 +1118,31 @@ def test_documents_metadata():
             and "Metadata does not support comparison"
             in result.errors[0].message
         )
+
+        # text search
+        result = _document_filter_query('{textSearch: "\\\"%\\\\"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_0)},
+        ]
+        result = _document_filter_query('{textSearch: "b\\\\c"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+        ]
+        result = _document_filter_query('{textSearch: "2022"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_5)},
+        ]
+        result = _document_filter_query('{textSearch: "2021"}')
+        d_cursor = result.data["documents"]
+        assert _restrict(d_cursor["results"], ["id"]) == [
+            {"id": to_data(DOCUMENT_0)},
+            {"id": to_data(DOCUMENT_1)},
+            {"id": to_data(DOCUMENT_2)},
+        ]
 
 
 def _order_filter_query(
