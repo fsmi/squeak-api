@@ -13,7 +13,7 @@ from squeak_api.metadata_typing import MetaDefinition
 
 from .auth_providers import AuthProvider
 from .document import DocumentType
-from .files import FileHandler
+from .files import ORIGINAL, PROCESSED, FileHandler
 from .frontpage import FrontpageGenerator
 from .permission import Permission
 from .printing import PrinterConnection
@@ -567,9 +567,8 @@ class FilesConfig:
 @dataclass
 class XSendfileConfig:
     header: str
-    route: str
-    route_original: str
     path: str
+    routes: Dict[str, str]
 
     def __init__(
         self, *, header: str, route: str, route_original: str, path: str
@@ -582,9 +581,8 @@ class XSendfileConfig:
         check_value_non_empty(path, "files::xsendfile", "xsendfile-path")
 
         self.header = header
-        self.route = route
-        self.route_original = route_original
         self.path = path
+        self.routes = {PROCESSED: route, ORIGINAL: route_original}
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> XSendfileConfig:

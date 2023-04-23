@@ -12,13 +12,13 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from .files import ORIGINAL
+from .files import ORIGINAL, PROCESSED
 from .metadata import (Metadata, MetadataInputPair, MetadataPair,
                        metadata_from_db)
 from .permission import Permission
 from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, LectureId,
                       Semester, Url)
-from .utils.general import join_urls, none_if_empty
+from .utils.general import get_file_url, none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
 
@@ -99,20 +99,11 @@ class Document:
         authentication header as for GQL endpoints in order to gain access to
         non-downloadable files.
         """
-        from . import cfg
-
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
         if self._file_exists and (
             self.downloadable or info.context.actor.has_permissions(perm)
         ):
-            if cfg.files.xsendfile:
-                return Url(join_urls(
-                    cfg.general.base_url,
-                    cfg.files.xsendfile.route,
-                    str(self.id),
-                ))
-            else:
-                return Url(cfg.files.file_handler.get_url(self.id))
+            return get_file_url(self.id, PROCESSED)
         else:
             return None
 
@@ -124,17 +115,8 @@ class Document:
         Note that when accessing the link, the client must include the same
         authentication header as for GQL endpoints.
         """
-        from . import cfg
-
         if self._file_exists:
-            if cfg.files.xsendfile:
-                return Url(join_urls(
-                    cfg.general.base_url,
-                    cfg.files.xsendfile.route_original,
-                    str(self.id),
-                ))
-            else:
-                return Url(cfg.files.file_handler.get_url(self.id, ORIGINAL))
+            return get_file_url(self.id, ORIGINAL)
         else:
             return None
 
@@ -691,6 +673,14 @@ class DocumentType(Enum):
         else:
             assert self == DocumentType.ORAL_REEXAM
             return "oral_reexam"
+
+
+@gql_type
+class Preview:
+    file: Url
+
+    def __init__(self, file: Url):
+        self.file = file
 
 
 @gql_type

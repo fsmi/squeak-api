@@ -5,7 +5,14 @@ import tempfile
 from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterator, List, Optional, Type, TypeVar
+from typing import TYPE_CHECKING, Any, Iterator, List, Optional, Type, TypeVar
+
+# necessary to break cyclic dependency
+if TYPE_CHECKING:
+    from squeak_api.scalars import DocumentId, Url
+else:
+    DocumentId = Any
+    Url = str
 
 
 def check_value_non_empty(value: str, section: str, key: str) -> None:
@@ -114,6 +121,19 @@ def str_to_enum_list(
         return [enum_type[val] for val in parsed]
     except Exception:
         raise ValueError(error_msg)
+
+
+def get_file_url(id: DocumentId, kind: str) -> Url:
+    from squeak_api import cfg
+
+    if cfg.files.xsendfile:
+        return Url(join_urls(
+            cfg.general.base_url,
+            cfg.files.xsendfile.routes[kind],
+            str(id),
+        ))
+    else:
+        return Url(cfg.files.file_handler.get_url(id, kind))
 
 
 def join_urls(*args: str) -> str:

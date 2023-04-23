@@ -4,6 +4,7 @@ import shutil
 import uuid
 from contextlib import contextmanager
 from importlib import resources
+from uuid import UUID
 
 import pikepdf
 import pytest
@@ -20,7 +21,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  uploads)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
-from squeak_api.files import ORIGINAL, PROCESSED
+from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
@@ -117,10 +118,13 @@ application = GraphQLWithContext(schema)
 
 class UploadTestFileHandler(DefaultFileHandler):
     def __init__(self, config):
-        self.file_path = "."
+        super().__init__({"file-path": "."})
 
     def _folder(self, id) -> str:
         return TEST_FOLDER
+
+    def get_url(self, id, suffix=PROCESSED) -> str:
+        return str(id)
 
 
 def _file_exists(document_id=None, suffix=PROCESSED, pages=None) -> bool:
@@ -1325,3 +1329,147 @@ def test_delete_upload(graphql_client):
         error = response.data["deleteUpload"]
         assert error["errorCode"] == "UPLOAD_ALREADY_PUBLISHED"
         assert _file_is_min_pdf(DOCUMENT_3)
+
+
+def _preview_query(
+    graphql_client,
+    lectures,
+    examiners,
+    type="ORAL_EXAM",
+    written_exam_data="null",
+    filepath=MINIMAL_PDF,
+    metadata=None,
+    asserts_errors=True,
+):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
+    metadata_str = "null"
+    if metadata:
+        metadata_str = metadata
+
+    query = f"""
+        mutation($file: Upload!) {{
+            createPreview(data: {{
+                date: "2022-01-01",
+                semester: "WS 2021",
+                type: {type},
+                lectureIds: [{lecture_str}],
+                examinerIds: [{examiner_str}],
+                writtenExamData: {written_exam_data},
+                metadata: {metadata_str},
+            }}, file: $file) {{
+                ... on Preview {{
+                    file
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files={"file": open(filepath, "rb")},
+        asserts_errors=asserts_errors,
+    )
+
+
+def test_create_preview(graphql_client):
+    defs = {DocumentType.ORAL_EXAM: [
+        MetaDefinition("key1", False, parse_meta_type("str")),
+    ]}
+
+    new_id = uuid.uuid4()
+    with setup_config(), override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_value_max_size": 256,
+    }):
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_REEXAM"
+        )
+        result = response.data["createPreview"]
+        assert _file_exists(UUID(result["file"]), suffix=PREVIEW, pages=1)
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {string: "testval"} }]',
+        )
+        result = response.data["createPreview"]
+        assert _file_exists(UUID(result["file"]), suffix=PREVIEW, pages=2)
+
+        response = _preview_query(
+            graphql_client, [], [EXAMINER_0], type="ORAL_REEXAM"
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "NO_LECTURE_PROVIDED"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [], type="ORAL_REEXAM"
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "NO_EXAMINER_PROVIDED"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0, LECTURE_0], [EXAMINER_0],
+            type="ORAL_REEXAM"
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "DUPLICATE_ID"
+
+        response = _preview_query(
+            graphql_client, [new_id], [EXAMINER_0], type="ORAL_REEXAM"
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == "LECTURE"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0, new_id],
+            type="ORAL_REEXAM"
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == "EXAMINER"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_REEXAM",
+            filepath=MEDIUM_PDF
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "FILE_TOO_LARGE"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_REEXAM",
+            filepath=TEXTFILE
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "PDF_PROCESSING"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "METADATA_MISSING_KEY"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "key1", value: {boolean: false} }]',
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "METADATA_TYPE_ERROR"
+
+        response = _preview_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0],
+            metadata='[{key: "keyX", value: {boolean: false} }]',
+        )
+        error = response.data["createPreview"]
+        assert error["errorCode"] == "METADATA_INVALID_KEY"

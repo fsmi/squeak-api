@@ -4,6 +4,7 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any, Optional
 from uuid import UUID
 
@@ -16,21 +17,28 @@ from strawberry.types import Info
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
-from squeak_api.database import (documents, update_if_not_empty, uploads,
-                                 uploads_unified)
-from squeak_api.document import (DocumentType, RestrictedDocumentInput,
+from squeak_api.database import (documents, examiners, lectures,
+                                 update_if_not_empty, uploads, uploads_unified)
+from squeak_api.document import (DocumentType, Preview,
+                                 RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, MetadataError,
                               StringTooLargeError, UserError, map_error,
                               possible_errors)
+from squeak_api.files import PREVIEW
+from squeak_api.files.pdf import process_pdf
+from squeak_api.metadata import metadata_from_input
+from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import DepositId, DocumentId, UploadId
+from squeak_api.utils.general import get_file_url, new_tmp_path
 from squeak_api.utils.typing import check_upload_type
 
-from .common import (FileBackup, cleanup_document, delete_document_impl,
-                     insert_document_with_file, set_document_is_public,
-                     update_document_data_impl, update_document_file_impl)
+from .common import (FileBackup, check_id_list_is_valid, cleanup_document,
+                     delete_document_impl, insert_document_with_file,
+                     set_document_is_public, update_document_data_impl,
+                     update_document_file_impl)
 
 # define possible errors
 upload_errors = (
@@ -50,6 +58,12 @@ update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_state_errors = (InvalidIdError, GeneralError)
 delete_errors = (InvalidIdError, GeneralError)
+create_preview_errors = (
+    InvalidIdError,
+    FileTooLargeError,
+    MetadataError,
+    GeneralError
+)
 
 
 @possible_errors(error_codes=[
@@ -282,6 +296,54 @@ async def delete_upload(
                 NoResultFound: invalid_id,
                 ForeignKeyViolation: GeneralError("DOCUMENT_STILL_REFERENCED"),
             })
+
+
+@possible_errors(error_codes=[
+    "NO_LECTURE_PROVIDED", "NO_EXAMINER_PROVIDED", "INVALID_ID",
+    "DUPLICATE_ID", "FILE_TOO_LARGE", "PDF_PROCESSING",
+    "METADATA_MISSING_KEY", "METADATA_INVALID_KEY", "METADATA_TYPE_ERROR"
+])
+def create_preview(
+    data: RestrictedDocumentInput,
+    file: Upload,
+) -> (Preview | InvalidIdError
+      | FileTooLargeError | MetadataError | GeneralError):
+    with database.connect() as connection:
+        try:
+            # check that input IDs are valid (necessary since they are not
+            # inserted to the database)
+            # Note: We don't check that `data` is valid (e.g. containing
+            # WrittenExamData for a written type), since this can not affect
+            # the generated PDF
+            ids = connection.execute(
+                select(lectures.c.lecture_id).select_from(lectures)
+                .where(lectures.c.lecture_id.in_(data.lecture_ids))
+            ).scalars().all()
+            check_id_list_is_valid(ids, data.lecture_ids, DataKind.LECTURE)
+            if len(ids) == 0:
+                return GeneralError("NO_LECTURE_PROVIDED")
+
+            ids = connection.execute(
+                select(examiners.c.examiner_id).select_from(examiners)
+                .where(examiners.c.examiner_id.in_(data.examiner_ids))
+            ).scalars().all()
+            check_id_list_is_valid(ids, data.examiner_ids, DataKind.EXAMINER)
+            if len(ids) == 0:
+                return GeneralError("NO_EXAMINER_PROVIDED")
+
+            # create the preview
+            new_id = DocumentId(uuid.uuid4())
+            with new_tmp_path() as result, new_tmp_path() as tmp:
+                metadata = metadata_from_input(data.type, data.metadata or [])
+                process_pdf(
+                    file.file, result, tmp, cfg.files.max_size_public_upload,
+                    DocumentBasicData.from_document_input(data, metadata),
+                )
+                cfg.files.file_handler.set_file(new_id, result, PREVIEW)
+            return Preview(get_file_url(new_id, PREVIEW))
+
+        except Exception as e:
+            return map_error(e, create_preview_errors)
 
 
 def _check_type_is_valid_for_upload(type: Optional[DocumentType]) -> None:

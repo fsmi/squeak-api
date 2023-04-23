@@ -112,11 +112,10 @@ def xsendfile_route(file_kind: str = PROCESSED) -> Route:
     assert cfg.files.xsendfile
     if file_kind == PROCESSED:
         allow_public_access = True
-        path = "/" + join_urls(cfg.files.xsendfile.route, "{id}")
     else:
         assert file_kind == ORIGINAL
         allow_public_access = False
-        path = "/" + join_urls(cfg.files.xsendfile.route_original, "{id}")
+    path = "/" + join_urls(cfg.files.xsendfile.routes[file_kind], "{id}")
 
     def handle_request(request: Request) -> Response:
         return handle_file_request(request, allow_public_access, file_kind)

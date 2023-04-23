@@ -381,7 +381,9 @@ def test_cleanup_files():
     file_handler = DefaultFileHandler({"file-path": "."})
     with tempdir(), override_config("files.file_handler", file_handler):
         id1 = uuid.uuid4()
+        id2 = uuid.uuid4()
         _run_cli("set-file", str(id1), MINIMAL_PDF, "-s", files.PROCESSED)
+        _run_cli("set-file", str(id2), MINIMAL_PDF, "-s", f'"{files.PREVIEW}"')
         _run_cli(
             "set-file", str(DOCUMENT_1), MINIMAL_PDF, "-s", files.PROCESSED
         )
@@ -403,11 +405,14 @@ def test_cleanup_files():
 
         with pytest.raises(FileNotFoundError):
             _run_cli("get-file", str(id1))
+        _run_cli("get-file", str(id2), "-s", f'"{files.PREVIEW}"')
         _run_cli("get-file", str(DOCUMENT_1))
 
         _run_cli("cleanup-files", "-q", "-d", "0")
         with pytest.raises(FileNotFoundError):
             _run_cli("get-file", str(DOCUMENT_1))
+        with pytest.raises(FileNotFoundError):
+            _run_cli("get-file", str(id2), "-s", f'"{files.PREVIEW}"')
 
 
 def test_check():

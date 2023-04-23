@@ -14,6 +14,7 @@ from squeak_api.utils.typing import AnyPath
 
 PROCESSED = ".pdf"
 ORIGINAL = "-original.pdf"
+PREVIEW = "-preview.pdf"
 
 
 class FileHandler(ABC):
