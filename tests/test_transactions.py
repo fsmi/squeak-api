@@ -284,12 +284,12 @@ async def test_donation_accounting_correction():
     assert result["value"] == Money(Decimal(1)).serialize()
     assert result["transactionType"] == TransactionType.DONATION.name
 
-    response = await donation_query(Money(Decimal(-10.1)))
+    response = await donation_query(Money(Decimal("-10.1")))
     result = response.data["recordDonation"]
-    assert result["value"] == Money(Decimal(-10.1)).serialize()
+    assert result["value"] == Money(Decimal("-10.1")).serialize()
     assert result["transactionType"] == TransactionType.DONATION.name
 
-    response = await donation_query(Money(Decimal(3.1415)))
+    response = await donation_query(Money(Decimal("3.1415")))
     error = response.data["recordDonation"]
     assert error["errorCode"] == "INVALID_MONETARY_VALUE"
 
@@ -300,14 +300,14 @@ async def test_donation_accounting_correction():
         result["transactionType"] == TransactionType.ACCOUNTING_CORRECTION.name
     )
 
-    response = await acc_correction_query(Money(Decimal(-10.1)))
+    response = await acc_correction_query(Money(Decimal("-10.1")))
     result = response.data["recordAccountingCorrection"]
-    assert result["value"] == Money(Decimal(-10.1)).serialize()
+    assert result["value"] == Money(Decimal("-10.1")).serialize()
     assert (
         result["transactionType"] == TransactionType.ACCOUNTING_CORRECTION.name
     )
 
-    response = await acc_correction_query(Money(Decimal(3.1415)))
+    response = await acc_correction_query(Money(Decimal("3.1415")))
     error = response.data["recordAccountingCorrection"]
     assert error["errorCode"] == "INVALID_MONETARY_VALUE"
 

@@ -1,4 +1,5 @@
 import datetime
+import decimal
 import uuid
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -411,6 +412,13 @@ def test_price():
         assert _permission_denied(result)
         result = _price_query([uuid.uuid4()])
         assert result.data["price"] is None
+
+        with override_config(
+            "pricing.price.per_document", Money(Decimal("0.011"))
+        ):
+            decimal.getcontext().traps[decimal.Inexact] = True
+            result = _price_query([DOCUMENT_0])
+            assert result.data["price"] == Money(Decimal("0.6")).serialize()
 
 
 def test_orders_by_id():

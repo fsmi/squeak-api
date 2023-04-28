@@ -198,7 +198,7 @@ class Money:
     def round(self, target: Money, mode: RoundingMode) -> Money:
         return Money((
                 self.value / target.value
-            ).to_integral_exact(mode.to_decimal_mode())
+            ).to_integral_value(mode.to_decimal_mode())
             * target.value
         )
 
@@ -226,7 +226,7 @@ class Money:
         from .error import GeneralError, UserError
 
         minor_currency_val = self.value * cfg.pricing.currency.minor_fraction
-        if minor_currency_val != minor_currency_val.to_integral_exact():
+        if minor_currency_val != minor_currency_val.to_integral_value():
             raise UserError(GeneralError("INVALID_MONETARY_VALUE"))
 
         return int(minor_currency_val)
