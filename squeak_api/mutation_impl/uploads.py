@@ -25,6 +25,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               map_error, possible_errors)
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
 from squeak_api.scalars import DepositId, DocumentId, UploadId
+from squeak_api.utils.typing import check_upload_type
 
 from .common import (cleanup_document, delete_document_impl,
                      insert_document_with_file, set_document_is_public,
@@ -83,6 +84,7 @@ def _create_upload(
     file: Upload,
 ) -> (DocumentUpload | InvalidIdError
       | FileTooLargeError | StringTooLargeError | GeneralError):
+    check_upload_type(file, allow_none=False)
     with database.connect() as connection:
         document_id = None
         try:

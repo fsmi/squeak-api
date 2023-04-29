@@ -19,6 +19,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               map_error, possible_errors)
 from squeak_api.order import ExamRequest, RequestState
 from squeak_api.scalars import RequestId
+from squeak_api.utils.typing import check_upload_type
 
 from .common import cleanup_document, insert_document_with_file
 
@@ -39,6 +40,7 @@ def create_exam_request(
     file: Optional[Upload],
 ) -> (ExamRequest | InvalidIdError
       | FileTooLargeError | StringTooLargeError | GeneralError):
+    check_upload_type(file)
     with database.connect() as connection:
         document_id = None
         try:

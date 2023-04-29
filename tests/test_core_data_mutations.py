@@ -1337,6 +1337,41 @@ def test_update_document_file(graphql_client):
         assert _file_is_processed_pdf(document_id)
 
 
+def _update_file_query_incorrect_type(
+    graphql_client, document_id, filepath=MINIMAL_PDF
+):
+    query = f"""
+        mutation($file: Upload) {{
+            updateDocumentFile(documentId: "{document_id}", file: [$file]) {{
+                ... on Document {{
+                    {_document_fields(False)}
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    files = {"file": open(filepath, "rb")}
+    return graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files=files,
+        asserts_errors=False,
+    )
+
+
+def test_upload_list_reports_type_error(graphql_client):
+    response = _update_file_query_incorrect_type(
+        graphql_client, DOCUMENT_0
+    )
+    assert response.data is None
+    [error] = response.errors
+    assert "Internal error" not in error["message"]
+    assert "type" in error["message"]
+
+
 async def _delete_document_query(id, delete_from_orders=False):
     query = f"""
         mutation {{

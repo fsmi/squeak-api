@@ -26,6 +26,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, StringTooLargeError, map_error,
                               possible_errors)
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
+from squeak_api.utils.typing import check_upload_type
 
 from .common import (cleanup_document, delete_document_impl,
                      insert_document_with_file, set_document_is_public,
@@ -310,6 +311,7 @@ async def delete_examiner(
 def create_document(
     data: DocumentInput, file: Optional[Upload]
 ) -> (Document | InvalidIdError | FileTooLargeError | GeneralError):
+    check_upload_type(file)
     with database.connect() as connection:
         document_id = None
         try:
@@ -355,6 +357,7 @@ def update_document_data(
 def update_document_file(
     document_id: DocumentId, file: Optional[Upload],
 ) -> Document | InvalidIdError | FileTooLargeError | GeneralError:
+    check_upload_type(file)
     with database.connect() as connection:
         old_file = None
         try:
