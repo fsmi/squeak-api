@@ -54,8 +54,8 @@ def _printer_id_to_data(id: PrinterId) -> Dict[str, str]:
             .select_from(printers)
             .where(printers.c.printer_id == id)
         )
-        (result,) = connection.execute(stmt).one_or_none()
+        result = connection.execute(stmt).one_or_none()
         if result is None:
             raise UserError(InvalidIdError(DataKind.PRINTER, id))
-        assert isinstance(result, dict)  # make mypy happy
-        return result
+        assert isinstance(result[0], dict)  # make mypy happy
+        return result[0]
