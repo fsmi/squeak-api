@@ -13,7 +13,7 @@ from squeak_api.metadata_typing import MetaDefinition
 
 from .auth_providers import AuthProvider
 from .document import DocumentType
-from .files import ORIGINAL, PROCESSED, FileHandler
+from .files import ORIGINAL, PREVIEW, PROCESSED, FileHandler
 from .frontpage import FrontpageGenerator
 from .permission import Permission
 from .printing import PrinterConnection
@@ -571,18 +571,29 @@ class XSendfileConfig:
     routes: Dict[str, str]
 
     def __init__(
-        self, *, header: str, route: str, route_original: str, path: str
+        self,
+        *,
+        header: str,
+        route: str,
+        route_original: str,
+        route_preview: str,
+        path: str,
     ):
         check_value_non_empty(header, "files::xsendfile", "xsendfile-header")
         check_value_non_empty(route, "files::xsendfile", "xsendfile-route")
         check_value_non_empty(
             route_original, "files::xsendfile", "xsendfile-route-original"
         )
+        check_value_non_empty(
+            route_preview, "files::xsendfile", "xsendfile-route-preview"
+        )
         check_value_non_empty(path, "files::xsendfile", "xsendfile-path")
 
         self.header = header
         self.path = path
-        self.routes = {PROCESSED: route, ORIGINAL: route_original}
+        self.routes = {
+            PROCESSED: route, ORIGINAL: route_original, PREVIEW: route_preview
+        }
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> XSendfileConfig:
@@ -590,12 +601,14 @@ class XSendfileConfig:
         xsendfile_header = s["xsendfile-header"]
         xsendfile_route = s["xsendfile-route"]
         xsendfile_route_original = s["xsendfile-route-original"]
+        xsendfile_route_preview = s["xsendfile-route-preview"]
         xsendfile_path = s["xsendfile-path"]
 
         return XSendfileConfig(
             header=xsendfile_header,
             route=xsendfile_route,
             route_original=xsendfile_route_original,
+            route_preview=xsendfile_route_preview,
             path=xsendfile_path,
         )
 

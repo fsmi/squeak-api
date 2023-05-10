@@ -1,7 +1,7 @@
 from starlette.applications import Starlette
 from starlette.routing import Route
 
-from squeak_api.files import ORIGINAL, PROCESSED
+from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 
 from . import cfg, initialize
 from .context import GraphQLWithContext
@@ -21,6 +21,7 @@ routes = [Route('/', endpoint=gql)]
 if cfg.files.xsendfile:
     routes += [
         xsendfile_route(PROCESSED),
-        xsendfile_route(ORIGINAL)
+        xsendfile_route(ORIGINAL),
+        xsendfile_route(PREVIEW),
     ]
 application = Starlette(routes=routes)

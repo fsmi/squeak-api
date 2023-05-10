@@ -16,7 +16,7 @@ from squeak_api.auth import User
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures)
-from squeak_api.files import ORIGINAL
+from squeak_api.files import ORIGINAL, PREVIEW
 from tests.utils.config import override_config
 
 from . import test_db
@@ -238,6 +238,12 @@ def test_xsendfile():
             url + "original/" + str(uuid.uuid4()), headers=auth_headers
         )
         assert r.status_code == 404
+
+        # previews
+        new_id = uuid.uuid4()
+        r = session.get(url + "preview/" + str(new_id))
+        suffix = cfg.files.file_handler.get_relative_path(new_id, PREVIEW)
+        assert r.headers["x-sendfile"] == "./testpath/" + suffix
 
     asgi_test_run("xsendfile.cfg", asgi_xsendfile)
 

@@ -11,7 +11,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 
-from squeak_api.files import ORIGINAL, PROCESSED
+from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 from squeak_api.utils.general import join_urls
 
 from . import cfg, database
@@ -21,7 +21,7 @@ from .permission import Permission
 from .scalars import DocumentId
 
 
-def handle_file_request(
+def handle_file_request_for_document(
     request: Request, allow_public_access: bool, suffix: str
 ) -> Response:
     """
@@ -103,6 +103,33 @@ def handle_file_request(
         )
 
 
+def handle_file_request_without_document(
+    request: Request, suffix: str
+) -> Response:
+    """
+    Handles the file request via XSendfile, using Starlette. The request might
+    use an id where no associated document exists (e.g. for previews).
+
+    Returns 404 if the file does not exist.
+    """
+
+    assert cfg.files.xsendfile and request.method == "GET"
+    document_id = DocumentId(UUID(request.path_params['id']))
+
+    file_path = os.path.join(
+        cfg.files.xsendfile.path,
+        cfg.files.file_handler.get_relative_path(document_id, suffix),
+    )
+    filename = f"{document_id}.pdf"
+    return Response(
+        media_type="application/pdf",
+        headers={
+            cfg.files.xsendfile.header: file_path,
+            "Content-Disposition": f'inline; filename="{filename}"'
+        },
+    )
+
+
 def xsendfile_route(file_kind: str = PROCESSED) -> Route:
     """
     Returns the Starlette route for document requests via XSendfile.
@@ -112,12 +139,18 @@ def xsendfile_route(file_kind: str = PROCESSED) -> Route:
     assert cfg.files.xsendfile
     if file_kind == PROCESSED:
         allow_public_access = True
-    else:
-        assert file_kind == ORIGINAL
+    elif file_kind == ORIGINAL:
         allow_public_access = False
+    else:
+        assert file_kind == PREVIEW
     path = "/" + join_urls(cfg.files.xsendfile.routes[file_kind], "{id}")
 
     def handle_request(request: Request) -> Response:
-        return handle_file_request(request, allow_public_access, file_kind)
+        if file_kind in [PROCESSED, ORIGINAL]:
+            return handle_file_request_for_document(
+                request, allow_public_access, file_kind
+            )
+        else:
+            return handle_file_request_without_document(request, file_kind)
 
     return Route(path, endpoint=handle_request, methods=["GET"])
