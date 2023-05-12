@@ -307,6 +307,16 @@ class PriceConfig:
         self.per_oral_exam_deposit = per_oral_exam_deposit
         self.rounding_mode = rounding_mode
         self.rounding_target = rounding_target
+        self.check_valid_prices(
+            [per_order, per_document, per_page, per_oral_exam_deposit]
+        )
+
+    def check_valid_prices(self, prices: List[Money]) -> None:
+        for p in prices:
+            if p != p.round(self.rounding_target, self.rounding_mode):
+                raise ValueError(
+                    f"[pricing] price has too many digits: {p.value}"
+                )
 
 
 @gql_type
