@@ -458,7 +458,9 @@ async def test_gql_query():
                     id
                 }
                 numPages
-                price(numOralExamDeposits: 1)
+                price(numOralExamDeposits: 1) {
+                    total
+                }
             }
             deposit {
                 lectures {
@@ -514,7 +516,7 @@ async def test_gql_query():
             "lectures": [{"id": str(LECTURE_0)}],
             "examiners": [{"id": str(EXAMINER_0)}],
             "numPages": 3,
-            "price": Money(Decimal("3.3")).serialize(),
+            "price": {"total": Money(Decimal("3.3")).serialize()},
         }
         assert result["deposit"] == {
             "lectures": [{"id": str(LECTURE_0)}],

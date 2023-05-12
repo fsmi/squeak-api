@@ -1,4 +1,5 @@
 import datetime
+from decimal import Decimal
 from typing import Any, Iterable, List, Optional, Tuple
 
 import strawberry
@@ -8,11 +9,14 @@ from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from strawberry.types import Info
 
+from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
+                              UserError, map_error, possible_errors)
 from squeak_api.mutation import Mutation
+from squeak_api.mutation_impl.common import check_id_list_is_valid
 
 from . import cfg, database
 from .auth import Actor
-from .config import CurrencyConfig, DocumentsConfig, PriceConfig
+from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions,
                        deposit_lecture, deposits, document_examiner,
@@ -105,6 +109,11 @@ class AccountingPosition:
         self.name = name
 
 
+PriceResult: Any = strawberry.union(
+    "PriceResult", types=(Prices, InvalidIdError, GeneralError)
+)
+
+
 @gql_type
 class Printer:
     id: PrinterId
@@ -175,6 +184,33 @@ class Config:
             return printer_list
 
 
+@possible_errors(error_codes=["INVALID_ID", "DUPLICATE_ID"])
+def priceImpl(
+    documents: List[DocumentId], num_oral_exam_deposits: int, donation: Money
+) -> PriceResult:
+    with database.connect() as connection:
+        db_documents = database.documents
+        stmt = (
+            select(db_documents.c.document_id, db_documents.c.num_pages)
+            .select_from(db_documents)
+            .where(db_documents.c.document_id.in_(documents))
+        )
+        result = connection.execute(stmt).all()
+
+        try:
+            ids = [row.document_id for row in result]
+            check_id_list_is_valid(ids, documents, DataKind.DOCUMENT)
+        except UserError as e:
+            return map_error(e, (InvalidIdError, GeneralError))
+
+        num_pages = 0
+        for row in result:
+            num_pages += row.num_pages
+        return cfg.pricing.price.calculate_price(
+            len(documents), num_pages, num_oral_exam_deposits, donation
+        )
+
+
 @gql_type
 class Query:
     @gql_field
@@ -239,41 +275,20 @@ class Query:
             result = connection.execute(stmt)
             return [Examiner.from_db(row) for row in result]
 
-    @gql_field(perm=Permission.QUERY_PRICE)
+    @gql_field(perm=Permission.QUERY_PRICE, impl=priceImpl)
     def price(
-        self, documents: List[DocumentId], num_oral_exam_deposits: int = 0
-    ) -> Optional[Money]:
+        self,
+        documents: List[DocumentId],
+        num_oral_exam_deposits: int = 0,
+        donation: Money = Money(Decimal(0)),
+    ) -> PriceResult:
         """
         Calculates the price for printing the specified list of documents.
         Also, a number of deposits can be added to the price.
 
-        Returns the price or null, if one of the ids is invalid.
+        Returns the prices or an error, if one of the ids is invalid.
         """
-        # Note: There might be cases where it would be better to return which
-        # ID exactly is invalid in the error case. However, the natural way of
-        # expressing this via an union of the result and an error does not
-        # work here, because scalars are not allowed in unions.
-        # Thus we would need to return a wrapper type, which would make the
-        # API rather cumbersome to use.
-
-        with database.connect() as connection:
-            db_documents = database.documents
-            stmt = (
-                select(db_documents.c.num_pages)
-                .select_from(db_documents)
-                .where(db_documents.c.document_id.in_(documents))
-            )
-            result = connection.execute(stmt)
-
-            if result.rowcount < len(documents):
-                return None
-
-            num_pages = 0
-            for row in result:
-                num_pages += row.num_pages
-            return cfg.pricing.price.calculate_price(
-                len(documents), num_pages, num_oral_exam_deposits
-            )
+        return priceImpl(documents, num_oral_exam_deposits, donation)
 
     @gql_field(perm=Permission.QUERY_DOCUMENTS_BY_ID)
     def documents_by_id(

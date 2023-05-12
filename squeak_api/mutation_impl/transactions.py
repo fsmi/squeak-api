@@ -33,7 +33,7 @@ from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 UploadId)
 from squeak_api.utils.general import new_tmp_path
 
-from .common import delete_by_id
+from .common import check_id_list_is_valid, delete_by_id
 
 transaction_errors = (GeneralError,)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
@@ -433,70 +433,69 @@ def print_documents(
     """Important note: Does not support printing a document multiple times."""
 
     with database.connect() as connection, new_tmp_path() as fp_path:
-        # check that the accounting position is available for the printer
-        stmt = (
-            select(func.count())
-            .select_from(printer_accounting_position)
-            .where(
-                printer_accounting_position.c.printer_id == printer_id,
-                printer_accounting_position.c.accounting_position_id
-                == accounting_position_id,
-            )
-        )
-        if connection.execute(stmt).scalar_one() == 0:
-            # Note: For now, this error is also returned if one of the ids is
-            # invalid. Providing an InvalidIdError would complicate the code
-            # and require additional database requests.
-            return GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE")
-
-        # check that at least one document is provided
-        if len(document_list) == 0:
-            return GeneralError("NO_DOCUMENT_PROVIDED")
-
-        stmt = (
-            select(
-                documents.c.document_id,
-                documents.c.num_pages,
-                documents.c.file_exists,
-            )
-            .select_from(documents)
-            .where(documents.c.document_id.in_(document_list))
-        )
-        document_result = connection.execute(stmt).all()
-
-        # check for invalid (or duplicate) ids
-        if len(document_result) < len(document_list):
-            valid_ids = {row.document_id for row in document_result}
-            for id in document_list:
-                if id not in valid_ids:
-                    return InvalidIdError(DataKind.DOCUMENT, id)
-            return GeneralError("DUPLICATE_ID")
-
-        # check for missing files
-        for row in document_result:
-            if not row.file_exists:
-                return GeneralError("FILE_DOES_NOT_EXIST")
-
-        # check that the price is correct
-        num_pages = 0
-        for row in document_result:
-            num_pages += row.num_pages
-        correct_price = cfg.pricing.price.calculate_price(
-            len(document_list), num_pages, len(deposits)
-        ) + donation
-        if total_price != correct_price or donation.value < 0:
-            return PriceError(correct_price)
-
-        # check that the printer is available
-        if not cfg.printing.printer_connection.printer_available(printer_id):
-            return GeneralError("PRINTER_UNAVAILABLE")
-
         done_transactions = []
         try:
-            # create transaction for printing
-            exam_price = cfg.pricing.price.calculate_price(
-                len(document_list), num_pages, 0
+            # check that the accounting position is available for the printer
+            stmt = (
+                select(func.count())
+                .select_from(printer_accounting_position)
+                .where(
+                    printer_accounting_position.c.printer_id == printer_id,
+                    printer_accounting_position.c.accounting_position_id
+                    == accounting_position_id,
+                )
             )
+            if connection.execute(stmt).scalar_one() == 0:
+                # Note: For now, this error is also returned if one of the ids
+                # is invalid. Providing an InvalidIdError would complicate the
+                # code and require additional database requests.
+                return GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE")
+
+            # check that at least one document is provided
+            if len(document_list) == 0:
+                return GeneralError("NO_DOCUMENT_PROVIDED")
+
+            stmt = (
+                select(
+                    documents.c.document_id,
+                    documents.c.num_pages,
+                    documents.c.file_exists,
+                )
+                .select_from(documents)
+                .where(documents.c.document_id.in_(document_list))
+            )
+            document_result = connection.execute(stmt).all()
+
+            # check for invalid (or duplicate) ids
+            check_id_list_is_valid(
+                [row.document_id for row in document_result],
+                document_list, DataKind.DOCUMENT
+            )
+
+            # check for missing files
+            for row in document_result:
+                if not row.file_exists:
+                    return GeneralError("FILE_DOES_NOT_EXIST")
+
+            # check that the price is correct
+            num_pages = 0
+            for row in document_result:
+                num_pages += row.num_pages
+            prices = cfg.pricing.price.calculate_price(
+                len(document_list), num_pages, len(deposits)
+            )
+            correct_price = prices.total + donation
+            if total_price != correct_price or donation.value < 0:
+                return PriceError(correct_price)
+
+            # check that the printer is available
+            if not cfg.printing.printer_connection.printer_available(
+                printer_id
+            ):
+                return GeneralError("PRINTER_UNAVAILABLE")
+
+            # create transaction for printing
+            exam_price = prices.exams
             exam_transaction = record_transaction(
                 connection,
                 exam_price,

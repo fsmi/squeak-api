@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from uuid import UUID
 
 from strawberry.types import Info
 
+from .config import Prices
 from .document import Document, Examiner, Lecture, StringUpdateInput
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
                       UploadId)
@@ -50,15 +52,18 @@ class Order:
 
     @gql_field
     async def price(
-        self, info: Info[GQLContext, Any], num_oral_exam_deposits: int = 0
-    ) -> Money:
+        self,
+        info: Info[GQLContext, Any],
+        num_oral_exam_deposits: int = 0,
+        donation: Money = Money(Decimal(0))
+    ) -> Prices:
         """The current price for the order."""
 
         from . import cfg
         loader = info.context.num_documents_and_pages_of_order
         num_documents, num_pages = await loader.load(self.id)
         return cfg.pricing.price.calculate_price(
-            num_documents, num_pages, num_oral_exam_deposits
+            num_documents, num_pages, num_oral_exam_deposits, donation
         )
 
     @gql_field

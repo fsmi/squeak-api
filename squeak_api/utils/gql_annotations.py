@@ -109,6 +109,7 @@ def gql_field(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> Callable[[T], StrawberryField]:
     ...
 
@@ -119,6 +120,7 @@ def gql_field(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> Any:
     ...
 
@@ -129,6 +131,7 @@ def gql_field(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> StrawberryField:
     ...
 
@@ -138,6 +141,7 @@ def gql_field(
     *,
     name: Optional[str] = None,
     perm: Optional[Permission] = None,
+    impl: Any = None,
 ) -> Any:
     """
     Can be used instead of strawberry.field to include docstrings
@@ -150,7 +154,7 @@ def gql_field(
     :param perm: permission that is required to access this field
     """
 
-    return _field_or_mutation(resolver_or_doc, name, perm, False)
+    return _field_or_mutation(resolver_or_doc, name, perm, False, impl)
 
 
 @overload
@@ -190,15 +194,7 @@ def gql_mutation(
     :param impl: function annotated with "possible_errors" that is used to
         automatically add the error codes to the documentation
     """
-    error_codes = []
-    if impl is not None:
-        if not hasattr(impl, "errors"):
-            raise ValueError(
-                'missing @possible_errors annotation for "impl" argument'
-            )
-        error_codes = impl.errors
-
-    return _field_or_mutation(resolver_or_doc, name, perm, True, error_codes)
+    return _field_or_mutation(resolver_or_doc, name, perm, True, impl)
 
 
 def _field_or_mutation(
@@ -206,13 +202,21 @@ def _field_or_mutation(
     name: Optional[str],
     perm: Optional[Permission],
     is_mutation: bool,
-    error_codes: List[str] = []
+    impl: Any,
 ) -> Any:
     """Provides the implementation for gql_field and gql_mutation."""
 
     strawberry_decorator = strawberry.field
     if is_mutation:
         strawberry_decorator = strawberry.mutation
+
+    error_codes = []
+    if impl is not None:
+        if not hasattr(impl, "errors"):
+            raise ValueError(
+                'missing @possible_errors annotation for "impl" argument'
+            )
+        error_codes = impl.errors
 
     permissions = []
     directives: List[Any] = []

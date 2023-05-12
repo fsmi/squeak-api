@@ -382,13 +382,25 @@ def test_examiners():
 def _price_query(
     documents: List[uuid.UUID],
     num_oral_exam_deposits: int = 0,
+    donation: int = 0,
     permissions=[Permission.QUERY_PRICE],
 ):
     document_str = ", ".join([f'"{d}"' for d in documents])
     query = f"""
         {{
             price(documents: [{document_str}],
-                  numOralExamDeposits: {num_oral_exam_deposits})
+                  numOralExamDeposits: {num_oral_exam_deposits},
+                  donation: {donation}) {{
+                ... on Prices {{
+                    exams
+                    deposits
+                    donation
+                    total
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
         }}
         """
     context = context_with_permissions(permissions)
@@ -398,6 +410,7 @@ def _price_query(
 def test_price():
     with override_config(
         {
+            "pricing.currency.minor_digits": 2,
             "pricing.price.per_order": Money(Decimal("0.5")),
             "pricing.price.per_document": Money(Decimal("0.1")),
             "pricing.price.per_page": Money(Decimal("0.01")),
@@ -406,24 +419,34 @@ def test_price():
             "pricing.price.rounding_target": Money(Decimal("0.1")),
         }
     ):
-        result = _price_query([])
-        assert result.data["price"] == Money(Decimal("0.5")).serialize()
-        result = _price_query([DOCUMENT_1], 1)
-        assert result.data["price"] == Money(Decimal("5.7")).serialize()
-        result = _price_query([DOCUMENT_0, DOCUMENT_2, DOCUMENT_3], 2)
-        assert result.data["price"] == Money(Decimal("11")).serialize()
+        result = _price_query([]).data["price"]
+        assert result["total"] == Money(Decimal("0.5")).serialize()
+        assert result["deposits"] == Money(Decimal("0")).serialize()
+        assert result["donation"] == Money(Decimal("0")).serialize()
+        result = _price_query([DOCUMENT_1], 1).data["price"]
+        assert result["exams"] == Money(Decimal("0.7")).serialize()
+        assert result["total"] == Money(Decimal("5.7")).serialize()
+        assert result["deposits"] == Money(Decimal("5.0")).serialize()
+        result = _price_query(
+            [DOCUMENT_0, DOCUMENT_2, DOCUMENT_3], 2, donation=10000
+        ).data["price"]
+        assert result["exams"] == Money(Decimal("1")).serialize()
+        assert result["total"] == Money(Decimal("11.1")).serialize()
+        assert result["donation"] == Money(Decimal("0.1")).serialize()
 
         result = _price_query([], permissions=[])
         assert _permission_denied(result)
-        result = _price_query([uuid.uuid4()])
-        assert result.data["price"] is None
+        result = _price_query([uuid.uuid4()]).data["price"]
+        assert result["errorCode"] == "INVALID_ID"
+        result = _price_query([DOCUMENT_0, DOCUMENT_0]).data["price"]
+        assert result["errorCode"] == "DUPLICATE_ID"
 
         with override_config(
             "pricing.price.per_document", Money(Decimal("0.011"))
         ):
             decimal.getcontext().traps[decimal.Inexact] = True
-            result = _price_query([DOCUMENT_0])
-            assert result.data["price"] == Money(Decimal("0.6")).serialize()
+            result = _price_query([DOCUMENT_0]).data["price"]
+            assert result["total"] == Money(Decimal("0.6")).serialize()
 
 
 def test_orders_by_id():

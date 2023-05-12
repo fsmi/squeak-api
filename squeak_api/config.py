@@ -48,6 +48,20 @@ class RoundingMode(Enum):
         return cls(s.upper().replace(" ", "_").replace("-", "_"))
 
 
+@gql_type
+class Prices:
+    exams: Money
+    deposits: Money
+    donation: Money
+    total: Money
+
+    def __init__(self, exams: Money, donation: Money, total: Money):
+        self.exams = exams
+        self.deposits = total - exams - donation
+        self.donation = donation
+        self.total = total
+
+
 @dataclass
 class Config:
     """
@@ -279,15 +293,25 @@ class PriceConfig:
     )
 
     def calculate_price(
-        self, num_documents: int, num_pages: int, num_oral_exam_deposits: int
-    ) -> Money:
-        exact_value = Money(
-            self.per_oral_exam_deposit.value * num_oral_exam_deposits
-            + self.per_page.value * num_pages
+        self,
+        num_documents: int,
+        num_pages: int,
+        num_oral_exam_deposits: int,
+        donation: Money = Money(Decimal(0)),
+    ) -> Prices:
+        exams = Money(
+            self.per_page.value * num_pages
             + self.per_document.value * num_documents
             + self.per_order.value
         )
-        return exact_value.round(self.rounding_target, self.rounding_mode)
+        total = exams + donation + Money(
+            self.per_oral_exam_deposit.value * num_oral_exam_deposits
+        )
+        return Prices(
+            exams.round(self.rounding_target, self.rounding_mode),
+            donation.round(self.rounding_target, self.rounding_mode),
+            total.round(self.rounding_target, self.rounding_mode),
+        )
 
     def __init__(
         self,

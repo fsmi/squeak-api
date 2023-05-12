@@ -3,7 +3,7 @@
 from typing import IO, Dict, List, Optional, Union
 from uuid import UUID
 
-from sqlalchemy import and_, func, not_  # type: ignore[import]
+from sqlalchemy import Sequence, and_, func, not_  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg
@@ -13,6 +13,7 @@ from squeak_api.database import (Table, document_examiner, document_lecture,
 from squeak_api.document import (DocumentInput, DocumentUpdateInput,
                                  RestrictedDocumentInput,
                                  RestrictedDocumentUpdateInput)
+from squeak_api.error import DataKind, GeneralError, InvalidIdError, UserError
 from squeak_api.files import ORIGINAL, PROCESSED
 from squeak_api.files.pdf import process_pdf
 from squeak_api.scalars import DocumentId, ExaminerId, LectureId
@@ -59,6 +60,16 @@ class FileBackup:
             cfg.printing.printer_connection.document_updated(
                 file_handler, self.document_id
             )
+
+
+def check_id_list_is_valid(
+    actual: Sequence[UUID], provided: Sequence[UUID], data_kind: DataKind
+) -> None:
+    if len(actual) < len(provided):
+        for id in provided:
+            if id not in actual:
+                raise UserError(InvalidIdError(data_kind, id))
+        raise UserError(GeneralError("DUPLICATE_ID"))
 
 
 def delete_by_id(

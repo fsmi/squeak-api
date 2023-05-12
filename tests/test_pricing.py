@@ -49,7 +49,7 @@ def test_calculate_price(
     }):
         assert cfg.pricing.price.calculate_price(
             num_documents, num_pages, num_oral_exam_deposits
-        ) == Money(result)
+        ).total == Money(result)
 
 
 @pytest.mark.parametrize(
