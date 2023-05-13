@@ -1,5 +1,6 @@
 """Frontpage rendering via HTML."""
 
+import logging
 import re
 import shutil
 import subprocess
@@ -46,10 +47,15 @@ class TexMetadata(MetadataHandler):
         self.definition: Optional[
             Dict[DocumentType, List[MetaDefinition]]
         ] = None
+        self.logger = logging.getLogger("TexMetadata")
         self.templates: Dict[DocumentType, Tuple[str, str, Template]] = {}
         for d_type in DocumentType.__members__.values():
             key = d_type.value.lower()
             if key in config:
+                self.logger.debug(
+                    f"Reading template file for {d_type.value}: {config[key]}"
+                )
+
                 check_value_non_empty(config[key], "documents", key)
                 template_dir = path.abspath(path.dirname(config[key]))
                 template_file = path.basename(config[key])
@@ -67,6 +73,10 @@ class TexMetadata(MetadataHandler):
                     template_file,
                     env.get_template(template_file),
                 )
+        paths = [dir + file for (dir, file, _) in self.templates.values()]
+        self.logger.info(
+            f"Successfully read template files: {', '.join(paths)}"
+        )
 
     def parameter_definitions(
         self,
@@ -76,6 +86,11 @@ class TexMetadata(MetadataHandler):
                 type: parse_parameters_from_jinja_file(path.join(dir, file))
                 for type, (dir, file, _) in self.templates.items()
             }
+            self.logger.info("Initialized parameter definitions")
+            for d_type, params in self.definition.items():
+                self.logger.debug(
+                    f"{d_type.value}: [{', '.join(str(p) for p in params)}]"
+                )
         return self.definition
 
     def should_generate_pdf(self, data: DocumentBasicData) -> bool:
@@ -141,13 +156,14 @@ class TexMetadata(MetadataHandler):
             with open(temp_path, "w") as rendered_file:
                 rendered_file.write(rendered)
             filename = "output"
-            tex_proc = subprocess.Popen(
-                [
-                    "latexmk", "-pdf", "-f", "-shell-escape", "-silent",
-                    f"-jobname={filename}", template_file
-                ],
-                cwd=tempdir,
+            latexmk_args = [
+                "latexmk", "-pdf", "-f", "-shell-escape", "-silent",
+                f"-jobname={filename}", template_file
+            ]
+            self.logger.debug(
+                f"Calling latexmk: {subprocess.list2cmdline(latexmk_args)}"
             )
+            tex_proc = subprocess.Popen(latexmk_args, cwd=tempdir)
             if tex_proc.wait() != 0:
                 raise RuntimeError(  # pragma: no cover
                     "error generating PDF via latexmk"

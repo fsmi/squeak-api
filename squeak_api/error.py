@@ -6,6 +6,7 @@ specific GQL type with additional fields.
 """
 from __future__ import annotations
 
+import logging
 from enum import Enum
 from inspect import iscoroutinefunction
 from typing import (Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar,
@@ -639,6 +640,7 @@ def map_error(
         specified in the dict
     """
 
+    logging.debug("Mapping error:", exc_info=e)
     if type(e) in tmp_mapping:
         error = tmp_mapping[type(e)]
     elif isinstance(e, UserError):

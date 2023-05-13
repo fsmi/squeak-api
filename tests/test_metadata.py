@@ -226,6 +226,8 @@ def test_meta_parse_parameter():
     assert definition.key == "key"
     assert not definition.optional
     assert definition.type.gql_format() == "String"
+    assert str(definition) == "key: String"
+    assert repr(definition) == "MetaDefinition(key: String)"
     definition = parse_parameter_definition("?test_123 = List[ int, ]")
     assert definition.key == "test_123"
     assert definition.optional

@@ -4,6 +4,7 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import List, Optional, Sequence
 from uuid import UUID
@@ -19,7 +20,7 @@ from squeak_api.accounting import (Transaction, TransactionList,
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_lecture,
                                  documents, insert_if_not_empty, lectures,
-                                 printer_accounting_position,
+                                 printer_accounting_position, printers,
                                  update_if_not_empty, upload_lecture, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
@@ -75,6 +76,7 @@ def _create_deposit_impl(
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
 ) -> Transaction:
+    logging.debug(f"Creating deposit: data={data}")
     value = cfg.pricing.price.per_oral_exam_deposit
     stmt = (
         deposits.insert()
@@ -274,6 +276,11 @@ def return_deposit(
                 if row is None:
                     raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
 
+                logging.debug(
+                    f"Returning deposit for upload {upload_id}: "
+                    f"deposit_available={row.deposit_available}, "
+                    f"state={row.state}, force={force}"
+                )
                 # apply the update to the upload
                 stmt = (
                     uploads.update()
@@ -296,6 +303,7 @@ def return_deposit(
                 raise UserError(GeneralError("DEPOSIT_RETURN_INVALID"))
 
             # apply the update to the deposit
+            logging.debug(f"Returning deposit {deposit_id}")
             stmt = (
                 deposits.update()
                 .where(deposits.c.deposit_id == deposit_id)
@@ -365,6 +373,11 @@ def payout_reward(
                     != UploadState.REJECTED
                 )
             )
+            logging.debug(
+                f"Payout reward for upload {upload_id}: reward_available="
+                f"{row.reward_available}, available_by_policy="
+                f"{available_by_policy}, force={force}, state={row.state}"
+            )
             if not reward_is_valid:
                 raise UserError(GeneralError("REWARD_INVALID"))
 
@@ -427,15 +440,21 @@ def print_documents(
         try:
             # check that the accounting position is available for the printer
             stmt = (
-                select(func.count())
-                .select_from(printer_accounting_position)
+                select(printers.c.display_name)
+                .select_from(printers)
+                .join(
+                    printer_accounting_position,
+                    printers.c.printer_id
+                    == printer_accounting_position.c.printer_id,
+                )
                 .where(
                     printer_accounting_position.c.printer_id == printer_id,
                     printer_accounting_position.c.accounting_position_id
                     == accounting_position_id,
                 )
             )
-            if connection.execute(stmt).scalar_one() == 0:
+            printer_name = connection.execute(stmt).scalar_one_or_none()
+            if printer_name is None:
                 # Note: For now, this error is also returned if one of the ids
                 # is invalid. Providing an InvalidIdError would complicate the
                 # code and require additional database requests.
@@ -485,6 +504,7 @@ def print_documents(
                 return GeneralError("PRINTER_UNAVAILABLE")
 
             # create transaction for printing
+            logging.debug("Start printing documents")
             exam_price = prices.exams
             associated_lectures = _get_associated_lectures(
                 connection, document_lecture, "document_id", document_ids
@@ -527,6 +547,11 @@ def print_documents(
             # create frontpage: we do this here so in case of failure we can
             # still rollback the transaction
             if print_frontpage and cfg.printing.print_frontpage:
+                logging.debug(
+                    "Creating frontpage: print_billing="
+                    f"{cfg.printing.print_billing}, reverse_orientation="
+                    f"{cfg.printing.reverse_frontpage_orientation}"
+                )
                 billing = None
                 if cfg.printing.print_billing:
                     exam_entry = BillingEntry.print(
@@ -566,6 +591,13 @@ def print_documents(
 
             # print the files
             handler = cfg.files.file_handler
+            logging.info(
+                f"Starting print job on {printer_name} (lectures="
+                f"{[l.display_name for l in associated_lectures]}, "
+                f"num_pages={num_pages}, total_price={total_price}, "
+                f"documents={[str(id) for id in document_ids]}"
+                ")"
+            )
             if print_frontpage and cfg.printing.print_frontpage:
                 with open(fp_path, "rb") as frontpage_file:
                     cfg.printing.printer_connection.print_exams(
@@ -575,12 +607,20 @@ def print_documents(
                 cfg.printing.printer_connection.print_exams(
                     handler, printer_id, tag, None, document_ids
                 )
+            logging.info("Print job sent")
             return TransactionList(done_transactions)
 
         except Exception as e:
             if len(done_transactions) == 0:
                 connection.rollback()
             else:
+                logging.error(
+                    "Printing failed after database commit - undoing "
+                    f"""transactions: {[
+                        (t.id, str(t.value), t.transaction_type.value)
+                        for t in done_transactions
+                    ]}"""
+                )
                 for transaction in done_transactions:
                     accounting.undo_transaction(
                         connection, transaction.id, context.actor

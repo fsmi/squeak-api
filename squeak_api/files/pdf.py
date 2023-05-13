@@ -1,3 +1,4 @@
+import logging
 import subprocess
 from io import BytesIO
 from typing import IO, BinaryIO, Optional, Union
@@ -76,6 +77,9 @@ def process_pdf_trusted_input(
         with new_tmp_path() as tmp_path, pikepdf.open(input) as pdf:
             # based on metadata, generate some parts of the pdf
             if data and metadata.should_generate_pdf(data):
+                logging.debug(
+                    f"Creating PDF from metadata for type {data.type.value}"
+                )
                 metadata.generate_pdf_from_metadata(data, tmp_path)
                 with pikepdf.open(tmp_path) as generated_pdf:
                     for pos, page in enumerate(generated_pdf.pages):
@@ -97,6 +101,9 @@ def process_pdf_trusted_input(
                 f"-sOutputFile={output_path_processed}",
                 "-f",  tmp_path,
             ]
+            logging.debug(
+                f"Calling Ghostscript: {subprocess.list2cmdline(gs_args)}"
+            )
             result = subprocess.run(gs_args)
             if result.returncode != 0:  # pragma: no cover
                 raise UserError(GeneralError("PDF_PROCESSING"))

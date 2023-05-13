@@ -14,6 +14,7 @@ found here:
 https://github.com/OpenPrinting/pycups/blob/master/cupsconnection.c
 """
 
+import logging
 import subprocess
 from contextlib import contextmanager
 from typing import IO, Dict, Iterator, List, Optional
@@ -65,6 +66,9 @@ def _convert_pdf_to_pcl5(
         "-sOutputFile=-",  # write to stdout
         "-f", "-",  # read from stdin
     ]
+    logging.debug(
+        f"Calling Ghostscript: {subprocess.list2cmdline(gs_args)}"
+    )
     gs_process = subprocess.Popen(
         gs_args, stdin=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
@@ -123,6 +127,7 @@ class CupsPCL5(PrinterConnection):
             return file_handler.get_file(document_id, CACHED_FILE)
 
         except FileNotFoundError:
+            logging.debug(f"Creating PCL5 file for document {document_id}")
             with (
                 file_handler.get_file(document_id) as doc,
                 _convert_pdf_to_pcl5(doc, self.duplex) as result,
@@ -153,6 +158,10 @@ class CupsPCL5(PrinterConnection):
         # prefix in the printer data
         doc_options = _get_options(self.options_prefix_documents, data)
         fp_options = _get_options(self.options_prefix_frontpage, data)
+        logging.debug(
+            f"Print options: user_id={user_id}, documents={doc_options}, "
+            f"frontpage={fp_options}"
+        )
 
         def send_document(
             conn: cups.Connection, file: IO[bytes], options: Dict[str, str]
@@ -187,10 +196,12 @@ class CupsPCL5(PrinterConnection):
         )
 
         for d in documents:
+            logging.debug(f"Printing document {d}")
             with self._get_cached_pcl5_file(file_handler, d) as binary:
                 send_document(conn, binary, doc_options)
 
         if frontpage_file is not None:
+            logging.debug("Printing the frontpage")
             with _convert_pdf_to_pcl5(frontpage_file, duplex=True) as binary:
                 send_document(conn, binary, fp_options)
 

@@ -47,6 +47,7 @@ Client  =>  MetadataInput  -->  Metadata  =>  Client
 from __future__ import annotations
 
 import json
+import logging
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
@@ -162,6 +163,15 @@ class MetaDefinition:
     optional: bool = gql_field(
         """If true, no value needs to be provided for this key."""
     )
+
+    def __str__(self) -> str:
+        type_str = self.type.gql_format()
+        if self.optional:
+            type_str = f"?{type_str}"
+        return f"{self.key}: {type_str}"
+
+    def __repr__(self) -> str:
+        return f"MetaDefinition({self})"
 
     @gql_field
     def supports_comparison(self) -> bool:
@@ -391,6 +401,10 @@ def metadata_from_input(
             try:
                 result[m.key] = definition.type.parse_input(m.value)
             except MetadataTypeError:
+                logging.debug(
+                    f"Metadata type error: value={m.value}, "
+                    f"type={definition.type}"
+                )
                 raise UserError(MetadataError(
                     "METADATA_TYPE_ERROR",
                     definition.key,

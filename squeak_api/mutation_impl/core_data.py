@@ -5,6 +5,7 @@ Also defines the possible errors for the endpoints.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, List, Optional
 
 from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
@@ -409,7 +410,9 @@ async def delete_document(
             # load data so that the document can be returned after deletion
             await result.load_eagerly(info.context)
 
+            logging.debug(f"Deleting document {document_id}")
             if delete_from_orders:
+                logging.debug(f"Deleting {document_id} from all orders")
                 connection.execute(order_document.delete().where(
                     order_document.c.document_id == document_id
                 ))

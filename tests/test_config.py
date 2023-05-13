@@ -91,6 +91,27 @@ def test_invalid_bool_in_config():
         ])
 
 
+def test_invalid_log_level_in_config():
+    cfg = Config()
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[general] log-level:"),
+    ):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/invalid_log_level.cfg",
+        ])
+
+
+def test_log_file():
+    cfg = Config()
+    cfg.initialize("squeak_api", [
+        "tests/config/minimal.cfg",
+        "tests/config/log_file.cfg",
+    ])
+    assert cfg.general.log_file == "logfile"
+
+
 def test_invalid_printing_flags():
     """
     Test invalid flags in [printing]

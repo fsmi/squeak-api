@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import decimal
+import logging
+import os
 from configparser import ConfigParser, SectionProxy
 from dataclasses import dataclass
 from decimal import Decimal
@@ -117,6 +119,21 @@ class Config:
         cfg.read(filenames)
 
         general = GeneralConfig._parse(cfg)
+        # initialize logger as early as possible, to allow e.g. logging in
+        # plugin initialization
+        logging.basicConfig(
+            filename=general.log_file,
+            level=general.log_level,
+            format="%(asctime)s %(levelname)s(%(name)s):%(message)s",
+        )
+
+        if isinstance(filenames, (str, bytes, os.PathLike)):
+            filenames = [filenames]
+        logging.info(
+            "Logging initialized. Reading config from: "
+            f"{', '.join(str(os.path.abspath(f)) for f in filenames)}"
+        )
+
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)
         documents = DocumentsConfig._parse(cfg)
@@ -198,24 +215,45 @@ class GeneralConfig:
     #: (e.g. cookies)
     secret_key: str
 
+    #: log file (None means stderr)
+    log_file: Optional[str]
+    log_level: int
+
     def __init__(
         self, *,
         site_name: str,
         base_url: str,
         secret_key: str,
+        log_file: str,
+        log_level: int,
     ):
         check_value_non_empty(secret_key, "general", "secret-key")
         self.site_name = site_name
         self.base_url = base_url
         self.secret_key = secret_key
+        if log_file == "":
+            self.log_file = None
+        else:
+            self.log_file = log_file
+        self.log_level = log_level
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> GeneralConfig:
         s = cfg["general"]
+        # this is actually how the python docs recommend parsing the log level
+        # (https://docs.python.org/3/howto/logging.html)
+        numeric_level = getattr(logging, s["log-level"].upper(), None)
+        if not isinstance(numeric_level, int):
+            raise ValueError(
+                f"[general] log-level: invalid value: {s['log-level']} "
+                "(use DEBUG, INFO or ERROR instead)"
+            )
         return GeneralConfig(
             site_name=s["site-name"],
             base_url=s["base-url"],
             secret_key=s["secret-key"],
+            log_file=s.get("log-file", ""),
+            log_level=numeric_level,
         )
 
 

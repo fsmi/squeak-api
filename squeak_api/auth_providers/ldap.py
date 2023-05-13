@@ -1,3 +1,4 @@
+import logging
 from typing import Dict, Set
 
 import ldap  # type: ignore[import]
@@ -70,9 +71,11 @@ class LDAPAuthProvider(AuthProvider):
 
             if len(ldap_user) > 1:  # pragma: no cover
                 # too many users found
+                logging.debug(f"LDAP: found multiple users ({username})")
                 raise UserError(GeneralError("INVALID_CREDENTIALS"))
 
             if not ldap_user:
+                logging.debug(f"LDAP: no user found ({username})")
                 # no user found, try authentication with invalid user
                 # to prevent timing attacks
                 conn.simple_bind_s("dc=invalid", password)
@@ -130,7 +133,8 @@ class LDAPAuthProvider(AuthProvider):
                 groups=list(groups),
             )
         except ldap.INVALID_CREDENTIALS:
+            logging.debug(f"LDAP: invalid credentials ({username})")
             raise UserError(GeneralError("INVALID_CREDENTIALS"))
         except (ldap.SERVER_DOWN, ldap.TIMEOUT, ldap.LDAPError):
-            # Logging is not yet implemented in the project
+            logging.exception("LDAP error:")  # log error with stack trace
             raise UserError(GeneralError("INTERNAL_AUTHENTICATION"))

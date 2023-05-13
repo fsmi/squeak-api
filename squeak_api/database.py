@@ -2,6 +2,7 @@
 This module defines the database schema that is expected by the application
 and provides utility functions related to the database.
 """
+import logging
 import urllib.parse
 from typing import Any, Dict, Iterator, List
 
@@ -125,6 +126,7 @@ def initialize_schema() -> None:
                     ),
                     replace_existing=True,
                 )
+    logging.info("Database schema initialized")
 
 
 def _initialize_schema_lazy() -> None:

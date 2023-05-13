@@ -1,3 +1,5 @@
+import logging
+
 from starlette.applications import Starlette
 from starlette.routing import Route
 
@@ -25,3 +27,10 @@ if cfg.files.xsendfile:
         xsendfile_route(PREVIEW),
     ]
 application = Starlette(routes=routes)
+
+application.add_event_handler(
+    "startup", lambda: logging.info("Startup complete")
+)
+application.add_event_handler(
+    "shutdown", lambda: logging.info("Shutdown complete")
+)

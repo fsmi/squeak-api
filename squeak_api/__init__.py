@@ -8,6 +8,7 @@ via decorators. The entrypoints for the API are the Query and Mutation classes.
 .. _Strawberry: https://strawberry.rocks/
 """
 import decimal
+import logging
 
 from . import database
 from .config import Config
@@ -58,4 +59,5 @@ def initialize_decimal_context() -> None:
 def initialize(config: str = "config.cfg") -> None:
     initialize_decimal_context()
     cfg.initialize(__name__, config)
+    logging.info(f"Initializing database connection [{cfg.database.dsn}]")
     database.initialize_connection(cfg.database.dsn)

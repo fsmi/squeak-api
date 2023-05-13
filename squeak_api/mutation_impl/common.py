@@ -1,5 +1,6 @@
 """Common functionality shared among multiple different mutation endpoints."""
 
+import logging
 from typing import IO, Any, Dict, List, Optional, Union
 from uuid import UUID
 
@@ -47,6 +48,10 @@ class FileBackup:
                 ) as file:
                     self.backups[suffix] = file.read()
             except FileNotFoundError:
+                logging.debug(
+                    f"No old file found for document {self.document_id}"
+                    f"(suffix='{suffix}')"
+                )
                 self.backups[suffix] = None
 
     def register_backup(self) -> None:
@@ -63,6 +68,9 @@ class FileBackup:
                     file_handler.set_file(self.document_id, data, suffix)
             cfg.printing.printer_connection.document_updated(
                 file_handler, self.document_id
+            )
+            logging.debug(
+                f"Successfully restored files of document {self.document_id}"
             )
 
 
@@ -111,6 +119,9 @@ def insert_document_with_file(
         _insert_document_lectures_and_examiners(
             connection, document_id, input.lecture_ids, input.examiner_ids
         )
+        logging.debug(
+            f"Created document {document_id} (file exists: {file is not None})"
+        )
 
         if file:
             cfg.files.file_handler.set_file(document_id, result)
@@ -137,6 +148,7 @@ def update_document_data_impl(
     old_data, metadata = split_data(old_row.data)
     type = update.type or DocumentType.from_db_str(old_row.document_type)
     if update.delete_old_metadata:
+        logging.debug(f"Replacing metadata of document {document_id}")
         metadata = {}
     metadata.update(metadata_to_db(metadata_from_input(
         type, update.metadata or [], require_all_keys=False
@@ -159,6 +171,7 @@ def update_document_data_impl(
         if cfg.documents.metadata_handler.should_update_pdf(
             basic_data, update
         ):
+            logging.debug(f"Creating new PDF for document {document_id}")
             basic_data = basic_data.apply_update(update, metadata_parsed)
             with (
                 new_tmp_path() as result,
@@ -174,6 +187,7 @@ def update_document_data_impl(
                 new_row["last_updated"] = func.now()
 
     # apply update
+    logging.debug(f"Updating core data of document {document_id}")
     update_if_not_empty(
         connection, documents,
         documents.c.document_id == document_id,
@@ -198,6 +212,7 @@ def update_document_file_impl(
 ) -> None:
     file_handler = cfg.files.file_handler
     if file is not None:
+        logging.debug(f"Set new file for document {document_id}")
         with new_tmp_path() as result, new_tmp_path() as original:
             doc = _read_document_from_db(connection, document_id)
             num_pages = process_pdf(
@@ -214,6 +229,7 @@ def update_document_file_impl(
             file_handler.set_file(document_id, result)
             file_handler.set_file(document_id, original, ORIGINAL)
     else:
+        logging.debug(f"Delete file for document {document_id}")
         stmt = (
             documents.update()
             .where(documents.c.document_id == document_id)
@@ -275,6 +291,7 @@ def set_document_is_public(
     connection: Connection, document_id: DocumentId, public: bool
 ) -> None:
     if public:
+        logging.debug(f"Publish document {document_id}")
         update_if_not_empty(
             connection, documents,
             and_(
@@ -284,6 +301,7 @@ def set_document_is_public(
             values={"published_on": func.now()},
         )
     else:
+        logging.debug(f"Unpublish document {document_id}")
         update_if_not_empty(
             connection, documents,
             documents.c.document_id == document_id,
