@@ -229,6 +229,7 @@ def create_transaction(
     taxes: int = 70,
     transaction_type: TransactionType = TransactionType.EXAM_PRINTED,
     user_identifier: Optional[str] = None,
+    undo_data={},
 ):
     return {
         "value": value.to_db(),
@@ -236,6 +237,7 @@ def create_transaction(
         "transaction_type": transaction_type.to_db_str(),
         "accounting_position_id": accounting_position_id,
         "user_identifier": user_identifier,
+        "undo_data": undo_data,
     }
 
 

@@ -8,12 +8,13 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
+from strawberry.types import Info
 
 from . import cfg
 from .auth import Actor
@@ -22,6 +23,12 @@ from .document import Lecture
 from .error import GeneralError, UserError
 from .scalars import AccountingPositionId, Money, TransactionId
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
+
+# necessary to break cyclic dependency
+if TYPE_CHECKING:
+    from .context import GQLContext
+else:
+    GQLContext = Any
 
 
 @gql_enum
@@ -110,6 +117,22 @@ def calculate_net_and_tax_value(
 
 
 @gql_type
+class AccountingPosition:
+    id: AccountingPositionId
+    name: str
+
+    def __init__(self, id: AccountingPositionId, name: str):
+        self.id = id
+        self.name = name
+
+    @staticmethod
+    def from_db(row: Any) -> AccountingPosition:
+        return AccountingPosition(
+            AccountingPositionId(row.accounting_position_id), row.name
+        )
+
+
+@gql_type
 class Transaction:
     """
     A monetary transaction recorded for accounting. Once recorded, a
@@ -163,6 +186,14 @@ class Transaction:
         created by the current mutation, this field is always null.
         """
     )
+
+    @gql_field
+    async def accounting_position(
+        self, info: Info[GQLContext, Any]
+    ) -> AccountingPosition:
+        return await info.context.accounting_position_of_transaction.load(
+            self.serial_id
+        )
 
     def __init__(
         self,

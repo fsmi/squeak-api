@@ -9,16 +9,21 @@ import strawberry
 from strawberry.types import Info
 
 from squeak_api import Money, database
+from squeak_api.accounting import (AccountingPosition, Transaction,
+                                   TransactionType, record_transaction)
+from squeak_api.auth import Actor
 from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext
-from squeak_api.database import (deposit_lecture, deposits, document_examiner,
-                                 document_lecture, documents, exam_requests,
-                                 examiners, faculties, lecture_alias, lectures,
-                                 order_document, orders, uploads)
+from squeak_api.database import (accounting_positions, deposit_lecture,
+                                 deposits, document_examiner, document_lecture,
+                                 documents, exam_requests, examiners,
+                                 faculties, lecture_alias, lectures,
+                                 order_document, orders, transactions, uploads)
 from squeak_api.document import (Document, DocumentType, Examiner, Faculty,
                                  Lecture, OralExam, WrittenExam)
 from squeak_api.error import UserError
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
+                                load_accounting_position_of_transaction,
                                 load_aliases_of_lecture,
                                 load_deposit_of_upload,
                                 load_document_of_request,
@@ -39,7 +44,7 @@ from squeak_api.scalars import DocumentId
 
 from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_order, create_request,
-                      create_upload, setup_db)
+                      create_transaction, create_upload, setup_db)
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
@@ -62,6 +67,8 @@ UPLOAD_0 = uuid.uuid4()
 UPLOAD_1 = uuid.uuid4()
 REQUEST_0 = uuid.uuid4()
 REQUEST_1 = uuid.uuid4()
+ACC_POS_0 = uuid.uuid4()
+ACC_POS_1 = uuid.uuid4()
 ORDER_X = uuid.uuid4()
 
 
@@ -139,6 +146,20 @@ def setup_data():
             [
                 create_request(REQUEST_0, DOCUMENT_1),
                 create_request(REQUEST_1, DOCUMENT_3),
+            ],
+        )
+        con.execute(
+            accounting_positions.insert(),
+            [
+                {"accounting_position_id": ACC_POS_0, "name": "A0"},
+                {"accounting_position_id": ACC_POS_1, "name": "A1"},
+            ],
+        )
+        con.execute(
+            transactions.insert(),
+            [
+                create_transaction(ACC_POS_0),
+                create_transaction(ACC_POS_1),
             ],
         )
         con.execute(
@@ -405,6 +426,18 @@ async def test_load_deposit_of_upload():
 
 
 @pytest.mark.asyncio
+async def test_load_accounting_position_of_transaction():
+    acc_pos_list = await load_accounting_position_of_transaction([1, 2])
+    acc_pos_list == [
+        AccountingPosition(ACC_POS_0, "A0"),
+        AccountingPosition(ACC_POS_1, "A1"),
+    ]
+
+    acc_pos_list = await load_accounting_position_of_transaction([2])
+    acc_pos_list == [AccountingPosition(ACC_POS_1, "A1")]
+
+
+@pytest.mark.asyncio
 async def test_document_validated():
     @strawberry.type
     class Query:
@@ -463,6 +496,19 @@ async def test_gql_query():
         def request(self) -> ExamRequest:
             return ExamRequest(REQUEST_0, RequestState.NEW, datetime.now())
 
+        @strawberry.field
+        def transaction(self) -> Transaction:
+            with database.connect() as con:
+                transaction = record_transaction(
+                    con,
+                    Money(Decimal(1)),
+                    TransactionType.EXAM_PRINTED,
+                    ACC_POS_0,
+                    Actor(None),
+                )
+                con.commit()
+            return transaction
+
     schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
     query = """
         {
@@ -517,6 +563,11 @@ async def test_gql_query():
                     id
                 }
             }
+            transaction {
+                accountingPosition {
+                    id
+                }
+            }
         }
         """
 
@@ -564,4 +615,7 @@ async def test_gql_query():
         }
         assert result["request"] == {
             "document": {"id": str(DOCUMENT_1)},
+        }
+        assert result["transaction"] == {
+            "accountingPosition": {"id": str(ACC_POS_0)},
         }

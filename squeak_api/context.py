@@ -11,9 +11,11 @@ from strawberry.dataloader import DataLoader
 
 from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
                Lecture, LectureId, OrderId, RequestId, UploadId, cfg, database)
+from .accounting import AccountingPosition
 from .auth import Actor, User
 from .document import DocumentType
 from .loaders import (calculate_num_documents_and_pages_of_order,
+                      load_accounting_position_of_transaction,
                       load_aliases_of_lecture, load_deposit_of_upload,
                       load_document_of_request, load_document_of_upload,
                       load_documents_of_order, load_examiners_of_document,
@@ -45,6 +47,7 @@ class GQLContext:
     document_of_request: DataLoader[RequestId, Document]
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
     reward_available_for_upload: DataLoader[UploadId, bool]
+    accounting_position_of_transaction: DataLoader[int, AccountingPosition]
 
 
 def create_context(actor: Actor) -> GQLContext:
@@ -62,6 +65,9 @@ def create_context(actor: Actor) -> GQLContext:
     document_of_upload = DataLoader(load_fn=load_document_of_upload)
     document_of_request = DataLoader(load_fn=load_document_of_request)
     deposit_of_upload = DataLoader(load_fn=load_deposit_of_upload)
+    accounting_position_of_transaction = DataLoader(
+        load_fn=load_accounting_position_of_transaction
+    )
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -117,6 +123,7 @@ def create_context(actor: Actor) -> GQLContext:
         document_of_request,
         deposit_of_upload,
         reward_available_for_upload,
+        accounting_position_of_transaction,
     )
 
 

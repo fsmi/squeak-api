@@ -6,6 +6,7 @@ from sqlalchemy import func, select  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg, database, metadata
+from .accounting import AccountingPosition
 from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
@@ -24,8 +25,8 @@ from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, UploadCursor)
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
-from .scalars import (AccountingPositionId, Cursor, DepositId, DocumentId,
-                      Money, OrderId, PrinterId, RequestId, UploadId)
+from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
+                      RequestId, UploadId)
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import MASK_ERRORS
 
@@ -33,16 +34,6 @@ PriceResult: Any = Annotated[
     Union[Prices, InvalidIdError, GeneralError],
     strawberry.union("PriceResult"),
 ]
-
-
-@gql_type
-class AccountingPosition:
-    id: AccountingPositionId
-    name: str
-
-    def __init__(self, id: AccountingPositionId, name: str):
-        self.id = id
-        self.name = name
 
 
 @gql_type

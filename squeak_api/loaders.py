@@ -9,12 +9,14 @@ from uuid import UUID
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
-from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, FacultyId,
-               Lecture, LectureId, OrderId, RequestId, UploadId, database)
-from .database import (deposit_lecture, deposits, document_examiner,
-                       document_lecture, documents, exam_requests, examiners,
-                       faculties, lecture_alias, lectures, order_document,
-                       order_examiner, order_lecture, uploads)
+from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, Lecture,
+               LectureId, OrderId, RequestId, UploadId, database)
+from .accounting import AccountingPosition
+from .database import (accounting_positions, deposit_lecture, deposits,
+                       document_examiner, document_lecture, documents,
+                       exam_requests, examiners, faculties, lecture_alias,
+                       lectures, order_document, order_examiner, order_lecture,
+                       transactions, uploads)
 from .document import Document, document_from_db_values
 from .order import Deposit
 from .utils.general import none_if_empty
@@ -257,8 +259,8 @@ async def load_faculty_of_lecture(keys: List[LectureId]) -> List[Faculty]:
         result = connection.execute(stmt)
 
         mapping = {}
-        for l_id, f_id, f_name in result:
-            mapping[l_id] = Faculty(FacultyId(f_id), f_name)
+        for row in result:
+            mapping[row.lecture_id] = Faculty.from_db(row)
 
     return [mapping[id] for id in keys]
 
@@ -373,6 +375,34 @@ async def load_deposit_of_upload(
             mapping[row.upload_id] = Deposit.from_db(row)
 
     return [mapping.get(id) for id in keys]
+
+
+async def load_accounting_position_of_transaction(
+    keys: List[int],
+) -> List[AccountingPosition]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                transactions.c.transaction_id,
+                accounting_positions.c.accounting_position_id,
+                accounting_positions.c.name,
+            )
+            .select_from(
+                transactions.join(
+                    accounting_positions,
+                    transactions.c.accounting_position_id
+                    == accounting_positions.c.accounting_position_id,
+                )
+            )
+            .where(transactions.c.transaction_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.transaction_id] = AccountingPosition.from_db(row)
+
+    return [mapping[id] for id in keys]
 
 
 async def calculate_num_documents_and_pages_of_order(
