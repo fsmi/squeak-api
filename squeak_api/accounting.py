@@ -98,6 +98,17 @@ class TransactionType(Enum):
             raise ValueError(f"Invalid value: {val}")
 
 
+def calculate_net_and_tax_value(
+    value: Money, taxes: Decimal
+) -> Tuple[Money, Money]:
+    from .config import RoundingMode
+
+    net_val = value.divide_and_round_to_minor(
+        1 + taxes, RoundingMode.HALF_AWAY_FROM_ZERO
+    )
+    return net_val, value - net_val
+
+
 @gql_type
 class Transaction:
     """
@@ -107,11 +118,23 @@ class Transaction:
     """
 
     id: TransactionId
+    serial_id: int = gql_field(
+        """Each transaction has a serial id in ascending order."""
+    )
     value: Money = gql_field(
         """
-        The monetary value of the transaction. A positive sign represents
-        revenue, a negative sign represents expenditure.
+        The pre-tax (brutto) value of the transaction. A positive sign
+        represents revenue, a negative sign represents expenditure.
         """
+    )
+    net_value: Money = gql_field(
+        """
+        The net (netto) value of the transaction. A positive sign
+        represents revenue, a negative sign represents expenditure.
+        """
+    )
+    taxes: int = gql_field(
+        """Taxes for this transaction as tenth percent (e.g. 70 = 7%)."""
     )
     associated_tag: Optional[str] = gql_field(
         """
@@ -124,45 +147,68 @@ class Transaction:
 
     transaction_type: TransactionType
     timestamp: datetime.datetime
+    username: Optional[str] = gql_field(
+        """
+        Username of user who performed the transaction (null if user was not
+        logged in).
+        """
+    )
     lectures: Optional[List[Lecture]] = gql_field(
         """
         If the transaction is deposit taken/returned, contains the lectures
         associated to the deposit. This might be useful to distinguish
         between multiple deposits associated to the same order.
+
+        Note: For transactions that are read from the database instead of being
+        created by the current mutation, this field is always null.
         """
     )
 
     def __init__(
         self,
         id: TransactionId,
+        serial_id: int,
         value: Money,
+        taxes: int,
         transaction_type: TransactionType,
         associated_tag: Optional[str],
         timestamp: datetime.datetime,
+        username: Optional[str],
         lectures: Optional[List[Lecture]] = None,
     ):
         assert (
             isinstance(id, UUID)
+            and isinstance(serial_id, int)
             and isinstance(value, Money)
+            and isinstance(taxes, int)
             and isinstance(transaction_type, TransactionType)
             and (not associated_tag or isinstance(associated_tag, str))
             and isinstance(timestamp, datetime.datetime)
+            and (not username or isinstance(username, str))
         )
+        net_val, _ = calculate_net_and_tax_value(value, _taxes_from_db(taxes))
         self.id = id
+        self.serial_id = serial_id
         self.value = value
+        self.net_value = net_val
+        self.taxes = taxes
         self.transaction_type = transaction_type
         self.associated_tag = associated_tag
         self.timestamp = timestamp
+        self.username = username
         self.lectures = lectures
 
     @staticmethod
     def from_db(row: Any) -> Transaction:
         return Transaction(
             row.public_id,
+            row.transaction_id,
             Money.from_db(row.value),
+            row.taxes,
             TransactionType.from_db_str(row.transaction_type),
             row.user_identifier,
             row.timestamp,
+            row.username,
         )
 
 
@@ -286,6 +332,10 @@ def _taxes_to_db(taxes: Decimal) -> int:
     return int((taxes * 1000).to_integral_exact())
 
 
+def _taxes_from_db(taxes: int) -> Decimal:
+    return Decimal(taxes) / 1000
+
+
 def _record_transaction_impl(
     connection: Connection,
     value: Money,
@@ -317,10 +367,13 @@ def _record_transaction_impl(
             },
         }
     ).returning(
+        transactions.c.transaction_id,
         transactions.c.public_id,
         transactions.c.value,
+        transactions.c.taxes,
         transactions.c.transaction_type,
         transactions.c.user_identifier,
+        transactions.c.username,
         transactions.c.timestamp,
     )
     result = Transaction.from_db(connection.execute(stmt).one())

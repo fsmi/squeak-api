@@ -57,18 +57,15 @@ class BillingInformation:
         Returns a dict containing an entry for each tax type where the sum is
         not zero.
         """
+        from squeak_api.accounting import calculate_net_and_tax_value
 
-        from squeak_api.config import RoundingMode
-
-        mapping: Dict[TaxType, Decimal] = {}
+        mapping: Dict[TaxType, Money] = {}
         for entry in self.entries:
-            old = mapping.get(entry.tax, Decimal(0))
-            mapping[entry.tax] = old + entry.value.value
+            old = mapping.get(entry.tax, Money(Decimal(0)))
+            mapping[entry.tax] = old + entry.value
         taxes = {}
         for tax, value in mapping.items():
-            tax_val = Money(tax.factor() * value).divide_and_round_to_minor(
-                1 + tax.factor(), RoundingMode.HALF_AWAY_FROM_ZERO
-            )
+            _, tax_val = calculate_net_and_tax_value(value, tax.factor())
             if tax_val.value != 0:
                 taxes[tax] = tax_val
         return taxes

@@ -66,6 +66,8 @@ def test_record_transaction():
         )
         assert (
             result.value == Money(Decimal(1))
+            and result.taxes == 100
+            and result.net_value == Money(Decimal("0.91"))
             and result.transaction_type == TransactionType.EXAM_PRINTED
         )
         row = con.execute(transactions.select()).one()
@@ -88,6 +90,7 @@ def test_record_transaction():
         )
         assert (
             result.value == Money(Decimal(-1))
+            and result.net_value == Money(Decimal(-1))
             and result.transaction_type == TransactionType.DONATION
             and result.lectures == []
         )
