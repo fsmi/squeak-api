@@ -103,14 +103,17 @@ def test_record_transaction():
             and row.user_identifier == "test"
         )
 
-        with pytest.raises(ValueError):
-            record_transaction(
-                con,
-                Money(Decimal(1)),
-                TransactionType.EXAM_PRINTED,
-                ACC_POS_0,
-                Actor(None),
-            )
+        result = record_transaction(
+            con,
+            Money(Decimal(1)),
+            TransactionType.EXAM_PRINTED,
+            ACC_POS_0,
+            Actor(None),
+        )
+        assert (
+            result.value == Money(Decimal(1))
+            and result.transaction_type == TransactionType.EXAM_PRINTED
+        )
 
 
 def test_transaction_signs():
@@ -271,11 +274,13 @@ def test_undo_basic():
         result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(-1))
-            and result.transaction_type
-            == TransactionType.DONATION
+            and result.transaction_type == TransactionType.DONATION
         )
-        with pytest.raises(ValueError) as e:
-            undo_transaction(con, result.id, Actor(None))
+        result = undo_transaction(con, result.id, Actor(None))
+        assert (
+            result.value == Money(Decimal(1))
+            and result.transaction_type == TransactionType.DONATION
+        )
         with pytest.raises(UserError) as e:
             undo_transaction(con, uuid.uuid4(), admin)
         assert e.value.error.error_code == "UNDO_TRANSACTION_FAILED"

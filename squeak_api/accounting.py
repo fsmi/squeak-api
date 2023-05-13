@@ -298,11 +298,6 @@ def _record_transaction_impl(
     storno_transaction: Optional[int] = None,
     override_taxes: Optional[int] = None,
 ) -> Transaction:
-    if actor.user is None:
-        # this should be prevented by the permission configuration of the
-        # server, hence we can consider it an internal error
-        raise ValueError("Tried to record transaction without login.")
-
     taxes = 0
     if override_taxes is not None:
         taxes = override_taxes
@@ -315,7 +310,7 @@ def _record_transaction_impl(
             "transaction_type": transaction_type.to_db_str(),
             "accounting_position_id": accounting_position,
             "user_identifier": associated_tag,
-            "username": actor.user.username,
+            "username": actor.user and actor.user.username,
             "storno_id": storno_transaction,
             "undo_data": {
                 op.to_db_str(): val for op, val in undo_data.items()
