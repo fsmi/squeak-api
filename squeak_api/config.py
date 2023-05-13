@@ -245,12 +245,13 @@ class PricingConfig:
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> PricingConfig:
         s = cfg["pricing"]
+        currency = CurrencyConfig(
+            s["currency-code"],
+            s["currency-symbol"],
+            s.getint("currency-minor-digits"),
+        )
         return cls(
-            currency=CurrencyConfig(
-                s["currency-code"],
-                s["currency-symbol"],
-                s.getint("currency-minor-digits"),
-            ),
+            currency=currency,
             price=PriceConfig(
                 Money(Decimal(s["price-order"])),
                 Money(Decimal(s["price-document"])),
@@ -258,6 +259,7 @@ class PricingConfig:
                 Money(Decimal(s["price-oral-exam-deposit"])),
                 RoundingMode.parse(s["rounding-mode"]),
                 Money(Decimal(s["rounding-target"])),
+                currency.minor_fraction,
             ),
         )
 
@@ -326,6 +328,7 @@ class PriceConfig:
         per_oral_exam_deposit: Money,
         rounding_mode: RoundingMode,
         rounding_target: Money,
+        currency_minor_fraction: int,
     ):
         if rounding_target.value <= 0:
             raise ValueError("[pricing] rounding-target must be positive")
@@ -337,12 +340,16 @@ class PriceConfig:
         self.rounding_mode = rounding_mode
         self.rounding_target = rounding_target
         self.check_valid_prices(
-            [per_order, per_document, per_page, per_oral_exam_deposit]
+            [per_order, per_document, per_page, per_oral_exam_deposit],
+            currency_minor_fraction,
         )
 
-    def check_valid_prices(self, prices: List[Money]) -> None:
+    def check_valid_prices(
+        self, prices: List[Money], currency_minor_fraction: int
+    ) -> None:
         for p in prices:
-            if p != p.round(self.rounding_target, self.rounding_mode):
+            val = p.value * currency_minor_fraction * Money.FRACTION
+            if val != val.to_integral_value():
                 raise ValueError(
                     f"[pricing] price has too many digits: {p.value}"
                 )

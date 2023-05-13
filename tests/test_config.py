@@ -106,6 +106,25 @@ def test_invalid_printing_flags():
         ])
 
 
+def test_config_check_prices():
+    """
+    Test invalid flags in [printing]
+    """
+    cfg = Config()
+    cfg.initialize("squeak_api", [
+        "tests/config/minimal.cfg",
+        "tests/config/valid_price.cfg",
+    ])
+    with pytest.raises(
+        ValueError,
+        match=re.escape("[pricing] price has too many digits"),
+    ):
+        cfg.initialize("squeak_api", [
+            "tests/config/minimal.cfg",
+            "tests/config/invalid_price.cfg",
+        ])
+
+
 def test_no_config():
     """
     A config file that doesn't exist is not an error
