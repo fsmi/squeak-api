@@ -311,13 +311,13 @@ class PriceConfig:
             + self.per_document.value * num_documents
             + self.per_order.value
         )
-        total = exams + donation + Money(
+        total = exams + Money(
             self.per_oral_exam_deposit.value * num_oral_exam_deposits
         )
         return Prices(
             exams.round(self.rounding_target, self.rounding_mode),
-            donation.round(self.rounding_target, self.rounding_mode),
-            total.round(self.rounding_target, self.rounding_mode),
+            donation,
+            total.round(self.rounding_target, self.rounding_mode) + donation,
         )
 
     def __init__(

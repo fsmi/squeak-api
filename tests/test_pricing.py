@@ -52,6 +52,28 @@ def test_calculate_price(
         ).total == Money(result)
 
 
+def test_calculate_price_donation():
+    with override_config({
+        "pricing.price.per_order": Money(Decimal(0)),
+        "pricing.price.per_document": Money(Decimal("0.1")),
+        "pricing.price.per_page": Money(Decimal(0)),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal("2.5")),
+        "pricing.price.rounding_mode": RoundingMode.parse(
+            "HALF_AWAY_FROM_ZERO"
+        ),
+        "pricing.price.rounding_target": Money(Decimal("0.1"))
+    }):
+        assert cfg.pricing.price.calculate_price(
+            1, 1, 0, Money(Decimal("0.01"))
+        ).total == Money(Decimal("0.11"))
+        assert cfg.pricing.price.calculate_price(
+            1, 1, 0, Money(Decimal("0.01"))
+        ).donation == Money(Decimal("0.01"))
+        assert cfg.pricing.price.calculate_price(
+            1, 1, 0, Money(Decimal("0.5"))
+        ).total == Money(Decimal("0.6"))
+
+
 @pytest.mark.parametrize(
     "digits,fraction",
     [
