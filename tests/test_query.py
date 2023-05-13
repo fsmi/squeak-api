@@ -1,5 +1,4 @@
 import datetime
-import decimal
 import uuid
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -444,7 +443,6 @@ def test_price():
         with override_config(
             "pricing.price.per_document", Money(Decimal("0.011"))
         ):
-            decimal.getcontext().traps[decimal.Inexact] = True
             result = _price_query([DOCUMENT_0]).data["price"]
             assert result["total"] == Money(Decimal("0.6")).serialize()
 

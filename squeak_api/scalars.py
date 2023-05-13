@@ -3,6 +3,7 @@ Custom scalars of the GraphQL-API, including parsing.
 """
 from __future__ import annotations
 
+import decimal
 import functools
 import re
 from datetime import datetime
@@ -201,6 +202,15 @@ class Money:
             ).to_integral_value(mode.to_decimal_mode())
             * target.value
         )
+
+    def divide_and_round_to_minor(
+        self, divisor: Decimal, mode: RoundingMode
+    ) -> Money:
+        with decimal.localcontext() as ctx:
+            # we need to disable the trap for this operation since division can
+            # not always be exact (e.g. 1/3)
+            ctx.traps[decimal.Inexact] = False
+            return Money(self.value / divisor).round_to_minor(mode)
 
     def round_to_minor(self, mode: RoundingMode) -> Money:
         from . import cfg

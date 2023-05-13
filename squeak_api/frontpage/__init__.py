@@ -66,9 +66,9 @@ class BillingInformation:
             mapping[entry.tax] = old + entry.value.value
         taxes = {}
         for tax, value in mapping.items():
-            tax_val = Money(
-                tax.factor() * value / (1 + tax.factor())
-            ).round_to_minor(RoundingMode.HALF_AWAY_FROM_ZERO)
+            tax_val = Money(tax.factor() * value).divide_and_round_to_minor(
+                1 + tax.factor(), RoundingMode.HALF_AWAY_FROM_ZERO
+            )
             if tax_val.value != 0:
                 taxes[tax] = tax_val
         return taxes
