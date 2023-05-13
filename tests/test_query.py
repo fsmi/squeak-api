@@ -388,7 +388,7 @@ def _price_query(
     document_str = ", ".join([f'"{d}"' for d in documents])
     query = f"""
         {{
-            price(documents: [{document_str}],
+            price(documentIds: [{document_str}],
                   numOralExamDeposits: {num_oral_exam_deposits},
                   donation: {donation}) {{
                 ... on Prices {{

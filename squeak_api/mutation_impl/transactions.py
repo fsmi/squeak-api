@@ -420,7 +420,7 @@ def payout_reward(
 ])
 def print_documents(
     context: GQLContext,
-    document_list: List[DocumentId],
+    document_ids: List[DocumentId],
     deposits: List[List[LectureId]],
     tag: str,
     total_price: Money,
@@ -452,7 +452,7 @@ def print_documents(
                 return GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE")
 
             # check that at least one document is provided
-            if len(document_list) == 0:
+            if len(document_ids) == 0:
                 return GeneralError("NO_DOCUMENT_PROVIDED")
 
             stmt = (
@@ -462,14 +462,14 @@ def print_documents(
                     documents.c.file_exists,
                 )
                 .select_from(documents)
-                .where(documents.c.document_id.in_(document_list))
+                .where(documents.c.document_id.in_(document_ids))
             )
             document_result = connection.execute(stmt).all()
 
             # check for invalid (or duplicate) ids
             check_id_list_is_valid(
                 [row.document_id for row in document_result],
-                document_list, DataKind.DOCUMENT
+                document_ids, DataKind.DOCUMENT
             )
 
             # check for missing files
@@ -482,7 +482,7 @@ def print_documents(
             for row in document_result:
                 num_pages += row.num_pages
             prices = cfg.pricing.price.calculate_price(
-                len(document_list), num_pages, len(deposits)
+                len(document_ids), num_pages, len(deposits)
             )
             correct_price = prices.total + donation
             if total_price != correct_price or donation.value < 0:
@@ -539,7 +539,7 @@ def print_documents(
                     exam_entry = BillingEntry.print(
                         exam_price,
                         TaxType.REDUCED,
-                        len(document_list),
+                        len(document_ids),
                         num_pages,
                     )
                     lectures = [
@@ -576,11 +576,11 @@ def print_documents(
             if print_frontpage and cfg.printing.print_frontpage:
                 with open(fp_path, "rb") as frontpage_file:
                     cfg.printing.printer_connection.print_exams(
-                        handler, printer_id, tag, frontpage_file, document_list
+                        handler, printer_id, tag, frontpage_file, document_ids
                     )
             else:
                 cfg.printing.printer_connection.print_exams(
-                    handler, printer_id, tag, None, document_list
+                    handler, printer_id, tag, None, document_ids
                 )
             return TransactionList(done_transactions)
 

@@ -220,7 +220,7 @@ async def print_query(
     query = f"""
         mutation {{
             printDocuments(
-                documentList: [{document_str}],
+                documentIds: [{document_str}],
                 deposits: [{deposit_str}],
                 tag: "{tag}",
                 totalPrice: "{total_price.serialize()}",

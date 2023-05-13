@@ -556,7 +556,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)
     def create_order(
-        self, tag: Optional[str], documents: List[DocumentId]
+        self, tag: Optional[str], document_ids: List[DocumentId]
     ) -> CreateOrderResult:
         """
         Creates a new order with the specified tag containing the documents
@@ -565,12 +565,12 @@ class Mutation:
 
         Returns the created order or an according error.
         """
-        return orders.create_order(tag, documents)
+        return orders.create_order(tag, document_ids)
 
     @gql_mutation(perm=Permission.UPDATE_ORDERS,
                   impl=orders.update_order_documents)
     def update_order_documents(
-        self, order_id: OrderId, documents: List[DocumentId]
+        self, order_id: OrderId, document_ids: List[DocumentId]
     ) -> UpdateOrderResult:
         """
         Updates the documents of the specified, already existing, order. The
@@ -579,7 +579,7 @@ class Mutation:
 
         Returns the updated order or an according error.
         """
-        return orders.update_order_documents(order_id, documents)
+        return orders.update_order_documents(order_id, document_ids)
 
     @gql_mutation(perm=Permission.DELETE_ORDERS,
                   impl=orders.delete_order)
@@ -770,7 +770,7 @@ class Mutation:
     def print_documents(
         self,
         info: Info[GQLContext, Any],
-        document_list: List[DocumentId],
+        document_ids: List[DocumentId],
         deposits: List[List[LectureId]],
         tag: str,
         total_price: Money,
@@ -806,7 +806,7 @@ class Mutation:
         """
         return transactions.print_documents(
             info.context,
-            document_list,
+            document_ids,
             deposits,
             tag,
             total_price,

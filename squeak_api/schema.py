@@ -186,20 +186,21 @@ class Config:
 
 @possible_errors(error_codes=["INVALID_ID", "DUPLICATE_ID"])
 def priceImpl(
-    documents: List[DocumentId], num_oral_exam_deposits: int, donation: Money
+    document_ids: List[DocumentId],
+    num_oral_exam_deposits: int,
+    donation: Money,
 ) -> PriceResult:
     with database.connect() as connection:
-        db_documents = database.documents
         stmt = (
-            select(db_documents.c.document_id, db_documents.c.num_pages)
-            .select_from(db_documents)
-            .where(db_documents.c.document_id.in_(documents))
+            select(documents.c.document_id, documents.c.num_pages)
+            .select_from(documents)
+            .where(documents.c.document_id.in_(document_ids))
         )
         result = connection.execute(stmt).all()
 
         try:
             ids = [row.document_id for row in result]
-            check_id_list_is_valid(ids, documents, DataKind.DOCUMENT)
+            check_id_list_is_valid(ids, document_ids, DataKind.DOCUMENT)
         except UserError as e:
             return map_error(e, (InvalidIdError, GeneralError))
 
@@ -207,7 +208,7 @@ def priceImpl(
         for row in result:
             num_pages += row.num_pages
         return cfg.pricing.price.calculate_price(
-            len(documents), num_pages, num_oral_exam_deposits, donation
+            len(document_ids), num_pages, num_oral_exam_deposits, donation
         )
 
 
@@ -278,7 +279,7 @@ class Query:
     @gql_field(perm=Permission.QUERY_PRICE, impl=priceImpl)
     def price(
         self,
-        documents: List[DocumentId],
+        document_ids: List[DocumentId],
         num_oral_exam_deposits: int = 0,
         donation: Money = Money(Decimal(0)),
     ) -> PriceResult:
@@ -288,7 +289,7 @@ class Query:
 
         Returns the prices or an error, if one of the ids is invalid.
         """
-        return priceImpl(documents, num_oral_exam_deposits, donation)
+        return priceImpl(document_ids, num_oral_exam_deposits, donation)
 
     @gql_field(perm=Permission.QUERY_DOCUMENTS_BY_ID)
     def documents_by_id(

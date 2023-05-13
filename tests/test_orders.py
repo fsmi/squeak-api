@@ -167,7 +167,7 @@ async def create_order_query(tag, documents):
 
     query = f"""
         mutation {{
-            createOrder(tag: {tag}, documents: [{document_str}]) {{
+            createOrder(tag: {tag}, documentIds: [{document_str}]) {{
                {_order_result()}
             }}
         }}
@@ -239,7 +239,7 @@ async def update_order_query(order_id, documents):
     query = f"""
         mutation {{
             updateOrderDocuments(orderId: "{str(order_id)}",
-                                 documents: [{document_str}]) {{
+                                 documentIds: [{document_str}]) {{
                {_order_result()}
             }}
         }}

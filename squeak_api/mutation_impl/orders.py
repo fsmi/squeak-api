@@ -31,7 +31,7 @@ delete_order_errors = (InvalidIdError,)
     "DUPLICATE_ID"
 ])
 def create_order(
-    tag: Optional[str], documents: List[DocumentId]
+    tag: Optional[str], document_ids: List[DocumentId]
 ) -> Order | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
@@ -52,7 +52,7 @@ def create_order(
                 order_document,
                 [
                     {"order_id": row.order_id, "document_id": d_id}
-                    for d_id in documents
+                    for d_id in document_ids
                 ],
             )
             result = Order.from_db(row)
@@ -68,7 +68,7 @@ def create_order(
     "NO_DOCUMENT_PROVIDED", "INVALID_ID", "DUPLICATE_ID"
 ])
 def update_order_documents(
-    order_id: OrderId, documents: List[DocumentId]
+    order_id: OrderId, document_ids: List[DocumentId]
 ) -> Order | InvalidIdError | GeneralError:
     with database.connect() as connection:
         try:
@@ -78,7 +78,7 @@ def update_order_documents(
                 order_document,
                 [
                     {"order_id": order_id, "document_id": d_id}
-                    for d_id in documents
+                    for d_id in document_ids
                 ],
             )
             stmt = (
