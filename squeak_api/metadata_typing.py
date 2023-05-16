@@ -156,7 +156,7 @@ class MetaTupleType(MetaType):
         }]"""
 
     def gql_format(self) -> str:
-        return f"({', '.join(t.python_format() for t in self.inner_types)})"
+        return f"({', '.join(t.gql_format() for t in self.inner_types)})"
 
 
 def parse_parameters_from_jinja_file(filename: str) -> List[MetaDefinition]:

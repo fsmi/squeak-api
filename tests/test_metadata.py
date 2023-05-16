@@ -140,6 +140,8 @@ def test_meta_list_type():
     assert data.to_python_val() == ["a'b"]
     data = l_type._get_value_from_json(data._to_json_val())
     assert data.to_python_val() == ["a'b"]
+    assert l_type.python_format() == "List[str]"
+    assert l_type.gql_format() == "[String]"
     with pytest.raises(MetadataTypeError):
         data = l_type.parse_input(MetadataInput(list=[]))
         data = l_type.parse_input(MetadataInput(string="test"))
@@ -159,6 +161,8 @@ def test_meta_tuple_type():
     assert data.to_python_val() == ("x", test_date)
     data = t_type._get_value_from_json(data._to_json_val())
     assert data.to_python_val() == ("x", test_date)
+    assert t_type.python_format() == "Tuple[str, date]"
+    assert t_type.gql_format() == "(String, Date)"
     with pytest.raises(MetadataTypeError):
         data = t_type.parse_input(
             MetadataInput(list=[MetadataInput(string="x")])
