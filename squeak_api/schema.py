@@ -354,6 +354,14 @@ class Query:
         Note that without special permissions, only public documents are
         returned.
         """
+        # check permissions
+        if any(f.applies_to_metadata() for f in filters):
+            perm = Permission.ACCESS_DOCUMENT_METADATA
+            if not info.context.actor.has_permissions(perm):
+                raise PermissionError(
+                    f"Access denied. Required permission: {perm.value}"
+                )
+
         # never return more than 100, but add lookahead of 1 for pagination
         limit = min(count, 100) + 1
         clauses = [f.transform() for f in filters]

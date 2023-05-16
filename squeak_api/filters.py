@@ -169,6 +169,16 @@ class DocumentFilter:
         self.metadata_greater_equal = metadata_greater_equal
         self.text_search = text_search
 
+    def applies_to_metadata(self) -> bool:
+        return (
+            self.metadata_has_key is not None
+            or self.metadata_misses_key is not None
+            or self.metadata_equal is not None
+            or self.metadata_less_equal is not None
+            or self.metadata_greater_equal is not None
+            or self.text_search is not None
+        )
+
     def _metadata_clause(
         self, input: Optional[MetadataInputPair], operator: FilterOperator
     ) -> Optional[FilterClause]:

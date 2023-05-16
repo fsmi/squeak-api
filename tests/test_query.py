@@ -80,7 +80,10 @@ def _restrict(
 
 
 def _permission_denied(result) -> bool:
-    return str(result.errors[0]).startswith("Access denied.")
+    return (
+        result.errors is not None
+        and str(result.errors[0]).startswith("Access denied.")
+    )
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -584,6 +587,7 @@ def _document_filter_query(
     permissions=[
         Permission.QUERY_DOCUMENTS,
         Permission.QUERY_NON_PUBLIC_DOCUMENTS,
+        Permission.ACCESS_DOCUMENT_METADATA,
     ],
 ):
     query = f"""
@@ -1143,6 +1147,52 @@ def test_documents_metadata():
             {"id": to_data(DOCUMENT_1)},
             {"id": to_data(DOCUMENT_2)},
         ]
+
+        # permissions
+        result = _document_filter_query(
+            '{metadataHasKey: "x"}',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{metadataMissesKey: "x"}',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{metadataEqual: {key: "semester",'
+            'value: {semester: "WS 2022"}} }',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{metadataEqual: {key: "x", value: {string: ""}} }',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{metadataGreaterEqual: {key: "str",'
+            'value: {string: "a"}} }',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{metadataLessEqual: {key: "semester",'
+            'value: {semester: "WS 2022"}} }',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
+
+        result = _document_filter_query(
+            '{textSearch:  "abc"}',
+            permissions=[Permission.QUERY_DOCUMENTS]
+        )
+        assert _permission_denied(result)
 
 
 def _order_filter_query(
