@@ -207,7 +207,7 @@ class DocumentFilter:
                 # check whether the meta type supports comparison
                 if (
                     not isinstance(meta_type, MetaPrimiveType)
-                    or not meta_type.supports_ordering
+                    or not meta_type.supports_comparison
                 ):
                     raise ExplicitError(
                         "Metadata does not support comparison: "

@@ -56,6 +56,11 @@ class MetaType(ABC):
     match).
     """
 
+    # fields that are required to construct filters for this type
+    # (default values are provided as static class members)
+    supports_comparison: bool = False
+    sql_conversion: Optional[Any] = None
+
     def __str__(self) -> str:
         return self.python_format()
 
@@ -85,8 +90,7 @@ class MetaPrimiveType(MetaType):
     gql_input_name: str
     gql_type: Type[Metadata]
 
-    # fields that are required to construct filters for this type
-    supports_ordering: bool
+    supports_comparison: bool
     sql_conversion: Optional[Any] = None
 
     def parse_input(self, input: MetadataInput) -> Metadata:

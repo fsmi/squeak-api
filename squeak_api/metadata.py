@@ -163,6 +163,16 @@ class MetaDefinition:
         """If true, no value needs to be provided for this key."""
     )
 
+    @gql_field
+    def supports_comparison(self) -> bool:
+        """
+        Whether comparisons on this metadatum are supported.
+
+        More precisely, if true, the fields `metadataLessEqual` and
+        `metadataGreaterEqual` of `DocumentFilter` can be used with this key.
+        """
+        return self.type.supports_comparison
+
     @gql_field(name="type")
     def type_gql(self) -> str:
         """

@@ -28,6 +28,8 @@ from squeak_api.utils.general import new_tmp_path
 from tests.test_db import create_examiner, create_lecture, setup_db
 from tests.utils.config import override_config
 
+from .schematest import schema
+
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
@@ -426,3 +428,49 @@ def test_create_tex_pdf():
         generator.generate_pdf_from_metadata(data, tmp_path)
         with pikepdf.open(tmp_path) as pdf:
             assert len(pdf.pages) == 1
+
+
+def test_definitions_endpoint():
+    defs = {
+        DocumentType.ORAL_EXAM: [
+            MetaDefinition("k1", False, parse_meta_type("bool")),
+            MetaDefinition("k2", False, parse_meta_type("int")),
+        ]
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def parameter_definitions(self):
+            return defs
+
+    with override_config(
+        "documents.metadata_handler", MetadataTestHandler(defs)
+    ):
+        result = schema.execute_sync(
+            """
+            {
+                config {
+                    documents {
+                        metadataDefinition(documentType: ORAL_EXAM) {
+                            key
+                            optional
+                            supportsComparison
+                            type
+                        }
+                    }
+                }
+            }
+            """
+        ).data["config"]["documents"]["metadataDefinition"]
+        assert len(result) == 2
+        assert {
+            "key": "k1",
+            "optional": False,
+            "supportsComparison": False,
+            "type": "Boolean"
+        } in result
+        assert {
+            "key": "k2",
+            "optional": False,
+            "supportsComparison": True,
+            "type": "Int"
+        } in result
