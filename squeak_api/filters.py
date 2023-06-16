@@ -5,20 +5,24 @@ import datetime
 import json
 from typing import Any, Callable, List, Optional
 
-from sqlalchemy import and_, cast, not_, or_  # type: ignore[import]
+from sqlalchemy import (and_, cast, func, not_, or_,  # type: ignore[import]
+                        select)
 
 from squeak_api.metadata_typing import MetaPrimiveType
 from squeak_api.permission import Permission
 from squeak_api.utils.mask_errors import ExplicitError
 
 from . import cfg
-from .database import (deposit_lecture, deposits, document_examiner,
-                       document_lecture, documents, exam_requests, lectures,
-                       order_examiner, order_lecture, orders, uploads_unified)
+from .accounting import TransactionType
+from .database import (billing_points, deposit_lecture, deposits,
+                       document_examiner, document_lecture, documents,
+                       exam_requests, lectures, order_examiner, order_lecture,
+                       orders, transactions, uploads_unified)
 from .document import DocumentType, Rating, SolutionType
 from .metadata import MetadataInputPair, MetadataTypeError
 from .order import OrderState, RequestState, UploadState
-from .scalars import DocumentId, ExaminerId, FacultyId, LectureId, Semester
+from .scalars import (AccountingPositionId, BillingPointId, DocumentId,
+                      ExaminerId, FacultyId, LectureId, Money, Semester)
 from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
                                createFilter, inListClause, matchingClause,
                                withPrecondition)
@@ -648,4 +652,127 @@ class ExamRequestFilter:
                 FilterOperator.GREATER_EQUAL,
             ),
             document_filter,
+        )
+
+
+@gql_input
+class TransactionFilter:
+    """
+    Defines a filter for transactions. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+    """
+
+    accounting_positions: Optional[List[AccountingPositionId]] = gql_field(
+        """Any transaction where the accounting position is this list."""
+    )
+    tag: Optional[str] = gql_field(
+        """Any transaction where the tag matches the given pattern."""
+    )
+    username: Optional[str] = gql_field(
+        """Any transaction where the username matches the given pattern."""
+    )
+    billing_point: Optional[BillingPointId] = gql_field(
+        """Transactions belonging to this billing point."""
+    )
+    without_billing_point: Optional[bool] = gql_field(
+        """Transactions without billing point."""
+    )
+    types: Optional[List[TransactionType]] = gql_field(
+        """Any transaction whose type is in this list."""
+    )
+    taxes: Optional[List[int]] = gql_field(
+        """Any transaction where the taxes are in this list."""
+    )
+    created_before: Optional[datetime.datetime]
+    created_after: Optional[datetime.datetime]
+    value_less_equal: Optional[Money]
+    value_greater_equal: Optional[Money]
+
+    def __init__(
+        self,
+        accounting_positions: Optional[List[AccountingPositionId]] = None,
+        tag: Optional[str] = None,
+        username: Optional[str] = None,
+        billing_point: Optional[BillingPointId] = None,
+        without_billing_point: Optional[bool] = None,
+        types: Optional[List[TransactionType]] = None,
+        taxes: Optional[List[int]] = None,
+        created_before: Optional[datetime.datetime] = None,
+        created_after: Optional[datetime.datetime] = None,
+        value_less_equal: Optional[Money] = None,
+        value_greater_equal: Optional[Money] = None,
+    ):
+        self.accounting_positions = accounting_positions
+        self.tag = tag
+        self.username = username
+        self.billing_point = billing_point
+        self.without_billing_point = without_billing_point
+        self.types = types
+        self.taxes = taxes
+        self.created_before = created_before
+        self.created_after = created_after
+        self.value_less_equal = value_less_equal
+        self.value_greater_equal = value_greater_equal
+
+    def transform(self) -> Any:
+        bp_clause = None
+        if self.billing_point is not None:
+            bp_clause = FilterClause(transactions.c.transaction_id.in_(
+                select(
+                    func.get_transactions_for_billing_point(self.billing_point)
+                )
+            ))
+        without_bp_clause = None
+        if self.without_billing_point is not None:
+            inner_stmt = (
+                select(func.coalesce(
+                    func.max(billing_points.c.newest_transaction), 0
+                ))
+                .select_from(billing_points)
+                .where(
+                    billing_points.c.accounting_position_id
+                    == transactions.c.accounting_position_id
+                )
+            ).scalar_subquery()
+            without_bp_clause = FilterClause(
+                transactions.c.transaction_id > inner_stmt
+            )
+        return createFilter(
+            inListClause(
+                transactions.c.accounting_position_id,
+                self.accounting_positions,
+            ),
+            matchingClause(transactions.c.user_identifier, self.tag),
+            matchingClause(transactions.c.username, self.username),
+            bp_clause,
+            without_bp_clause,
+            inListClause(
+                transactions.c.transaction_type,
+                self.types,
+                TransactionType.to_db_str,
+            ),
+            inListClause(transactions.c.taxes, self.taxes),
+            comparisonClause(
+                transactions.c.timestamp,
+                self.created_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparisonClause(
+                transactions.c.timestamp,
+                self.created_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            comparisonClause(
+                transactions.c.value,
+                self.value_less_equal,
+                FilterOperator.LESS_EQUAL,
+                Money.to_db,
+            ),
+            comparisonClause(
+                transactions.c.value,
+                self.value_greater_equal,
+                FilterOperator.GREATER_EQUAL,
+                Money.to_db,
+            ),
         )

@@ -6,7 +6,7 @@ from sqlalchemy import func, select  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg, database, metadata
-from .accounting import AccountingPosition
+from .accounting import AccountingPosition, TransactionCursor
 from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
@@ -18,7 +18,7 @@ from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
 from .error import (DataKind, GeneralError, InvalidIdError, UserError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
-                      OrderFilter, UploadFilter)
+                      OrderFilter, TransactionFilter, UploadFilter)
 from .mutation import Mutation
 from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
@@ -366,6 +366,39 @@ class Query:
         results.
         """
         return filter_queries.exam_requests_query(filters, cursor, count)
+
+    @gql_field
+    def accounting_positions(self) -> List[AccountingPosition]:
+        """Returns a list of all available accounting positions."""
+
+        with database.connect() as connection:
+            stmt = select(
+                accounting_positions.c.accounting_position_id,
+                accounting_positions.c.name,
+            ).select_from(accounting_positions)
+
+            result = connection.execute(stmt)
+            return [AccountingPosition.from_db(row) for row in result]
+
+    @gql_field(perm=Permission.QUERY_FINANCE_DATA)
+    def transactions(
+        self,
+        filters: List[TransactionFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> TransactionCursor:
+        """
+        Returns all transactions that satisfy every specified filter in the
+        given list. The returned transactions are sorted by time of creation
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        return filter_queries.transactions_query(filters, cursor, count)
 
 
 schema = strawberry.Schema(

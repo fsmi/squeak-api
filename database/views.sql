@@ -34,3 +34,34 @@ CREATE VIEW upload_lecture AS
     SELECT DISTINCT upload_id, lecture_id
     FROM uploads
     JOIN document_lecture USING(document_id);
+
+
+-- utility function to simplify finding the transactions that belong to a billing point
+-- Note: Mapping the transactiosn for all billing points with a view could be expensive
+-- if not done well, so we avoid that.
+CREATE OR REPLACE FUNCTION get_transactions_for_billing_point(bp_id uuid) RETURNS SETOF int AS $$
+    DECLARE
+	    accounting_position uuid;
+        transactions_end int;
+        transactions_start int;
+	BEGIN
+	    SELECT accounting_position_id, COALESCE(newest_transaction, 0) INTO accounting_position, transactions_end
+            FROM billing_points
+            WHERE billing_points.billing_point_id = bp_id;
+	    SELECT newest_transaction INTO transactions_start
+            FROM billing_points
+            WHERE billing_points.accounting_position_id = accounting_position AND
+                  billing_points.newest_transaction <= transactions_end AND
+                  billing_points.billing_point_id != bp_id;
+        -- coalesce in select does not work for empty query
+        SELECT COALESCE(transactions_start, 0) INTO transactions_start;
+        RETURN QUERY (
+            SELECT transactions.transaction_id
+            FROM transactions
+            WHERE transactions.accounting_position_id = accounting_position AND
+                  transactions.transaction_id > transactions_start AND
+                  transactions.transaction_id <= transactions_end
+        );
+        RETURN;
+	END;
+$$ LANGUAGE plpgsql;

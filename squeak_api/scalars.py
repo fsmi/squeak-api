@@ -272,6 +272,7 @@ class CursorKind(Enum):
     UPLOAD = "upload"
     REQUEST = "request"
     DEPOSIT = "deposit"
+    TRANSACTION = "transaction"
 
 
 @gql_scalar(

@@ -21,7 +21,8 @@ from .auth import Actor
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
-from .scalars import AccountingPositionId, BillingPointId, Money, TransactionId
+from .scalars import (AccountingPositionId, BillingPointId, Cursor, Money,
+                      TransactionId)
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
@@ -281,6 +282,26 @@ class TransactionList:
         self.transactions = transactions
 
     transactions: List[Transaction]
+
+
+@gql_type
+class TransactionCursor:
+    results: List[Transaction]
+    cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
+
+    def __init__(
+        self,
+        results: List[Transaction],
+        cursor: Optional[Cursor],
+        total_available: int,
+    ):
+        assert not cursor or isinstance(cursor, Cursor)
+        self.results = results
+        self.cursor = cursor
+        self.total_available = total_available
 
 
 class UndoOperation(Enum):

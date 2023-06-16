@@ -7,14 +7,16 @@ from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import database
+from squeak_api.accounting import Transaction, TransactionCursor
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  lectures, order_examiner, order_lecture,
-                                 orders, uploads_unified)
+                                 orders, transactions, uploads_unified)
 from squeak_api.document import Document, DocumentCursor
 from squeak_api.filters import (DepositFilter, DocumentFilter,
-                                ExamRequestFilter, OrderFilter, UploadFilter)
+                                ExamRequestFilter, OrderFilter,
+                                TransactionFilter, UploadFilter)
 from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
                               OrderCursor, UploadCursor)
@@ -394,3 +396,56 @@ def exam_requests_query(
             cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
 
     return ExamRequestCursor(result, cursor, count)
+
+
+def transactions_query(
+    filters: List[TransactionFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> TransactionCursor:
+    # never return more than 100, but add lookahead of 1 for pagination
+    limit = min(count, 100) + 1
+    clauses = [f.transform() for f in filters]
+
+    if cursor is not None:
+        clauses.append(
+            _elementsAfterCursorClause(
+                cursor,
+                CursorKind.TRANSACTION,
+                transactions.c.timestamp,
+                transactions.c.public_id,
+            )
+        )
+    condition = conjunction(clauses)
+
+    with database.connect() as connection:
+        stmt = (
+            select(
+                transactions.c.public_id,
+                transactions.c.transaction_id,
+                transactions.c.value,
+                transactions.c.taxes,
+                transactions.c.transaction_type,
+                transactions.c.user_identifier,
+                transactions.c.timestamp,
+                transactions.c.username,
+            )
+            # columns for DISTINCT ON must correspond to ORDER BY
+            .distinct(transactions.c.timestamp, transactions.c.transaction_id)
+            .select_from(transactions)
+            .where(condition)
+            .order_by(
+                desc(transactions.c.timestamp), transactions.c.transaction_id
+            )
+        )
+        rows, count = _execute_with_count(connection, stmt, limit)
+        result = [Transaction.from_db(row) for row in rows]
+
+        cursor = None
+        if len(result) == limit:
+            # we need to paginate the result, using the last row as cursor
+            last = result[-1]
+            result = result[:-1]
+            cursor = Cursor(CursorKind.TRANSACTION, last.timestamp, last.id)
+
+    return TransactionCursor(result, cursor, count)
