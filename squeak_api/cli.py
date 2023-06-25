@@ -395,8 +395,9 @@ def parse_cli_args() -> argparse.Namespace:
     def setup_shared_args(
         parser: argparse.ArgumentParser, quiet: bool
     ) -> None:
+        verbosity = parser.add_mutually_exclusive_group()
         if quiet:
-            parser.add_argument(
+            verbosity.add_argument(
                 "-q", "--quiet",
                 action="store_true",
                 help="suppress output (except for errors)",
@@ -406,6 +407,11 @@ def parse_cli_args() -> argparse.Namespace:
             default="config.cfg",
             help="the squeak configuration file that is used "
             "(default: config.cfg)",
+        )
+        verbosity.add_argument(
+            "-v", "--verbose", "--logging",
+            action="store_true",
+            help="print additional logging output (DEBUG level)",
         )
 
     parser = argparse.ArgumentParser(
