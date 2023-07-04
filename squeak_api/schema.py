@@ -1,6 +1,6 @@
 import datetime
 from decimal import Decimal
-from typing import Any, Iterable, List, Optional, Tuple
+from typing import Annotated, Any, Iterable, List, Optional, Tuple, Union
 
 import strawberry
 from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
@@ -109,9 +109,10 @@ class AccountingPosition:
         self.name = name
 
 
-PriceResult: Any = strawberry.union(
-    "PriceResult", types=(Prices, InvalidIdError, GeneralError)
-)
+PriceResult: Any = Annotated[
+    Union[Prices, InvalidIdError, GeneralError],
+    strawberry.union("PriceResult"),
+]
 
 
 @gql_type

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Annotated, Union
+
 import strawberry
 
 from squeak_api.utils.gql_annotations import gql_field, gql_interface, gql_type
@@ -46,6 +48,6 @@ class Z:
     dummy: int
 
 
-U = strawberry.union("U", types=(X, Z))
+U = Annotated[Union[X, Z], strawberry.union("U")]
 
 schema = strawberry.Schema(Query)

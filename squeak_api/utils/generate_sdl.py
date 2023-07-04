@@ -155,7 +155,9 @@ def _assemble_type_definitions(in_filename: str, types: Dict[str, str]) -> str:
                 type_name = None
                 if len(words) >= 2 and words[0] == "class" and is_gql_type:
                     type_name = words[1]
-                elif "union" in line and words[0] in types:
+                elif (
+                    "union" in line or "Annotated[" in line
+                ) and words[0] in types:
                     type_name = words[0]
                 if type_name is not None and type_name in types:
                     # we found a type definition in the .py file

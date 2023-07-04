@@ -6,7 +6,7 @@ the :code:`mutation_impl` module.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
 from strawberry.file_uploads import Upload
@@ -32,130 +32,134 @@ from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
 # thus we need 'Any'
-LectureResult: Any = strawberry.union(
-    "LectureResult",
-    types=(Lecture,) + core_data.lecture_errors,
-)
-ValidateLecture: Any = strawberry.union(
-    "ValidateLecture",
-    types=(Lecture,) + core_data.validate_errors,
-)
-DeleteLectureResult: Any = strawberry.union(
-    "DeleteLectureResult",
-    types=(Lecture,) + core_data.delete_lecture_errors,
-)
-CreateExaminerResult: Any = strawberry.union(
-    "CreateExaminerResult",
-    types=(Examiner,) + core_data.create_examiner_errors,
-)
-UpdateExaminerResult: Any = strawberry.union(
-    "UpdateExaminerResult",
-    types=(Examiner,) + core_data.update_examiner_errors,
-)
-ValidateExaminer: Any = strawberry.union(
-    "ValidateExaminer",
-    types=(Examiner,) + core_data.validate_errors,
-)
-DeleteExaminerResult: Any = strawberry.union(
-    "DeleteExaminerResult",
-    types=(Examiner,) + core_data.delete_examiner_errors,
-)
-CreateDocumentResult: Any = strawberry.union(
-    "CreateDocumentResult",
-    # this is suboptimal, but interfaces are not allowed in GQL unions
-    types=(WrittenExam, OralExam) + core_data.create_document_errors,
-    description="Note that it is possible here to use `... on Document`.",
-)
-UpdateDocumentDataResult: Any = strawberry.union(
-    "UpdateDocumentDataResult",
-    # this is suboptimal, but interfaces are not allowed in GQL unions
-    types=(WrittenExam, OralExam) + core_data.update_document_data_errors,
-    description="Note that it is possible here to use `... on Document`.",
-)
-UpdateDocumentFileResult: Any = strawberry.union(
-    "UpdateDocumentFileResult",
-    # this is suboptimal, but interfaces are not allowed in GQL unions
-    types=(WrittenExam, OralExam) + core_data.update_document_file_errors,
-    description="Note that it is possible here to use `... on Document`.",
-)
-DeleteDocumentResult: Any = strawberry.union(
-    "DeleteDocumentResult",
-    # this is suboptimal, but interfaces are not allowed in GQL unions
-    types=(WrittenExam, OralExam,) + core_data.delete_document_errors,
-    description="Note that it is possible here to use `... on Document`.",
-)
-CreateExamRequestResult: Any = strawberry.union(
-    "CreateExamRequestResult",
-    types=(ExamRequest,) + exam_requests.create_request_errors,
-)
-UploadResult: Any = strawberry.union(
-    "UploadResult",
-    types=(DocumentUpload,) + uploads.upload_errors,
-)
-UploadWithTagResult: Any = strawberry.union(
-    "UploadWithTagResult",
-    types=(DocumentUpload,) + uploads.upload_with_tag_errors,
-)
-UpdateUploadDepositResult: Any = strawberry.union(
-    "UpdateUploadDepositResult",
-    types=(DocumentUpload,) + uploads.update_deposit_errors,
-)
-UpdateUploadTagResult: Any = strawberry.union(
-    "UpdateUploadTagResult",
-    types=(DocumentUpload,) + uploads.update_tag_errors,
-)
-UpdateUploadStateResult: Any = strawberry.union(
-    "UpdateUploadStateResult",
-    types=(DocumentUpload,) + uploads.update_state_errors,
-)
-DeleteUploadResult: Any = strawberry.union(
-    "DeleteUploadResult",
-    types=(DocumentUpload,) + uploads.delete_errors,
-)
-CreatePreviewResult: Any = strawberry.union(
-    "CreatePreviewResult",
-    types=(Preview,) + uploads.create_preview_errors,
-)
-CreateOrderResult: Any = strawberry.union(
-    "CreateOrderResult",
-    types=(Order,) + orders.create_order_errors,
-)
-UpdateOrderResult: Any = strawberry.union(
-    "UpdateOrderResult",
-    types=(Order,) + orders.update_order_errors,
-)
-DeleteOrderResult: Any = strawberry.union(
-    "DeleteOrderResult",
-    types=(Order,) + orders.delete_order_errors,
-)
-LoginResult: Any = strawberry.union(
-    "LoginResult",
-    types=(Credentials,) + login.login_errors,
-)
-TransactionResult: Any = strawberry.union(
-    "TransactionResult",
-    types=(Transaction,) + transactions.transaction_errors,
-)
-CreateDepositResult: Any = strawberry.union(
-    "CreateDepositResult",
-    types=(Transaction,) + transactions.create_deposit_errors,
-)
-UpdateDepositResult: Any = strawberry.union(
-    "UpdateDepositResult",
-    types=(Deposit,) + transactions.update_deposit_errors,
-)
-ReturnDepositResult: Any = strawberry.union(
-    "ReturnDepositResult",
-    types=(Transaction,) + transactions.return_deposit_errors,
-)
-PayoutRewardResult: Any = strawberry.union(
-    "PayoutRewardResult",
-    types=(Transaction,) + transactions.payout_reward_errors,
-)
-PrintResult: Any = strawberry.union(
-    "PrintResult",
-    types=(TransactionList,) + transactions.print_errors,
-)
+LectureResult: Any = Annotated[
+    Union[Lecture, *core_data.lecture_errors],
+    strawberry.union("LectureResult"),
+]
+ValidateLecture: Any = Annotated[
+    Union[Lecture, *core_data.validate_errors],
+    strawberry.union("ValidateLecture"),
+]
+DeleteLectureResult: Any = Annotated[
+    Union[Lecture, *core_data.delete_lecture_errors],
+    strawberry.union("DeleteLectureResult"),
+]
+CreateExaminerResult: Any = Annotated[
+    Union[Examiner, *core_data.create_examiner_errors],
+    strawberry.union("CreateExaminerResult"),
+]
+UpdateExaminerResult: Any = Annotated[
+    Union[Examiner, *core_data.update_examiner_errors],
+    strawberry.union("UpdateExaminerResult"),
+]
+ValidateExaminer: Any = Annotated[
+    Union[Examiner, *core_data.validate_errors],
+    strawberry.union("ValidateExaminer"),
+]
+DeleteExaminerResult: Any = Annotated[
+    Union[Examiner, *core_data.delete_examiner_errors],
+    strawberry.union("DeleteExaminerResult"),
+]
+CreateDocumentResult: Any = Annotated[
+    Union[WrittenExam, OralExam, *core_data.create_document_errors],
+    strawberry.union(
+        "CreateDocumentResult",
+        description="Note that it is possible here to use `... on Document`.",
+    ),
+]
+UpdateDocumentDataResult: Any = Annotated[
+    Union[WrittenExam, OralExam, *core_data.update_document_data_errors],
+    strawberry.union(
+        "UpdateDocumentDataResult",
+        description="Note that it is possible here to use `... on Document`.",
+    ),
+]
+UpdateDocumentFileResult: Any = Annotated[
+    Union[WrittenExam, OralExam, *core_data.update_document_file_errors],
+    strawberry.union(
+        "UpdateDocumentFileResult",
+        description="Note that it is possible here to use `... on Document`.",
+    )
+]
+DeleteDocumentResult: Any = Annotated[
+    Union[WrittenExam, OralExam, *core_data.delete_document_errors],
+    strawberry.union(
+        "DeleteDocumentResult",
+        description="Note that it is possible here to use `... on Document`.",
+    ),
+]
+CreateExamRequestResult: Any = Annotated[
+    Union[ExamRequest, *exam_requests.create_request_errors],
+    strawberry.union("CreateExamRequestResult"),
+]
+UploadResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.upload_errors],
+    strawberry.union("UploadResult"),
+]
+UploadWithTagResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.upload_with_tag_errors],
+    strawberry.union("UploadWithTagResult"),
+]
+UpdateUploadDepositResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.update_deposit_errors],
+    strawberry.union("UpdateUploadDepositResult"),
+]
+UpdateUploadTagResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.update_tag_errors],
+    strawberry.union("UpdateUploadTagResult"),
+]
+UpdateUploadStateResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.update_state_errors],
+    strawberry.union("UpdateUploadStateResult"),
+]
+DeleteUploadResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.delete_errors],
+    strawberry.union("DeleteUploadResult"),
+]
+CreatePreviewResult: Any = Annotated[
+    Union[Preview, *uploads.create_preview_errors],
+    strawberry.union("CreatePreviewResult"),
+]
+CreateOrderResult: Any = Annotated[
+    Union[Order, *orders.create_order_errors],
+    strawberry.union("CreateOrderResult"),
+]
+UpdateOrderResult: Any = Annotated[
+    Union[Order, *orders.update_order_errors],
+    strawberry.union("UpdateOrderResult"),
+]
+DeleteOrderResult: Any = Annotated[
+    Union[Order, *orders.delete_order_errors],
+    strawberry.union("DeleteOrderResult"),
+]
+LoginResult: Any = Annotated[
+    Union[Credentials, *login.login_errors],
+    strawberry.union("LoginResult"),
+]
+TransactionResult: Any = Annotated[
+    Union[Transaction, *transactions.transaction_errors],
+    strawberry.union("TransactionResult"),
+]
+CreateDepositResult: Any = Annotated[
+    Union[Transaction, *transactions.create_deposit_errors],
+    strawberry.union("CreateDepositResult"),
+]
+UpdateDepositResult: Any = Annotated[
+    Union[Deposit, *transactions.update_deposit_errors],
+    strawberry.union("UpdateDepositResult"),
+]
+ReturnDepositResult: Any = Annotated[
+    Union[Transaction, *transactions.return_deposit_errors],
+    strawberry.union("ReturnDepositResult"),
+]
+PayoutRewardResult: Any = Annotated[
+    Union[Transaction, *transactions.payout_reward_errors],
+    strawberry.union("PayoutRewardResult"),
+]
+PrintResult: Any = Annotated[
+    Union[TransactionList, *transactions.print_errors],
+    strawberry.union("PrintResult"),
+]
 
 
 @gql_type
