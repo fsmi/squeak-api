@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
 
 import jwt
 from jwt.exceptions import PyJWTError  # type: ignore[import]
@@ -147,9 +147,9 @@ def get_context_for_request(request: Union[Request, WebSocket]) -> GQLContext:
     return create_context(Actor(user))
 
 
-class GraphQLWithContext(GraphQL):
+class GraphQLWithContext(GraphQL[GQLContext, Any]):
     """
-    Respresents a GQL application. Modifies the :code:`GraphQL` base class to
+    Represents a GQL application. Modifies the :code:`GraphQL` base class to
     initialize our custom context for requests.
     """
 
