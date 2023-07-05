@@ -16,7 +16,6 @@ from squeak_api.metadata import (MetadataBoolean, MetadataDate, MetadataFloat,
                                  MetadataString, MetaDefinition)
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.metadata_handling.no_metadata import NoMetadata
-from squeak_api.metadata_handling.tex_metadata import TexMetadata
 from squeak_api.metadata_typing import (MetadataTypeError, MetaListType,
                                         MetaParsingError, MetaPrimiveType,
                                         MetaTupleType, MetaTypeParsingError,
@@ -357,8 +356,12 @@ def test_metadata_inconsistent_definitions():
 
 
 def test_create_tex_pdf():
+    # this test is only executed if latexmk is installed
     if which("latexmk") is None:
         pytest.skip("latexmk is not installed")
+
+    metadata = pytest.importorskip("squeak_api.metadata_handling.tex_metadata")
+    TexMetadata = metadata.TexMetadata
 
     generator = TexMetadata({})
     assert generator.parameter_definitions() == {}

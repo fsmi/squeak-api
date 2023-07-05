@@ -3,6 +3,7 @@ import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from shutil import which
 
 import pikepdf
 import pytest
@@ -11,8 +12,6 @@ from squeak_api import database
 from squeak_api.database import printers
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
-from squeak_api.printing import cups_pcl5
-from squeak_api.printing.cups_pcl5 import CupsPCL5
 from squeak_api.scalars import Money
 
 from .test_db import setup_db
@@ -108,6 +107,11 @@ def test_create_frontpage():
 
 
 def test_available():
+    cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
+    CupsPCL5 = cups_pcl5.CupsPCL5
+    if which("cups") is None:
+        pytest.skip("cups is not installed")
+
     cups_conn = CupsPCL5(
         {
             "options-prefix-frontpage": "",
@@ -125,6 +129,10 @@ def test_available():
 def test_print_to_pdf():
     # this test is only executed if the cups-pdf package is installed and
     # configured such that a printer "PDF" is available (which is the default)
+    cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
+    CupsPCL5 = cups_pcl5.CupsPCL5
+    if which("cups") is None:
+        pytest.skip("cups is not installed")
 
     cups_conn = CupsPCL5(
         {
