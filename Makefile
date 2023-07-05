@@ -20,7 +20,7 @@ schema:
 
 .PHONY: spell
 spell:
-	codespell . -S "./.*" -S "./squeak_api/.*"
+	codespell . -S "./.*" -S "./squeak_api/.*" -S "*.pdf"
 
 .PHONY: check
 check:
