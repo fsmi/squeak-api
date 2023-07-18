@@ -5,6 +5,7 @@ the :code:`mutation_impl` module.
 """
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
@@ -12,7 +13,7 @@ import strawberry
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
-from .accounting import Transaction, TransactionList
+from .accounting import BillingPoint, Transaction, TransactionList
 from .auth import Credentials
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
@@ -20,14 +21,14 @@ from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        LectureInput, LectureUpdateInput, OralExam, Preview,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput,
                        WrittenExam)
-from .mutation_impl import (core_data, exam_requests, login, orders,
+from .mutation_impl import (core_data, exam_requests, finance, login, orders,
                             transactions, uploads)
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     ExamRequest, Order, RequestState, UploadStateInput)
 from .permission import Permission
-from .scalars import (AccountingPositionId, DepositId, DocumentId, ExaminerId,
-                      FacultyId, LectureId, Money, OrderId, PrinterId,
-                      RequestId, TransactionId, UploadId)
+from .scalars import (AccountingPositionId, BillingPointId, DepositId,
+                      DocumentId, ExaminerId, FacultyId, LectureId, Money,
+                      OrderId, PrinterId, RequestId, TransactionId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -159,6 +160,14 @@ PayoutRewardResult: Any = Annotated[
 PrintResult: Any = Annotated[
     Union[TransactionList, *transactions.print_errors],
     strawberry.union("PrintResult"),
+]
+CreateBillingPointResult: Any = Annotated[
+    Union[BillingPoint, *finance.create_billing_point_errors],
+    strawberry.union("CreateBillingPointResult"),
+]
+DeleteBillingPointResult: Any = Annotated[
+    Union[BillingPoint, *finance.delete_billing_point_errors],
+    strawberry.union("DeleteBillingPointResult"),
 ]
 
 
@@ -842,3 +851,37 @@ class Mutation:
             donation,
             print_frontpage,
         )
+
+    @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,
+                  impl=finance.create_billing_point)
+    def create_billing_point(
+        self,
+        accounting_position_id: AccountingPositionId,
+        timestamp: Optional[datetime.datetime] = None,
+    ) -> CreateBillingPointResult:
+        """
+        Creates a new billing point for the specified accounting position.
+        Optionally, a timestamp can be specified instead of using the current
+        time (this should not be necessary in most cases).
+
+        Returns the new billing point or an according error.
+        """
+        return finance.create_billing_point(
+            accounting_position_id, timestamp
+        )
+
+    @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,
+                  impl=finance.delete_billing_point)
+    def delete_billing_point(
+        self, info: Info[GQLContext, Any], billing_point_id: BillingPointId
+    ) -> DeleteBillingPointResult:
+        """
+        Deletes the specified billing point.
+
+        Note: It is allowed to delete a billing point which is not the newest
+        of its accounting position. Its transactions are then contained in the
+        next billing point.
+
+        Returns the deleted billing point or an according error.
+        """
+        return finance.delete_billing_point(info, billing_point_id)

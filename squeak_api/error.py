@@ -164,6 +164,7 @@ class DataKind(Enum):
     DEPOSIT = "DEPOSIT"
     PRINTER = "PRINTER"
     ACCOUNTING_POSITION = "ACCOUNTING_POSITION"
+    BILLING_POINT = "BILLING_POINT"
 
 
 class UserError(Exception):

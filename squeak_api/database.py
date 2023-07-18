@@ -58,6 +58,7 @@ order_document = Table("order_document", _metadata)
 
 # accounting and printing
 transactions = Table("transactions", _metadata)
+billing_points = Table("billing_points", _metadata)
 printers = Table("printers", _metadata)
 accounting_positions = Table("accounting_positions", _metadata)
 printer_accounting_position = Table("printer_accounting_position", _metadata)

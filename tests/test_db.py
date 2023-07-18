@@ -241,6 +241,18 @@ def create_transaction(
     }
 
 
+def create_billing_point(
+    billing_point_id: UUID,
+    accounting_position_id: UUID,
+    newest_transaction: Optional[int] = None,
+):
+    return {
+        "billing_point_id": billing_point_id,
+        "accounting_position_id": accounting_position_id,
+        "newest_transaction": newest_transaction,
+    }
+
+
 def _possible_enum_vals(enum_name: str):
     with database.connect() as con:
         return con.execute(
