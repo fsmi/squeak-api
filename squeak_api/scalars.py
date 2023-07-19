@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     PrinterId = NewType("PrinterId", UUID)
     AccountingPositionId = NewType("AccountingPositionId", UUID)
     TransactionId = NewType("TransactionId", UUID)
+    BillingPointId = NewType("BillingPointId", UUID)
     Url = NewType("Url", str)
 else:
     DocumentId = _define_id_scalar("DocumentId")
@@ -56,6 +57,7 @@ else:
     PrinterId = _define_id_scalar("PrinterId")
     AccountingPositionId = _define_id_scalar("AccountingPositionId")
     TransactionId = _define_id_scalar("TransactionId")
+    BillingPointId = _define_id_scalar("BillingPointId")
     Url = strawberry.scalar(
         NewType("Url", str),
         description="format: RFC 3986 URL",

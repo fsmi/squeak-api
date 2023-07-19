@@ -492,3 +492,33 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER transactions_update_or_delete
 	AFTER UPDATE OR DELETE ON transactions
 	EXECUTE FUNCTION transaction_updated_or_deleted();
+
+
+CREATE TABLE IF NOT EXISTS billing_points (
+	billing_point_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
+	accounting_position_id uuid REFERENCES accounting_positions NOT NULL,
+	newest_transaction int REFERENCES transactions, -- NULL if no transaction exists yet
+	timestamp timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- CREATE INDEX ON billing_points (newest_transaction);
+
+CREATE OR REPLACE FUNCTION billing_points_correct_order() RETURNS trigger AS $$
+	BEGIN
+		IF EXISTS (
+			SELECT FROM billing_points
+			WHERE billing_points.accounting_position_id = NEW.accounting_position_id AND (
+				(billing_points.timestamp < NEW.timestamp AND billing_points.newest_transaction > NEW.newest_transaction) OR
+				(billing_points.timestamp > NEW.timestamp AND billing_points.newest_transaction IS NULL) OR
+				(billing_points.timestamp > NEW.timestamp AND billing_points.newest_transaction < NEW.newest_transaction)
+			))
+		THEN
+			RAISE EXCEPTION '[billing_points_incorrect_order] Billing point with newer timestamp has older transaction.';
+		END IF;
+		RETURN NEW;
+	END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER billing_points_insert_or_update
+	AFTER INSERT OR UPDATE ON billing_points
+	EXECUTE FUNCTION billing_points_correct_order();

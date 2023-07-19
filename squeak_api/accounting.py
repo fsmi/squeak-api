@@ -21,7 +21,7 @@ from .auth import Actor
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
-from .scalars import AccountingPositionId, Money, TransactionId
+from .scalars import AccountingPositionId, BillingPointId, Money, TransactionId
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 
 # necessary to break cyclic dependency
@@ -129,6 +129,33 @@ class AccountingPosition:
     def from_db(row: Any) -> AccountingPosition:
         return AccountingPosition(
             AccountingPositionId(row.accounting_position_id), row.name
+        )
+
+
+@gql_type
+class BillingPoint:
+    """
+    Represents a point in time where the accounting of a specific accounting
+    position is done. Each billing point is associated to transactions of this
+    accounting position, starting with the previous billing point.
+    """
+
+    id: BillingPointId
+    timestamp: datetime.datetime
+
+    def __init__(
+        self,
+        id: BillingPointId,
+        timestamp: datetime.datetime,
+    ):
+        self.id = id
+        self.timestamp = timestamp
+
+    @staticmethod
+    def from_db(row: Any) -> BillingPoint:
+        return BillingPoint(
+            BillingPointId(row.billing_point_id),
+            row.timestamp,
         )
 
 
