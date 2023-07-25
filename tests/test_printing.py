@@ -95,9 +95,14 @@ def test_create_frontpage():
         )
         pikepdf.open("frontpage_2.pdf")
 
+        zero = Money(Decimal(0))
         billing = BillingInformation(datetime.now(), [
-            BillingEntry.print(Money(Decimal("1.20")), TaxType.FULL, 10, 100),
-            BillingEntry.print(Money(Decimal(0)), TaxType.REDUCED, 0, 0),
+            BillingEntry.print(
+                Money(Decimal("1.20")),
+                Money(Decimal("1.01")),
+                TaxType.FULL, 10, 100,
+            ),
+            BillingEntry.print(zero, zero, TaxType.REDUCED, 0, 0),
             BillingEntry.deposit(Money(Decimal(5)), "Lineare Algebra I"),
             BillingEntry.donation(Money(Decimal("0.4"))),
         ])

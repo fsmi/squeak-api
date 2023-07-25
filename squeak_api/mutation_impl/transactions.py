@@ -556,6 +556,7 @@ def print_documents(
                 if cfg.printing.print_billing:
                     exam_entry = BillingEntry.print(
                         exam_price,
+                        exam_transaction.net_value,
                         TaxType.REDUCED,
                         len(document_ids),
                         num_pages,

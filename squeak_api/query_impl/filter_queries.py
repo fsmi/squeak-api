@@ -424,6 +424,7 @@ def transactions_query(
                 transactions.c.public_id,
                 transactions.c.transaction_id,
                 transactions.c.value,
+                transactions.c.net_value,
                 transactions.c.taxes,
                 transactions.c.transaction_type,
                 transactions.c.user_identifier,

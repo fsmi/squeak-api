@@ -57,7 +57,7 @@ document_examiner = Table("document_examiner", _metadata)
 order_document = Table("order_document", _metadata)
 
 # accounting and printing
-transactions = Table("transactions", _metadata)
+_transactions = Table("transactions", _metadata)  # not used
 billing_points = Table("billing_points", _metadata)
 printers = Table("printers", _metadata)
 accounting_positions = Table("accounting_positions", _metadata)
@@ -76,6 +76,9 @@ deposits = Table("active_deposits", _metadata)
 
 # this is actually a view that adds the `file_exists` and `public` columns
 documents = Table("documents_unified", _metadata)
+
+# view that adds the net value of a transaction
+transactions = Table("transactions_net_val", _metadata)
 
 _engine: Engine
 _schema_initialized = False

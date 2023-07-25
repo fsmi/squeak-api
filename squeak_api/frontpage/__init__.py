@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from squeak_api.scalars import Money
 
@@ -57,15 +57,17 @@ class BillingInformation:
         Returns a dict containing an entry for each tax type where the sum is
         not zero.
         """
-        from squeak_api.accounting import calculate_net_and_tax_value
 
-        mapping: Dict[TaxType, Money] = {}
+        zero = Money(Decimal(0))
+        mapping: Dict[TaxType, Tuple[Money, Money]] = {}
         for entry in self.entries:
-            old = mapping.get(entry.tax, Money(Decimal(0)))
-            mapping[entry.tax] = old + entry.value
+            (old_val, old_net) = mapping.get(entry.tax, (zero, zero))
+            mapping[entry.tax] = (
+                old_val + entry.value, old_net + entry.net_value
+            )
         taxes = {}
-        for tax, value in mapping.items():
-            _, tax_val = calculate_net_and_tax_value(value, tax.factor())
+        for tax, (value, net_value) in mapping.items():
+            tax_val = value - net_value
             if tax_val.value != 0:
                 taxes[tax] = tax_val
         return taxes
@@ -75,6 +77,7 @@ class BillingInformation:
 class BillingEntry:
     type: EntryType
     value: Money
+    net_value: Money
     tax: TaxType
     num_documents: Optional[int]
     num_pages: Optional[int]
@@ -82,22 +85,32 @@ class BillingEntry:
 
     @staticmethod
     def print(
-        value: Money, tax: TaxType, num_documents: int, num_pages: int
+        value: Money,
+        net_value: Money,
+        tax: TaxType,
+        num_documents: int,
+        num_pages: int
     ) -> BillingEntry:
         return BillingEntry(
-            EntryType.PRINT, value, tax, num_documents, num_pages, None
+            EntryType.PRINT,
+            value,
+            net_value,
+            tax,
+            num_documents,
+            num_pages,
+            None,
         )
 
     @staticmethod
     def deposit(value: Money, lecture: str) -> BillingEntry:
         return BillingEntry(
-            EntryType.DEPOSIT, value, TaxType.NONE, None, None, lecture
+            EntryType.DEPOSIT, value, value, TaxType.NONE, None, None, lecture
         )
 
     @staticmethod
     def donation(value: Money) -> BillingEntry:
         return BillingEntry(
-            EntryType.DONATION, value, TaxType.NONE, None, None, None
+            EntryType.DONATION, value, value, TaxType.NONE, None, None, None
         )
 
 

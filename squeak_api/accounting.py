@@ -106,17 +106,6 @@ class TransactionType(Enum):
             raise ValueError(f"Invalid value: {val}")
 
 
-def calculate_net_and_tax_value(
-    value: Money, taxes: Decimal
-) -> Tuple[Money, Money]:
-    from .config import RoundingMode
-
-    net_val = value.divide_and_round_to_minor(
-        1 + taxes, RoundingMode.HALF_AWAY_FROM_ZERO
-    )
-    return net_val, value - net_val
-
-
 @gql_type
 class AccountingPosition:
     id: AccountingPositionId
@@ -228,6 +217,7 @@ class Transaction:
         id: TransactionId,
         serial_id: int,
         value: Money,
+        net_value: Money,
         taxes: int,
         transaction_type: TransactionType,
         associated_tag: Optional[str],
@@ -239,17 +229,17 @@ class Transaction:
             isinstance(id, UUID)
             and isinstance(serial_id, int)
             and isinstance(value, Money)
+            and isinstance(net_value, Money)
             and isinstance(taxes, int)
             and isinstance(transaction_type, TransactionType)
             and (not associated_tag or isinstance(associated_tag, str))
             and isinstance(timestamp, datetime.datetime)
             and (not username or isinstance(username, str))
         )
-        net_val, _ = calculate_net_and_tax_value(value, _taxes_from_db(taxes))
         self.id = id
         self.serial_id = serial_id
         self.value = value
-        self.net_value = net_val
+        self.net_value = net_value
         self.taxes = taxes
         self.transaction_type = transaction_type
         self.associated_tag = associated_tag
@@ -263,6 +253,7 @@ class Transaction:
             row.public_id,
             row.transaction_id,
             Money.from_db(row.value),
+            Money.from_db(row.net_value),
             row.taxes,
             TransactionType.from_db_str(row.transaction_type),
             row.user_identifier,
@@ -411,10 +402,6 @@ def _taxes_to_db(taxes: Decimal) -> int:
     return int((taxes * 1000).to_integral_exact())
 
 
-def _taxes_from_db(taxes: int) -> Decimal:
-    return Decimal(taxes) / 1000
-
-
 def _record_transaction_impl(
     connection: Connection,
     value: Money,
@@ -449,6 +436,7 @@ def _record_transaction_impl(
         transactions.c.transaction_id,
         transactions.c.public_id,
         transactions.c.value,
+        transactions.c.net_value,
         transactions.c.taxes,
         transactions.c.transaction_type,
         transactions.c.user_identifier,
@@ -504,6 +492,7 @@ def undo_transaction(
         select(
             transactions.c.transaction_id,
             transactions.c.value,
+            transactions.c.net_value,
             transactions.c.taxes,
             transactions.c.transaction_type,
             transactions.c.accounting_position_id,

@@ -36,6 +36,14 @@ CREATE VIEW upload_lecture AS
     JOIN document_lecture USING(document_id);
 
 
+CREATE VIEW transactions_net_val AS
+    SELECT CAST(
+        ROUND( CAST( 1000 * value AS decimal(12, 3) ) / (1000 + taxes) )
+        AS int
+    ) AS net_value, *
+    FROM transactions;
+
+
 -- utility function to simplify finding the transactions that belong to a billing point
 -- Note: Mapping the transactiosn for all billing points with a view could be expensive
 -- if not done well, so we avoid that.
