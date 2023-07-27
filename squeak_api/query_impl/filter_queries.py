@@ -1,5 +1,6 @@
 import datetime
-from typing import Any, Iterable, List, Optional, Tuple
+from decimal import Decimal
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
                         text)
@@ -7,7 +8,8 @@ from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import database
-from squeak_api.accounting import Transaction, TransactionCursor
+from squeak_api.accounting import (Transaction, TransactionCursor,
+                                   TransactionSummary, TransactionType)
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
@@ -21,7 +23,7 @@ from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
                               OrderCursor, UploadCursor)
 from squeak_api.permission import Permission
-from squeak_api.scalars import Cursor, CursorKind
+from squeak_api.scalars import Cursor, CursorKind, Money
 from squeak_api.utils.db_filters import conjunction
 from squeak_api.utils.mask_errors import ExplicitError
 
@@ -450,3 +452,48 @@ def transactions_query(
             cursor = Cursor(CursorKind.TRANSACTION, last.timestamp, last.id)
 
     return TransactionCursor(result, cursor, count)
+
+
+def transactions_summary(
+    filters: List[TransactionFilter]
+) -> TransactionSummary:
+    condition = conjunction(f.transform() for f in filters)
+
+    with database.connect() as connection:
+        stmt = (
+            select(
+                func.sum(transactions.c.value),
+                func.sum(transactions.c.net_value),
+                transactions.c.taxes,
+                transactions.c.transaction_type,
+            )
+            .select_from(transactions)
+            .where(condition)
+            .group_by(transactions.c.taxes, transactions.c.transaction_type)
+        )
+        result = connection.execute(stmt)
+
+        zero = Money(Decimal(0))
+        total_value = zero
+        values_per_type: Dict[TransactionType, Tuple[Money, Money]] = {}
+        # note: we can not just hardcode two kinds of taxes, since it is
+        # possible that the tax value has changed between transactions
+        tax_values: Dict[int, Money] = {}
+        for val_db, net_val_db, taxes, type_str in result:
+            val = Money.from_db(val_db)
+            net_val = Money.from_db(net_val_db)
+
+            # update total value and values for this type of transaction
+            total_value += val
+            type = TransactionType.from_db_str(type_str)
+            (old_val, old_net) = values_per_type.get(type, (zero, zero))
+            values_per_type[type] = (old_val + val, old_net + net_val)
+
+            # update tax value
+            tax_values[taxes] = tax_values.get(taxes, zero) + (val - net_val)
+
+    return TransactionSummary(
+        total_value,
+        tax_values.items(),
+        ((t, v, n) for t, (v, n) in values_per_type.items()),
+    )

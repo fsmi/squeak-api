@@ -6,7 +6,8 @@ from sqlalchemy import func, select  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg, database, metadata
-from .accounting import AccountingPosition, TransactionCursor
+from .accounting import (AccountingPosition, TransactionCursor,
+                         TransactionSummary)
 from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
@@ -399,6 +400,17 @@ class Query:
         results.
         """
         return filter_queries.transactions_query(filters, cursor, count)
+
+    @gql_field(perm=Permission.QUERY_FINANCE_DATA)
+    def transactions_summary(
+        self, filters: List[TransactionFilter]
+    ) -> TransactionSummary:
+        """
+        Returns a financial summary of the transactions that satisfy every
+        specified filter. The summary includes gross (brutto) as well as net
+        (netto) values for each transaction type, as well as all applied taxes.
+        """
+        return filter_queries.transactions_summary(filters)
 
 
 schema = strawberry.Schema(

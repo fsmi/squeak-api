@@ -45,7 +45,7 @@ def _restrict(
     return list(map(mapping, input))
 
 
-@pytest.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="function", autouse=True)
 @setup_db(dbname="test_finance_queries")
 def setup_data():
     with database.connect() as con:
@@ -74,19 +74,6 @@ def _accounting_positions_query():
     )
 
 
-def test_accounting_positions():
-    result = _accounting_positions_query()
-    acc_positions = result.data["accountingPositions"]
-    expected = [
-        {"id": str(ACC_POS_0), "name": "pos0"},
-        {"id": str(ACC_POS_1), "name": "pos1"},
-    ]
-    assert (
-        acc_positions == expected
-        or acc_positions == [expected[1], expected[0]]
-    )
-
-
 def _transaction_filter_query(
     filter: str,
     count: int = 10,
@@ -111,6 +98,40 @@ def _transaction_filter_query(
         query,
         context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
     )
+
+
+def _transaction_summary_query(filter: str):
+    query = f"""
+        {{
+            transactionsSummary(
+                filters: [{filter}]
+            ) {{
+                totalValue
+                perTax {{
+                    taxes
+                    value
+                }}
+                perType {{
+                    transactionType
+                    value
+                    netValue
+                }}
+            }}
+        }}
+        """
+    result = schema.execute_sync(
+        query,
+        context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
+    ).data["transactionsSummary"]
+
+    # transform in dict that is easier to compare
+    result_dict = {"totalValue": result["totalValue"]}
+    result_dict.update((d["taxes"], d["value"]) for d in result["perTax"])
+    result_dict.update(
+        (d["transactionType"], (d["value"], d["netValue"]))
+        for d in result["perType"]
+    )
+    return result_dict
 
 
 def _create_billing_point_query(
@@ -163,7 +184,25 @@ async def _delete_billing_point_query(billing_point_id: UUID):
     )
 
 
-async def test_transaction_query():
+def _money_val(input: str | int) -> int:
+    return Money(Decimal(input)).serialize()
+
+
+async def test_accounting_positions_and_transactions():
+    # test accounting positions (we combine this in one test
+    # since the test database is created per function)
+    result = _accounting_positions_query()
+    acc_positions = result.data["accountingPositions"]
+    expected = [
+        {"id": str(ACC_POS_0), "name": "pos0"},
+        {"id": str(ACC_POS_1), "name": "pos1"},
+    ]
+    assert (
+        acc_positions == expected
+        or acc_positions == [expected[1], expected[0]]
+    )
+
+    # test transaction query
     with override_config(
         {
             "accounting.reduced_tax": Decimal("0.1"),
@@ -364,7 +403,7 @@ async def test_transaction_query():
     assert t_cursor["totalAvailable"] == 3
 
     result = _transaction_filter_query(
-        f'{{valueLessEqual: "{Money(Decimal(-1)).serialize()}"}}'
+        f'{{valueLessEqual: "{_money_val(-1)}"}}'
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
@@ -374,7 +413,7 @@ async def test_transaction_query():
     assert t_cursor["totalAvailable"] == 1
 
     result = _transaction_filter_query(
-        f'{{valueGreaterEqual: "{Money(Decimal(-1)).serialize()}"}}'
+        f'{{valueGreaterEqual: "{_money_val(-1)}"}}'
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
@@ -402,3 +441,82 @@ async def test_transaction_query():
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
+
+
+def test_transaction_summary_query():
+    with override_config(
+        {
+            "accounting.reduced_tax": Decimal("0.1"),
+            "accounting.full_tax": Decimal("0.2"),
+        }
+    ), database.connect() as con:
+        record_transaction(
+            con,
+            Money(Decimal("1.50")),
+            TransactionType.EXAM_PRINTED,
+            ACC_POS_0,
+            user,
+        ).id
+        con.commit()
+
+        time.sleep(0.01)
+        result = _create_billing_point_query(ACC_POS_0)
+        assert result.errors is None
+        bp = result.data["createBillingPoint"]["id"]
+
+        time.sleep(0.01)
+        record_transaction(
+            con,
+            Money(Decimal(5)),
+            TransactionType.DEPOSIT_TAKEN,
+            ACC_POS_0,
+            user,
+        ).id
+        con.commit()
+        time.sleep(0.01)
+        record_transaction(
+            con,
+            Money(Decimal(-1)),
+            TransactionType.REWARD,
+            ACC_POS_0,
+            user_abc,
+            associated_tag="tag",
+        ).id
+        con.commit()
+
+    result = _transaction_summary_query(
+        f'{{accountingPositions: ["{ACC_POS_0}"]}}'
+    )
+    assert result["totalValue"] == _money_val("5.50")
+    assert result[100] == _money_val("0.05")
+    assert result["EXAM_PRINTED"] == (_money_val("1.50"), _money_val("1.36"))
+    assert result["DEPOSIT_TAKEN"] == (_money_val(5), _money_val(5))
+    assert result["REWARD"] == (_money_val(-1), _money_val("-0.91"))
+
+    result = _transaction_summary_query(f'{{billingPoint: "{bp}"}}')
+    assert result["totalValue"] == _money_val("1.50")
+    assert result[100] == _money_val("0.14")
+    assert result["EXAM_PRINTED"] == (_money_val("1.50"), _money_val("1.36"))
+    assert "DEPOSIT_TAKEN" not in result
+    assert "REWARD" not in result
+
+    # let's get more mean and use different taxes
+    with override_config(
+        "accounting.reduced_tax", Decimal("0.25")
+    ), database.connect() as con:
+        record_transaction(
+            con,
+            Money(Decimal("2.50")),
+            TransactionType.EXAM_PRINTED,
+            ACC_POS_0,
+            user,
+        ).id
+        con.commit()
+
+    result = _transaction_summary_query('{valueGreaterEqual: 0}')
+    assert result["totalValue"] == _money_val(9)
+    assert result[100] == _money_val("0.14")
+    assert result[250] == _money_val("0.50")
+    assert result["EXAM_PRINTED"] == (_money_val(4), _money_val("3.36"))
+    assert result["DEPOSIT_TAKEN"] == (_money_val(5), _money_val(5))
+    assert "REWARD" not in result

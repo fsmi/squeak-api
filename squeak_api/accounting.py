@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, select  # type: ignore[import]
@@ -293,6 +293,56 @@ class TransactionCursor:
         self.results = results
         self.cursor = cursor
         self.total_available = total_available
+
+
+@gql_type
+class TransactionSummary:
+    total_value: Money = gql_field(
+        """Total (gross/brutto) value of included transactions."""
+    )
+    per_tax: List[ValueForTaxes] = gql_field(
+        """Summed tax values for included transactions, per tax."""
+    )
+    per_type: List[ValueForType] = gql_field(
+        """Summed values per type of transaction."""
+    )
+
+    def __init__(
+        self,
+        total_value: Money,
+        taxes: Iterable[Tuple[int, Money]],
+        types: Iterable[Tuple[TransactionType, Money, Money]],
+    ):
+        self.total_value = total_value
+        self.per_tax = [ValueForTaxes(t, v) for t, v in taxes if v.value != 0]
+        self.per_type = [ValueForType(t, v, n) for t, v, n in types]
+
+
+@gql_type
+class ValueForTaxes:
+    taxes: int
+    value: Money
+
+    def __init__(self, taxes: int, value: Money):
+        self.taxes = taxes
+        self.value = value
+
+
+@gql_type
+class ValueForType:
+    transaction_type: TransactionType
+    value: Money
+    net_value: Money
+
+    def __init__(
+        self,
+        transaction_type: TransactionType,
+        value: Money,
+        net_value: Money
+    ):
+        self.transaction_type = transaction_type
+        self.value = value
+        self.net_value = net_value
 
 
 class UndoOperation(Enum):
