@@ -111,6 +111,16 @@ class AccountingPosition:
     id: AccountingPositionId
     name: str
 
+    @gql_field
+    async def billing_points(
+        self, info: Info[GQLContext, Any]
+    ) -> List[BillingPoint]:
+        """All billing points of this accounting position (newest first)."""
+
+        return await info.context.billing_points_of_accounting_position.load(
+            self.id
+        )
+
     def __init__(self, id: AccountingPositionId, name: str):
         self.id = id
         self.name = name

@@ -59,16 +59,19 @@ def setup_data():
         con.commit()
 
 
-def _accounting_positions_query():
+async def _accounting_positions_query():
     query = """
         {
             accountingPositions {
                 id
                 name
+                billingPoints {
+                    id
+                }
             }
         }
         """
-    return schema.execute_sync(
+    return await schema.execute(
         query,
         context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
     )
@@ -189,13 +192,32 @@ def _money_val(input: str | int) -> int:
 
 
 async def test_accounting_positions_and_transactions():
+    # create some billing points
+    result = _create_billing_point_query(ACC_POS_1)
+    assert result.errors is None
+    bp_0 = result.data["createBillingPoint"]["id"]
+    time.sleep(0.01)
+    result = _create_billing_point_query(ACC_POS_1)
+    assert result.errors is None
+    bp_1 = result.data["createBillingPoint"]["id"]
+    new_id = uuid.uuid4()
+    result = _create_billing_point_query(new_id)
+    error = result.data["createBillingPoint"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["dataKind"] == "ACCOUNTING_POSITION"
+    assert error["invalidId"] == str(new_id)
+
     # test accounting positions (we combine this in one test
     # since the test database is created per function)
-    result = _accounting_positions_query()
+    result = await _accounting_positions_query()
     acc_positions = result.data["accountingPositions"]
     expected = [
-        {"id": str(ACC_POS_0), "name": "pos0"},
-        {"id": str(ACC_POS_1), "name": "pos1"},
+        {"id": str(ACC_POS_0), "name": "pos0", "billingPoints": []},
+        {
+            "id": str(ACC_POS_1),
+            "name": "pos1",
+            "billingPoints": [{"id": str(bp_1)}, {"id": str(bp_0)}],
+        },
     ]
     assert (
         acc_positions == expected
@@ -209,20 +231,6 @@ async def test_accounting_positions_and_transactions():
             "accounting.full_tax": Decimal("0.2"),
         }
     ), database.connect() as con:
-        result = _create_billing_point_query(ACC_POS_1)
-        assert result.errors is None
-        bp_0 = result.data["createBillingPoint"]["id"]
-        result = _create_billing_point_query(ACC_POS_1)
-        assert result.errors is None
-        bp_1 = result.data["createBillingPoint"]["id"]
-
-        new_id = uuid.uuid4()
-        result = _create_billing_point_query(new_id)
-        error = result.data["createBillingPoint"]
-        assert error["errorCode"] == "INVALID_ID"
-        assert error["dataKind"] == "ACCOUNTING_POSITION"
-        assert error["invalidId"] == str(new_id)
-
         # establish order: transaction result is sorted by timestamp
         time.sleep(0.01)
         TRANSACTION_0 = record_transaction(

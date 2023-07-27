@@ -9,19 +9,22 @@ from starlette.websockets import WebSocket
 from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 
-from . import (Deposit, DepositId, Document, DocumentId, Examiner, Faculty,
-               Lecture, LectureId, OrderId, RequestId, UploadId, cfg, database)
-from .accounting import AccountingPosition
+from . import cfg, database
+from .accounting import AccountingPosition, BillingPoint
 from .auth import Actor, User
-from .document import DocumentType
+from .document import Document, DocumentType, Examiner, Faculty, Lecture
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_accounting_position_of_transaction,
-                      load_aliases_of_lecture, load_deposit_of_upload,
-                      load_document_of_request, load_document_of_upload,
-                      load_documents_of_order, load_examiners_of_document,
-                      load_examiners_of_order, load_faculty_of_lecture,
-                      load_lectures_of_deposit, load_lectures_of_document,
-                      load_lectures_of_order)
+                      load_aliases_of_lecture,
+                      load_billing_points_of_accounting_position,
+                      load_deposit_of_upload, load_document_of_request,
+                      load_document_of_upload, load_documents_of_order,
+                      load_examiners_of_document, load_examiners_of_order,
+                      load_faculty_of_lecture, load_lectures_of_deposit,
+                      load_lectures_of_document, load_lectures_of_order)
+from .order import Deposit
+from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
+                      OrderId, RequestId, UploadId)
 
 
 @dataclass
@@ -48,6 +51,9 @@ class GQLContext:
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
     reward_available_for_upload: DataLoader[UploadId, bool]
     accounting_position_of_transaction: DataLoader[int, AccountingPosition]
+    billing_points_of_accounting_position: DataLoader[
+        AccountingPositionId, List[BillingPoint]
+    ]
 
 
 def create_context(actor: Actor) -> GQLContext:
@@ -67,6 +73,9 @@ def create_context(actor: Actor) -> GQLContext:
     deposit_of_upload = DataLoader(load_fn=load_deposit_of_upload)
     accounting_position_of_transaction = DataLoader(
         load_fn=load_accounting_position_of_transaction
+    )
+    billing_points_of_accounting_position = DataLoader(
+        load_fn=load_billing_points_of_accounting_position
     )
 
     # the faculty of a document is not stored separately
@@ -124,6 +133,7 @@ def create_context(actor: Actor) -> GQLContext:
         deposit_of_upload,
         reward_available_for_upload,
         accounting_position_of_transaction,
+        billing_points_of_accounting_position,
     )
 
 

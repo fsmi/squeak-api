@@ -14,10 +14,10 @@ from squeak_api.accounting import (AccountingPosition, Transaction,
 from squeak_api.auth import Actor
 from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext
-from squeak_api.database import (accounting_positions, deposit_lecture,
-                                 deposits, document_examiner, document_lecture,
-                                 documents, exam_requests, examiners,
-                                 faculties, lecture_alias, lectures,
+from squeak_api.database import (accounting_positions, billing_points,
+                                 deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, exam_requests,
+                                 examiners, faculties, lecture_alias, lectures,
                                  order_document, orders, transactions, uploads)
 from squeak_api.document import (Document, DocumentType, Examiner, Faculty,
                                  Lecture, OralExam, WrittenExam)
@@ -25,6 +25,7 @@ from squeak_api.error import UserError
 from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_accounting_position_of_transaction,
                                 load_aliases_of_lecture,
+                                load_billing_points_of_accounting_position,
                                 load_deposit_of_upload,
                                 load_document_of_request,
                                 load_document_of_upload,
@@ -42,9 +43,10 @@ from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DocumentId
 
-from .test_db import (create_deposit, create_document, create_examiner,
-                      create_lecture, create_order, create_request,
-                      create_transaction, create_upload, setup_db)
+from .test_db import (create_billing_point, create_deposit, create_document,
+                      create_examiner, create_lecture, create_order,
+                      create_request, create_transaction, create_upload,
+                      setup_db)
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
 
@@ -69,6 +71,8 @@ REQUEST_0 = uuid.uuid4()
 REQUEST_1 = uuid.uuid4()
 ACC_POS_0 = uuid.uuid4()
 ACC_POS_1 = uuid.uuid4()
+BP_0 = uuid.uuid4()
+BP_1 = uuid.uuid4()
 ORDER_X = uuid.uuid4()
 
 
@@ -160,6 +164,13 @@ def setup_data():
             [
                 create_transaction(ACC_POS_0),
                 create_transaction(ACC_POS_1),
+            ],
+        )
+        con.execute(
+            billing_points.insert(),
+            [
+                create_billing_point(BP_0, ACC_POS_0),
+                create_billing_point(BP_1, ACC_POS_0),
             ],
         )
         con.execute(
@@ -438,6 +449,20 @@ async def test_load_accounting_position_of_transaction():
 
 
 @pytest.mark.asyncio
+async def test_load_billing_points_of_accounting_position():
+    bp_points_list = await load_billing_points_of_accounting_position(
+        [ACC_POS_0, ACC_POS_1]
+    )
+    assert len(bp_points_list) == 2
+    assert set(bp.id for bp in bp_points_list[0]) == {BP_0, BP_1}
+
+    bp_points_list = await load_billing_points_of_accounting_position(
+        [ACC_POS_1]
+    )
+    bp_points_list == [[]]
+
+
+@pytest.mark.asyncio
 async def test_document_validated():
     @strawberry.type
     class Query:
@@ -503,7 +528,7 @@ async def test_gql_query():
                     con,
                     Money(Decimal(1)),
                     TransactionType.EXAM_PRINTED,
-                    ACC_POS_0,
+                    ACC_POS_1,
                     Actor(None),
                 )
                 con.commit()
@@ -566,6 +591,9 @@ async def test_gql_query():
             transaction {
                 accountingPosition {
                     id
+                    billingPoints {
+                        id
+                    }
                 }
             }
         }
@@ -617,5 +645,5 @@ async def test_gql_query():
             "document": {"id": str(DOCUMENT_1)},
         }
         assert result["transaction"] == {
-            "accountingPosition": {"id": str(ACC_POS_0)},
+            "accountingPosition": {"id": str(ACC_POS_1), "billingPoints": []},
         }

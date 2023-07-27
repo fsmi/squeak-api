@@ -9,16 +9,19 @@ from uuid import UUID
 from sqlalchemy import func, select  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
-from . import (DepositId, DocumentId, Examiner, ExaminerId, Faculty, Lecture,
-               LectureId, OrderId, RequestId, UploadId, database)
-from .accounting import AccountingPosition
-from .database import (accounting_positions, deposit_lecture, deposits,
-                       document_examiner, document_lecture, documents,
-                       exam_requests, examiners, faculties, lecture_alias,
-                       lectures, order_document, order_examiner, order_lecture,
-                       transactions, uploads)
-from .document import Document, document_from_db_values
+from . import database
+from .accounting import AccountingPosition, BillingPoint
+from .database import (accounting_positions, billing_points, deposit_lecture,
+                       deposits, document_examiner, document_lecture,
+                       documents, exam_requests, examiners, faculties,
+                       lecture_alias, lectures, order_document, order_examiner,
+                       order_lecture, transactions, uploads)
+from .document import (Document, Examiner, Faculty, Lecture,
+                       document_from_db_values)
 from .order import Deposit
+from .scalars import (AccountingPositionId, BillingPointId, DepositId,
+                      DocumentId, ExaminerId, LectureId, OrderId, RequestId,
+                      UploadId)
 from .utils.general import none_if_empty
 
 
@@ -436,3 +439,33 @@ async def calculate_num_documents_and_pages_of_order(
             mapping[order_id] = (count, num_pages)
 
     return [mapping[id] for id in keys]
+
+
+async def load_billing_points_of_accounting_position(
+    keys: List[AccountingPositionId]
+) -> List[List[BillingPoint]]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                billing_points.c.accounting_position_id,
+                func.array_agg(billing_points.c.billing_point_id),
+                func.array_agg(billing_points.c.timestamp),
+            )
+            .select_from(billing_points)
+            .where(billing_points.c.accounting_position_id.in_(keys))
+            .group_by(billing_points.c.accounting_position_id)
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for a_id, bp_ids, timestamps in result:
+            bp_list = [
+                BillingPoint(BillingPointId(bp_id), timestamp)
+                for bp_id, (timestamp,) in _into_tuples(bp_ids, timestamps)
+            ]
+            # we can't sort in the SQL query because of the group by
+            mapping[a_id] = sorted(
+                bp_list, key=lambda bp: bp.timestamp, reverse=True
+            )
+
+    return [(mapping.get(id) or []) for id in keys]
