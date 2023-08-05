@@ -286,9 +286,35 @@ def uploads_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> UploadCursor:
+    from squeak_api import cfg
+
     # never return more than 100, but add lookahead of 1 for pagination
     limit = min(count, 100) + 1
     clauses = [f.transform() for f in filters]
+    for f in filters:
+        if f.reward_available is not None:
+            # At this point, things get complicated.
+            # It is not enough to check the `reward_available` column since the
+            # result must also be correct with regards to the reward policy.
+            # To get a sub-query with reasonable performance, we need to input
+            # all available clauses. We can do this only here since all filters
+            # are needed.
+            pre_filter = conjunction(
+                # restrict to filters that affect only the upload, so that they
+                # don't interfere with the query used by the reward policy
+                [f.transform() for f in filters if f.applies_only_to_upload()]
+                + [uploads_unified.c.reward_available]
+            )
+            uploads_with_reward_available = (
+                cfg.rewards.reward_policy.uploads_with_reward_available_stmt(
+                    # input available clauses to avoid scanning the whole table
+                    pre_filter
+                )
+            )
+            clauses.append(
+                uploads_unified.c.upload_id.in_(uploads_with_reward_available)
+                == f.reward_available
+            )
 
     if cursor is not None:
         clauses.append(

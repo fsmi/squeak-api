@@ -10,12 +10,15 @@ from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures,
                                  uploads)
 from squeak_api.document import DocumentType
+from squeak_api.permission import Permission
 from squeak_api.rewards.first_n_uploads import FirstNUploads
 from squeak_api.scalars import Money
 from tests.utils.config import override_config
 
+from .schematest import schema
 from .test_db import (create_document, create_examiner, create_lecture,
                       create_upload, setup_db)
+from .utils.auth import context_with_permissions
 
 FACULTY_0 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
@@ -92,8 +95,8 @@ def setup_data():
             uploads.insert(),
             [
                 create_upload(UPLOAD_0, DOCUMENT_0),
-                create_upload(UPLOAD_1, DOCUMENT_3),
-                create_upload(UPLOAD_2, DOCUMENT_1, created=_future(days=-4)),
+                create_upload(UPLOAD_1, DOCUMENT_3, created=_future(days=-1)),
+                create_upload(UPLOAD_2, DOCUMENT_1, created=_future(days=-3)),
                 create_upload(UPLOAD_3, DOCUMENT_6, created=_future(days=-4)),
             ]
         )
@@ -205,7 +208,75 @@ def test_reward_available():
         assert reward_available == [True, True, True, True]
 
 
-def test_reward_value():
+def _upload_filter_query(
+    filter: str,
+    permission=Permission.QUERY_UPLOADS,
+):
+    query = f"""
+        {{
+            uploads(filters: [{filter}]) {{
+                results {{ id }}
+            }}
+        }}
+        """
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission),
+    ).data["uploads"]["results"]
+
+
+@pytest.mark.asyncio
+async def test_reward_filter():
+    with setup_config(1, False):
+        result = _upload_filter_query("{rewardAvailable: true}")
+        assert result == [{"id": str(UPLOAD_3)}]
+        result = _upload_filter_query("{rewardAvailable: false}")
+        assert result == [
+            {"id": str(UPLOAD_0)},
+            {"id": str(UPLOAD_1)},
+            {"id": str(UPLOAD_2)},
+        ]
+        # check that document filter does not interfere with the results
+        result = _upload_filter_query(
+            "{rewardAvailable: true}, {document: {public: false}}"
+        )
+        assert result == []
+    with setup_config(1):
+        result = _upload_filter_query("{rewardAvailable: true}")
+        assert result == [
+            {"id": str(UPLOAD_1)},
+            {"id": str(UPLOAD_3)},
+        ]
+        result = _upload_filter_query("{rewardAvailable: false}")
+        assert result == [
+            {"id": str(UPLOAD_0)},
+            {"id": str(UPLOAD_2)},
+        ]
+    with setup_config(2, False):
+        result = _upload_filter_query("{rewardAvailable: true}")
+        assert result == [
+            {"id": str(UPLOAD_2)},
+            {"id": str(UPLOAD_3)},
+        ]
+        result = _upload_filter_query("{rewardAvailable: false}")
+        assert result == [
+            {"id": str(UPLOAD_0)},
+            {"id": str(UPLOAD_1)},
+        ]
+    with setup_config(2):
+        result = _upload_filter_query("{rewardAvailable: true}")
+        assert result == [
+            {"id": str(UPLOAD_0)},
+            {"id": str(UPLOAD_1)},
+            {"id": str(UPLOAD_2)},
+            {"id": str(UPLOAD_3)},
+        ]
+        result = _upload_filter_query("{rewardAvailable: false}")
+        assert result == []
+
+
+@pytest.mark.asyncio
+async def test_reward_value():
     with setup_config(1), database.connect() as conn:
         value = cfg.rewards.reward_policy.reward_value(conn, UPLOAD_0)
         assert value == Money(Decimal(1))

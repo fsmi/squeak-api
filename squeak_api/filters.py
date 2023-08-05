@@ -559,10 +559,19 @@ class UploadFilter:
         self.reward_available = reward_available
         self.document = document
 
+    def applies_only_to_upload(self) -> bool:
+        """Returns true if the filter requires only `uploads_unified`"""
+
+        return self.document is None
+
     def transform(self) -> Any:
         document_filter = None
         if self.document is not None:
             document_filter = FilterClause(self.document.transform())
+        reward_available_dummy = None
+        if self.reward_available is not None:
+            # creating an empty filter would raise an error
+            reward_available_dummy = FilterClause(True)
         return createFilter(
             matchingClause(uploads_unified.c.user_identifier, self.tag),
             comparisonClause(
@@ -591,11 +600,7 @@ class UploadFilter:
                 self.deposit_available,
                 FilterOperator.EQUAL,
             ),
-            comparisonClause(
-                uploads_unified.c.reward_available,
-                self.reward_available,
-                FilterOperator.EQUAL,
-            ),
+            reward_available_dummy,
             document_filter,
         )
 

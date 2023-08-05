@@ -17,7 +17,7 @@ from squeak_api.database import (accounting_positions, all_deposits,
 from squeak_api.error import DataKind
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
-from squeak_api.rewards import UploadRewardPolicy
+from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DepositId, LectureId, Money
 
 from .schematest import schema
@@ -795,13 +795,7 @@ async def reward_query(upload_id, force=False, pos=ACCOUNTING_POSITION):
     return await schema.execute(query, context_value=_context())
 
 
-class RewardTestPolicy(UploadRewardPolicy):
-    def __init__(self, config):
-        pass
-
-    def rewards_for_lectures(self, connection, lecture_ids):
-        pass
-
+class RewardTestPolicy(NoRewards):
     def reward_available(self, connection, upload_ids):
         return [u_id != UPLOAD_2 for u_id in upload_ids]
 
