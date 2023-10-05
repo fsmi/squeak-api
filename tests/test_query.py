@@ -883,6 +883,7 @@ def test_documents_metadata():
     with override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_prefix": "_meta_",
+        "documents.metadata_require_description": False,
     }):
         result = _document_filter_query('{metadataHasKey: "date"}')
         d_cursor = result.data["documents"]

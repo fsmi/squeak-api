@@ -229,13 +229,16 @@ def setup_metadata_def(second_key=False):
         def parameter_definitions(self):
             defs = [
                 MetaDefinition(
-                    "test_key", False, parse_meta_type("Tuple[str, int]")
+                    "test_key",
+                    False,
+                    parse_meta_type("Tuple[str, int]"),
+                    "just a test",
                 ),
-                MetaDefinition("optional", True, parse_meta_type("str"))
+                MetaDefinition("optional", True, parse_meta_type("str"), "opt")
             ]
             if second_key:
                 defs.append(MetaDefinition(
-                    "other_key", False, parse_meta_type("str")
+                    "other_key", False, parse_meta_type("str"), "one more"
                 ))
             return {DocumentType.ORAL_EXAM: defs}
 

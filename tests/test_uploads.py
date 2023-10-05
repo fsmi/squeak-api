@@ -555,6 +555,7 @@ def test_create_upload_metadata(graphql_client):
     with setup_config(), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = upload_query_by_tag(
@@ -1010,6 +1011,7 @@ def test_update_data_metadata(graphql_client):
     with setup_config(True), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": True,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = update_data_query(
@@ -1389,6 +1391,7 @@ def test_create_preview(graphql_client):
     with setup_config(), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = _preview_query(

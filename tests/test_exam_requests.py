@@ -384,6 +384,7 @@ def test_create_request_metadata(graphql_client):
     with setup_config(), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = _create_request_query(

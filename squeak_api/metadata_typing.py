@@ -213,13 +213,15 @@ def _parse_parameters_from_lines(
 
 
 def parse_parameter_definition(line: str) -> MetaDefinition:
+    parsing_error = MetaTypeParsingError(
+        "line format '[?] KEY = TYPE [\"DESCRIPTION\"]'",
+        line,
+        "Error parsing parameter definition.",
+    )
+
     split = line.strip().split("=")
     if len(split) != 2:
-        raise MetaTypeParsingError(
-            "line format '[?] KEY = TYPE'",
-            line,
-            "Error parsing parameter definition.",
-        )
+        raise parsing_error
 
     optional = False
     key = split[0].replace(" ", "")
@@ -230,8 +232,19 @@ def parse_parameter_definition(line: str) -> MetaDefinition:
         raise MetaTypeParsingError(
             "key must be a valid python identifier", key, "Error parsing key."
         )
-    type = parse_meta_type(split[1])
-    return MetaDefinition(key, optional, type)
+
+    if '"' in split[1]:
+        # the definition includes a description
+        type_and_description = split[1].strip().split('"')
+        if len(type_and_description) != 3:
+            raise parsing_error
+        type = parse_meta_type(type_and_description[0])
+        description = type_and_description[1].strip()
+    else:
+        type = parse_meta_type(split[1])
+        description = ""
+
+    return MetaDefinition(key, optional, type, description)
 
 
 def parse_meta_type(input: str) -> MetaType:

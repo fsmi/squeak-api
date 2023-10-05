@@ -163,6 +163,12 @@ class MetaDefinition:
     optional: bool = gql_field(
         """If true, no value needs to be provided for this key."""
     )
+    description: str = gql_field(
+        """
+        Description of the meaning of this metadatum. Can be used as
+        placeholder in the UI if the client has no own description text.
+        """
+    )
 
     def __str__(self) -> str:
         type_str = self.type.gql_format()
@@ -196,10 +202,17 @@ class MetaDefinition:
 
         return self.type.gql_format()
 
-    def __init__(self, key: str, optional: bool, type: MetaType):
+    def __init__(
+        self,
+        key: str,
+        optional: bool,
+        type: MetaType,
+        description: str = "",
+    ):
         self.key = key
         self.optional = optional
         self.type = type
+        self.description = description
 
 
 @gql_type

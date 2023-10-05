@@ -435,6 +435,7 @@ class DocumentsConfig:
         allowed_upload_types: List[DocumentType],
         allowed_exam_request_types: List[DocumentType],
         metadata_opt_out_allowed: bool,
+        metadata_require_description: bool,
         metadata_handler: MetadataHandler,
         metadata_prefix: str,
         metadata_value_max_size: int,
@@ -443,6 +444,7 @@ class DocumentsConfig:
         self.allowed_upload_types = allowed_upload_types
         self.allowed_exam_request_types = allowed_exam_request_types
         self.metadata_opt_out_allowed = metadata_opt_out_allowed
+        self.metadata_require_description = metadata_require_description
 
         # not exposed through GQL:
         self.metadata_handler = metadata_handler
@@ -456,10 +458,18 @@ class DocumentsConfig:
         self.metadata_defs: Dict[DocumentType, Dict[str, MetaDefinition]] = {
             d_type: {d.key: d for d in list} for d_type, list in defs.items()
         }
-        # check consistency between different document types
+        # check consistency between different document types and whether
+        # descriptions are present
         all_keys: Set[str] = set()
         for param_def in self.metadata_defs.values():
             all_keys.update(param_def)
+            if self.metadata_require_description:
+                for key, meta_datum in param_def.items():
+                    if meta_datum.description.strip() == "":
+                        raise ValueError(
+                            f'No description for metadata key "{key}", but '
+                            "the config requires a description for each key!"
+                        )
         for key in all_keys:
             type = None
             for param_def in self.metadata_defs.values():
@@ -499,6 +509,10 @@ class DocumentsConfig:
             bool_from_str(
                 s["metadata-opt-out-allowed"], "documents",
                 "metadata-opt-out-allowed",
+            ),
+            bool_from_str(
+                s["metadata-require-description"], "documents",
+                "metadata-require-description",
             ),
             metadata_handler,
             s["metadata-db-prefix"],

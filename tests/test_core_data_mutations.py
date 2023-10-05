@@ -1122,6 +1122,7 @@ async def test_create_document_metadata(graphql_client):
     with setup_config(), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = _create_document_query(
@@ -1487,6 +1488,7 @@ async def test_update_document_data_metadata():
     with setup_config(setup_file=True), override_config({
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
         "documents.metadata_value_max_size": 256,
     }):
         response = await _update_document_data_query(
@@ -1663,6 +1665,7 @@ async def test_update_document_data_new_file(graphql_client):
     with setup_config(setup_file=True), override_config({
         "documents.metadata_handler": MetadataUpdateTest(defs),
         "documents.metadata_opt_out_allowed": False,
+        "documents.metadata_require_description": False,
     }):
         response = _create_document_query(
             graphql_client, [LECTURE_0], [EXAMINER_0], filepath=MINIMAL_PDF
@@ -1759,6 +1762,7 @@ def test_update_document_file(graphql_client):
         "files.max_size": 100000,
         "documents.metadata_handler": MetadataTestHandler(defs),
         "documents.metadata_opt_out_allowed": True,
+        "documents.metadata_require_description": False,
     }):
         assert _file_is_processed_pdf()
         response = _update_file_query(graphql_client, DOCUMENT_0, MINIMAL_PDF)

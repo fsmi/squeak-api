@@ -226,17 +226,24 @@ def test_meta_parse_parameter():
     assert definition.key == "key"
     assert not definition.optional
     assert definition.type.gql_format() == "String"
+    assert definition.description == ""
     assert str(definition) == "key: String"
     assert repr(definition) == "MetaDefinition(key: String)"
-    definition = parse_parameter_definition("?test_123 = List[ int, ]")
+    definition = parse_parameter_definition('?test_123 = List[ int, ] "abc"')
     assert definition.key == "test_123"
     assert definition.optional
     assert definition.type.gql_format() == "[Int]"
+    assert definition.description == "abc"
     with pytest.raises(
         MetaTypeParsingError,
         match=re.escape("Expected: line format"),
     ):
         parse_parameter_definition("key ==")
+    with pytest.raises(
+        MetaTypeParsingError,
+        match=re.escape("Expected: line format"),
+    ):
+        parse_parameter_definition('key = str "xyz')
     with pytest.raises(
         MetaTypeParsingError,
         match=re.escape("key must be a valid python identifier"),
@@ -350,10 +357,29 @@ def test_metadata_inconsistent_definitions():
     class MetadataTestHandler(NoMetadata):
         def parameter_definitions(self):
             return defs
-    with pytest.raises(ValueError):
-        with override_config(
-            "documents.metadata_handler", MetadataTestHandler(defs)
-        ):
+    with pytest.raises(ValueError, match=re.escape("Inkonsistent types")):
+        with override_config({
+            "documents.metadata_handler": MetadataTestHandler(defs),
+            "documents.metadata_require_description": False,
+        }):
+            pass
+
+
+def test_metadata_no_description():
+    defs = {
+        DocumentType.ORAL_EXAM: [
+            MetaDefinition("bool", False, parse_meta_type("bool")),
+        ]
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def parameter_definitions(self):
+            return defs
+    with pytest.raises(ValueError, match=re.escape("No description")):
+        with override_config({
+            "documents.metadata_handler": MetadataTestHandler(defs),
+            "documents.metadata_require_description": True,
+        }):
             pass
 
 
@@ -373,7 +399,11 @@ def test_create_tex_pdf():
     assert DocumentType.ORAL_EXAM in generator.parameter_definitions()
     defs = generator.parameter_definitions()[DocumentType.ORAL_EXAM]
     assert len(defs) == 4
-    assert MetaDefinition("examiner", False, parse_meta_type("str")) in defs
+    assert (
+        MetaDefinition(
+            "examiner", False, parse_meta_type("str"), "the examiner"
+        ) in defs
+    )
     assert MetaDefinition("grade", False, parse_meta_type("str")) in defs
     assert MetaDefinition(
         "grade_appropriate", True, parse_meta_type("str")
@@ -447,9 +477,10 @@ def test_definitions_endpoint():
         def parameter_definitions(self):
             return defs
 
-    with override_config(
-        "documents.metadata_handler", MetadataTestHandler(defs)
-    ):
+    with override_config({
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_require_description": False,
+    }):
         result = schema.execute_sync(
             """
             {
