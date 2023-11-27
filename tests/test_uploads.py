@@ -106,7 +106,7 @@ _upload_fields = """
 
 class GraphQLWithContext(GraphQL):
     def __init__(self, schema: Schema):
-        super().__init__(schema, graphiql=False)
+        super().__init__(schema, graphql_ide=None)
 
     async def get_context(self, request, response=None) -> GQLContext:
         all_permissions = [p for p in Permission.__members__.values()]

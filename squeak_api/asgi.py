@@ -15,7 +15,7 @@ gql = GraphQLWithContext(
     schema,
     # Strawberrys GraphiQL is implemented through an html file
     # that loads external resources
-    graphiql=False,
+    graphql_ide=None,
 )
 
 # set up GraphQL at / and XSendfile at the configured routes

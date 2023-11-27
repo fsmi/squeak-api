@@ -223,7 +223,7 @@ def _context() -> GQLContext:
 
 class GraphQLWithContext(GraphQL):
     def __init__(self, schema: Schema):
-        super().__init__(schema, graphiql=False)
+        super().__init__(schema, graphql_ide=None)
 
     async def get_context(self, request, response=None) -> GQLContext:
         return _context()
