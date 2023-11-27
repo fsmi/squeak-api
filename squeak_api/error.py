@@ -57,7 +57,7 @@ class Error:
     msg: str
 
     def __init__(self, error_code: str):
-        assert type(self) == errors[error_code].type
+        assert type(self) is errors[error_code].type
         self.error_code = error_code
         self.msg = errors[error_code].msg
 
