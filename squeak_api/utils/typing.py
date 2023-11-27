@@ -8,7 +8,7 @@ from strawberry.file_uploads import Upload
 
 from .mask_errors import ExplicitError
 
-AnyPath = Union[str, bytes, PathLike]
+AnyPath = Union[str, bytes, PathLike[str]]
 
 StrPath = Union[str, PathLike[str]]
 
