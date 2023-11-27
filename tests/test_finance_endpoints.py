@@ -8,15 +8,17 @@ from uuid import UUID
 import pytest
 
 from squeak_api import database
-from squeak_api.accounting import TransactionType, record_transaction
+from squeak_api.accounting import (TransactionType, _taxes_to_db,
+                                   record_transaction)
 from squeak_api.auth import Actor, User
-from squeak_api.database import accounting_positions
+from squeak_api.database import (accounting_positions, deposit_lecture,
+                                 deposits, faculties, lectures)
 from squeak_api.permission import Permission
 from squeak_api.scalars import Money
 from tests.utils.config import override_config
 
 from .schematest import schema
-from .test_db import setup_db
+from .test_db import create_deposit, create_lecture, setup_db
 from .test_gql import to_data
 from .utils.auth import context_with_permissions
 
@@ -528,3 +530,121 @@ def test_transaction_summary_query():
     assert result["EXAM_PRINTED"] == (_money_val(4), _money_val("3.36"))
     assert result["DEPOSIT_TAKEN"] == (_money_val(5), _money_val(5))
     assert "REWARD" not in result
+
+
+def _deposit_confiscation_query(
+    commit: bool = False,
+    threshold: Optional[int] = None,
+    permissions=[Permission.QUERY_FINANCE_DATA],
+):
+    threshold_str = "null" if threshold is None else str(threshold)
+
+    query = f"""
+        mutation {{
+            confiscateDeposits(
+                commit: {str(commit).lower()},
+                thresholdDays: {threshold_str},
+            ) {{
+                numberOfDeposits
+                value
+                netValue
+                taxes
+            }}
+        }}
+        """
+    return schema.execute_sync(
+        query, context_value=context_with_permissions(permissions)
+    )
+
+
+def test_deposit_confiscation():
+    FACULTY_0 = uuid.uuid4()
+    LECTURE_0 = uuid.uuid4()
+    DEPOSIT_0 = uuid.uuid4()
+    DEPOSIT_1 = uuid.uuid4()
+    DEPOSIT_2 = uuid.uuid4()
+    DEPOSIT_3 = uuid.uuid4()
+    DEPOSIT_4 = uuid.uuid4()
+
+    with database.connect() as con:
+        con.execute(
+            faculties.insert(), [{"faculty_id": FACULTY_0, "name": "Info"}]
+        )
+        con.execute(
+            lectures.insert(), [create_lecture(LECTURE_0, "GBI", FACULTY_0)]
+        )
+        con.execute(
+            deposits.insert(),
+            [
+                create_deposit(
+                    DEPOSIT_0, None, "a", 100, created=_future(days=-1)
+                ),
+                create_deposit(
+                    DEPOSIT_1, None, "b", 200, created=_future(days=-4)
+                ),
+                create_deposit(
+                    DEPOSIT_2, None, "c", 300, created=_future(days=-6)
+                ),
+                create_deposit(
+                    DEPOSIT_3, None, "d", 400, created=_future(days=-8)
+                ),
+                create_deposit(
+                    DEPOSIT_4,
+                    None,
+                    "e",
+                    50,
+                    created=_future(days=-10),
+                    deleted=_future(),
+                ),
+            ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_3, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_4, "lecture_id": LECTURE_0},
+            ],
+        )
+        con.commit()
+
+    with override_config({
+        "accounting.reduced_tax": Decimal("0.1"),
+        "accounting.deposit_confiscation_threshold": 5,
+    }):
+        result = _deposit_confiscation_query().data["confiscateDeposits"]
+        assert result["numberOfDeposits"] == 2
+        assert result["value"] == _money_val("7.00")
+        assert result["netValue"] == _money_val("6.36")
+        assert result["taxes"] == _taxes_to_db(Decimal("0.1"))
+
+        result = _deposit_confiscation_query(commit=True)
+        assert result.errors is not None
+        assert str(result.errors[0]).startswith("Access denied.")
+
+        permissions = [
+            Permission.QUERY_FINANCE_DATA, Permission.MODIFY_FINANCE_DATA
+        ]
+        result = _deposit_confiscation_query(
+            commit=True, permissions=permissions
+        ).data["confiscateDeposits"]
+        assert result["numberOfDeposits"] == 2
+        assert result["value"] == _money_val("7.00")
+        assert result["netValue"] == _money_val("6.36")
+        assert result["taxes"] == _taxes_to_db(Decimal("0.1"))
+
+        result = _deposit_confiscation_query().data["confiscateDeposits"]
+        assert result["numberOfDeposits"] == 0
+        assert result["value"] == _money_val("0")
+        assert result["netValue"] == _money_val("0")
+        assert result["taxes"] == _taxes_to_db(Decimal("0.1"))
+
+        result = _deposit_confiscation_query(threshold=1).data[
+            "confiscateDeposits"
+        ]
+        assert result["numberOfDeposits"] == 2
+        assert result["value"] == _money_val("3.00")
+        assert result["netValue"] == _money_val("2.73")
+        assert result["taxes"] == _taxes_to_db(Decimal("0.1"))

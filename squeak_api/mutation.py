@@ -13,7 +13,8 @@ import strawberry
 from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
-from .accounting import BillingPoint, Transaction, TransactionList
+from .accounting import (BillingPoint, DepositConfiscationResult, Transaction,
+                         TransactionList)
 from .auth import Credentials
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
@@ -885,3 +886,25 @@ class Mutation:
         Returns the deleted billing point or an according error.
         """
         return finance.delete_billing_point(info, billing_point_id)
+
+    @gql_mutation(perm=Permission.QUERY_FINANCE_DATA)
+    def confiscate_deposits(
+        self,
+        info: Info[GQLContext, Any],
+        commit: bool = False,
+        threshold_days: Optional[int] = None
+    ) -> DepositConfiscationResult:
+        """
+        Performs a deposit confiscation, i.e., deletes all deposits that are
+        older than the given threshold (the value transfers into equity). If no
+        threshold is specified, the configured default is used.
+
+        As long as `commit` is set to false, nothing is deleted and only the
+        result is calculated.
+
+        Note that the endpoint requires `MODIFY_FINANCE_DATA` permissions to
+        actually perform the deletion.
+
+        Returns a summary of the confiscation.
+        """
+        return finance.confiscate_deposits(info, commit, threshold_days)

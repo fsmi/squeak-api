@@ -36,11 +36,17 @@ CREATE VIEW upload_lecture AS
     JOIN document_lecture USING(document_id);
 
 
+CREATE OR REPLACE FUNCTION get_net_value(value int, taxes int) RETURNS int AS $$
+	BEGIN
+	    RETURN CAST(
+            ROUND( CAST( 1000 * value AS decimal(12, 3) ) / (1000 + taxes) )
+            AS int
+        );
+	END;
+$$ LANGUAGE plpgsql;
+
 CREATE VIEW transactions_net_val AS
-    SELECT CAST(
-        ROUND( CAST( 1000 * value AS decimal(12, 3) ) / (1000 + taxes) )
-        AS int
-    ) AS net_value, *
+    SELECT get_net_value(value, taxes) AS net_value, *
     FROM transactions;
 
 

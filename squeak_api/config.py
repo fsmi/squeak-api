@@ -546,15 +546,18 @@ class RewardsConfig:
 class AccountingConfig:
     reduced_tax: Decimal
     full_tax: Decimal
+    deposit_confiscation_threshold: int
 
     def __init__(
         self,
         *,
         reduced_tax: Decimal,
         full_tax: Decimal,
+        deposit_confiscation_threshold: int,
     ):
         self.reduced_tax = reduced_tax
         self.full_tax = full_tax
+        self.deposit_confiscation_threshold = deposit_confiscation_threshold
 
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> AccountingConfig:
@@ -562,6 +565,9 @@ class AccountingConfig:
         return cls(
             reduced_tax=Decimal(s["reduced-tax"]),
             full_tax=Decimal(s["full-tax"]),
+            deposit_confiscation_threshold=int(
+                s["deposit-confiscation-threshold"]
+            ),
         )
 
 

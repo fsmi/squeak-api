@@ -355,6 +355,39 @@ class ValueForType:
         self.net_value = net_value
 
 
+@gql_type
+class DepositConfiscationResult:
+    """The result of a deposit confiscation."""
+
+    number_of_deposits: int = gql_field(
+        """Total number of confiscated deposits."""
+    )
+    value: Money = gql_field(
+        """Total (gross/brutto) value of confiscated deposits."""
+    )
+    net_value: Money = gql_field(
+        """Total net value of the confiscation."""
+    )
+    taxes: int = gql_field(
+        """
+        Taxes that were applied to this confiscation as tenth percent
+        (e.g. 70 = 7%).
+        """
+    )
+
+    def __init__(
+        self,
+        number_of_deposits: int,
+        value: Money,
+        net_value: Money,
+        taxes: int,
+    ):
+        self.number_of_deposits = number_of_deposits
+        self.value = value
+        self.net_value = net_value
+        self.taxes = taxes
+
+
 class UndoOperation(Enum):
     """
     An operation that defines state that needs to be reset when undoing a
