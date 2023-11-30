@@ -8,6 +8,11 @@ pytest-cov >= 2.4
 coverage
 requests
 
+# optional test dependencies
+uvicorn
+requests_unixsocket
+urllib3==1.26.16
+
 # required for starlette testclient
 httpx >= 0.23
 python-multipart >= 0.0.5
