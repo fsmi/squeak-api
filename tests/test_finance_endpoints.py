@@ -91,6 +91,7 @@ def _transaction_filter_query(
             ) {{
                 results {{
                     id
+                    serialId
                     value
                     netValue
                 }}

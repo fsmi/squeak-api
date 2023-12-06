@@ -21,6 +21,7 @@ from .auth import Actor
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
+from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, Cursor, Money,
                       TransactionId)
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
@@ -168,9 +169,6 @@ class Transaction:
     """
 
     id: TransactionId
-    serial_id: int = gql_field(
-        """Each transaction has a serial id in ascending order."""
-    )
     value: Money = gql_field(
         """
         The pre-tax (brutto) value of the transaction. A positive sign
@@ -213,6 +211,11 @@ class Transaction:
         created by the current mutation, this field is always null.
         """
     )
+
+    @gql_field(perm=Permission.QUERY_FINANCE_DATA, name="serialId")
+    def serial_id_gql(self) -> int:
+        """Each transaction has a serial id in ascending order."""
+        return self.serial_id
 
     @gql_field
     async def accounting_position(
