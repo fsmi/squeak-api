@@ -6,7 +6,7 @@ from sqlalchemy import func, select  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg, database, metadata
-from .accounting import (AccountingPosition, TransactionCursor,
+from .accounting import (AccountingPosition, Transaction, TransactionCursor,
                          TransactionSummary)
 from .auth import Actor
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
@@ -27,7 +27,7 @@ from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
-                      RequestId, UploadId)
+                      RequestId, TransactionId, UploadId)
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import MASK_ERRORS
 
@@ -380,6 +380,16 @@ class Query:
 
             result = connection.execute(stmt)
             return [AccountingPosition.from_db(row) for row in result]
+
+    @gql_field(perm=Permission.QUERY_FINANCE_DATA_BY_ID)
+    def transactions_by_id(
+        self, ids: List[TransactionId]
+    ) -> List[Optional[Transaction]]:
+        """
+        Returns the transactions with the specified ids. If no transaction
+        with that id exists, the corresponding entry in the list is null.
+        """
+        return id_queries.transactions_by_id(ids)
 
     @gql_field(perm=Permission.QUERY_FINANCE_DATA)
     def transactions(

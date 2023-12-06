@@ -193,6 +193,82 @@ def _money_val(input: str | int) -> int:
     return Money(Decimal(input)).serialize()
 
 
+def test_transactions_by_id():
+    # test transaction query
+    with override_config(
+        {
+            "accounting.reduced_tax": Decimal("0.1"),
+            "accounting.full_tax": Decimal("0.2"),
+        }
+    ), database.connect() as con:
+        # establish order: transaction result is sorted by timestamp
+        TRANSACTION_0 = record_transaction(
+            con,
+            Money(Decimal(1)),
+            TransactionType.EXAM_PRINTED,
+            ACC_POS_0,
+            user,
+        ).id
+        record_transaction(  # not used
+            con,
+            Money(Decimal(5)),
+            TransactionType.DEPOSIT_TAKEN,
+            ACC_POS_1,
+            user,
+        ).id
+        TRANSACTION_2 = record_transaction(
+            con,
+            Money(Decimal(-1)),
+            TransactionType.REWARD,
+            ACC_POS_0,
+            user_abc,
+            associated_tag="tag",
+        ).id
+        con.commit()
+
+    query = f"""
+        {{
+            transactionsById(ids: ["{str(TRANSACTION_2)}",
+                "{str(uuid.uuid4())}",
+                "{str(TRANSACTION_0)}"]) {{
+                id
+                value
+                netValue
+                transactionType
+                taxes
+                associatedTag
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(
+        query,
+        context_value=context_with_permissions(
+            Permission.QUERY_FINANCE_DATA_BY_ID
+        ),
+    ).data["transactionsById"]
+
+    assert result == [
+        {
+            "id": to_data(TRANSACTION_2),
+            "value": to_data(Money(Decimal(-1))),
+            "netValue": to_data(Money(Decimal("-0.91"))),
+            "transactionType": to_data(TransactionType.REWARD),
+            "taxes": 100,
+            "associatedTag": "tag",
+        },
+        None,
+        {
+            "id": to_data(TRANSACTION_0),
+            "value": to_data(Money(Decimal(1))),
+            "netValue": to_data(Money(Decimal("0.91"))),
+            "transactionType": to_data(TransactionType.EXAM_PRINTED),
+            "taxes": 100,
+            "associatedTag": None,
+        },
+    ]
+
+
 async def test_accounting_positions_and_transactions():
     # create some billing points
     result = _create_billing_point_query(ACC_POS_1)

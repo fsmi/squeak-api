@@ -38,6 +38,8 @@ def to_data(value):
         return value.isoformat()
     if isinstance(value, datetime):
         return value.isoformat()
+    if isinstance(value, Money):
+        return value.serialize()
     return str(value)
 
 

@@ -4,12 +4,13 @@ from typing import List, Optional
 from sqlalchemy import func, select  # type: ignore[import]
 
 from squeak_api import database
+from squeak_api.accounting import Transaction
 from squeak_api.database import (deposits, documents, exam_requests, orders,
-                                 uploads_unified)
+                                 transactions, uploads_unified)
 from squeak_api.document import Document
 from squeak_api.order import Deposit, DocumentUpload, ExamRequest, Order
 from squeak_api.scalars import (DepositId, DocumentId, OrderId, RequestId,
-                                UploadId)
+                                TransactionId, UploadId)
 
 
 def documents_by_id(ids: List[DocumentId]) -> List[Optional[Document]]:
@@ -127,5 +128,33 @@ def exam_requests_by_id(ids: List[RequestId]) -> List[Optional[ExamRequest]]:
         mapping = {}
         for row in result:
             mapping[row.request_id] = ExamRequest.from_db(row)
+
+    return [mapping.get(id) for id in ids]
+
+
+def transactions_by_id(
+    ids: List[TransactionId]
+) -> List[Optional[Transaction]]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                transactions.c.public_id,
+                transactions.c.transaction_id,
+                transactions.c.value,
+                transactions.c.net_value,
+                transactions.c.taxes,
+                transactions.c.transaction_type,
+                transactions.c.user_identifier,
+                transactions.c.timestamp,
+                transactions.c.username,
+            )
+            .select_from(transactions)
+            .where(transactions.c.public_id.in_(ids))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.public_id] = Transaction.from_db(row)
 
     return [mapping.get(id) for id in ids]
