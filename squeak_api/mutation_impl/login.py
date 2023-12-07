@@ -7,7 +7,6 @@ import jwt
 
 from squeak_api import cfg
 from squeak_api.auth import Credentials
-from squeak_api.context import GQLContext
 from squeak_api.error import GeneralError, map_error, possible_errors
 
 # define possible errors
@@ -17,9 +16,7 @@ login_errors = (GeneralError,)
 @possible_errors(error_codes=[
     "INTERNAL_AUTHENTICATION", "INVALID_CREDENTIALS"
 ])
-def login(
-    context: GQLContext, username: str, password: str
-) -> Credentials | GeneralError:
+def login(username: str, password: str) -> Credentials | GeneralError:
     try:
         user = cfg.auth.provider.authenticate(username, password)
 

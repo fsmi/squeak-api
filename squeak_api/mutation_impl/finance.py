@@ -71,7 +71,7 @@ def create_billing_point(
 
 @possible_errors(error_codes=["INVALID_ID"])
 async def delete_billing_point(
-    info: Info[GQLContext, Any], billing_point_id: BillingPointId
+    billing_point_id: BillingPointId
 ) -> BillingPoint | InvalidIdError:
     with database.connect() as connection:
         try:

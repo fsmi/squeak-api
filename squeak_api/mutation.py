@@ -631,9 +631,7 @@ class Mutation:
         return await orders.delete_order(info, order_id)
 
     @gql_mutation(impl=login.login)
-    def login(
-        self, info: Info[GQLContext, Any], username: str, password: str
-    ) -> LoginResult:
+    def login(self, username: str, password: str) -> LoginResult:
         """
         Tries to authenticate the user by using the configured authentication
         provider. If successful, a JSON Web Token (JWT) containing username,
@@ -641,7 +639,7 @@ class Mutation:
 
         Returns the credentials (JWT and user info) or an according error.
         """
-        return login.login(info.context, username, password)
+        return login.login(username, password)
 
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
                   impl=transactions.undo_transaction)
@@ -874,7 +872,7 @@ class Mutation:
     @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,
                   impl=finance.delete_billing_point)
     def delete_billing_point(
-        self, info: Info[GQLContext, Any], billing_point_id: BillingPointId
+        self, billing_point_id: BillingPointId
     ) -> DeleteBillingPointResult:
         """
         Deletes the specified billing point.
@@ -885,7 +883,7 @@ class Mutation:
 
         Returns the deleted billing point or an according error.
         """
-        return finance.delete_billing_point(info, billing_point_id)
+        return finance.delete_billing_point(billing_point_id)
 
     @gql_mutation(perm=Permission.QUERY_FINANCE_DATA)
     def confiscate_deposits(
