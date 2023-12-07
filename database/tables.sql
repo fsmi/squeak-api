@@ -522,3 +522,9 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER billing_points_insert_or_update
 	AFTER INSERT OR UPDATE ON billing_points
 	EXECUTE FUNCTION billing_points_correct_order();
+
+
+CREATE TABLE IF NOT EXISTS user_specific_data (
+	username varchar PRIMARY KEY,
+	data hstore NOT NULL
+);

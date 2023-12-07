@@ -1,14 +1,54 @@
 from collections.abc import Iterable, Sequence
 from typing import List, Optional, Set, Union
 
+from sqlalchemy import select  # type: ignore[import]
+
+from . import database
+from .database import user_specific_data
 from .permission import Permission
-from .utils.gql_annotations import gql_field, gql_type
+from .utils.gql_annotations import gql_field, gql_input, gql_type
+
+
+@gql_type
+class KeyValuePair:
+    key: str
+    value: str
+
+    def __init__(
+        self,
+        key: str,
+        value: str,
+    ):
+        self.key = key
+        self.value = value
+
+
+@gql_input
+class KeyValueInput:
+    key: str
+    value: str
 
 
 @gql_type
 class User:
     username: str
     display_name: str
+
+    @gql_field
+    def user_specific_data(self) -> List[KeyValuePair]:
+        """Key-value pairs of user specific data (e.g. preferences)."""
+        # no need for a data loader here: this is called at most once per query
+        with database.connect() as connection:
+            stmt = (
+                select(user_specific_data.c.data)
+                .select_from(user_specific_data)
+                .where(user_specific_data.c.username == self.username)
+            )
+            data_dict = connection.execute(stmt).scalar_one_or_none()
+            if data_dict is None:
+                return []
+            else:
+                return [KeyValuePair(k, v) for k, v in data_dict.items()]
 
     def __init__(
         self,

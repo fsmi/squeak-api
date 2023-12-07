@@ -15,7 +15,7 @@ from strawberry.types import Info
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction,
                          TransactionList)
-from .auth import Credentials
+from .auth import Credentials, KeyValueInput, User
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        ExaminerInput, ExaminerUpdateInput, Lecture,
@@ -133,6 +133,10 @@ UpdateOrderResult: Any = Annotated[
 DeleteOrderResult: Any = Annotated[
     Union[Order, *orders.delete_order_errors],
     strawberry.union("DeleteOrderResult"),
+]
+UpdateUserDataResult: Any = Annotated[
+    Union[User, *login.update_user_data_errors],
+    strawberry.union("UpdateUserDataResult"),
 ]
 LoginResult: Any = Annotated[
     Union[Credentials, *login.login_errors],
@@ -629,6 +633,27 @@ class Mutation:
         Returns the deleted order or an according error.
         """
         return await orders.delete_order(info, order_id)
+
+    @gql_mutation(impl=login.update_user_specific_data)
+    def update_user_specific_data(
+        self, info: Info[GQLContext, Any],
+        new_data: List[KeyValueInput],
+        delete_old_data: bool = False,
+    ) -> UpdateUserDataResult:
+        """
+        Allows clients to store arbitrary user specific data as a key-value
+        map. The stored data is accessible only by the user that is currently
+        authenticated (thus the endpoint requires authentication, but no
+        specific permission). The endpoint enforces a limit on the total size
+        of the data that is stored for one user, returning an error if the
+        limit is exceeded.
+
+        Already existing keys with the same name are overwritten by this. If
+        `delete_old_data` is set to true, all previous data is deleted.
+
+        Returns the currently authenticated user or an according error.
+        """
+        return login.update_user_specific_data(info, new_data, delete_old_data)
 
     @gql_mutation(impl=login.login)
     def login(self, username: str, password: str) -> LoginResult:

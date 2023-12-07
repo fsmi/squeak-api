@@ -91,7 +91,9 @@ class InvalidIdError(Error):
 
 @gql_type
 class StringTooLargeError(Error):
-    """This error occurs if a provided string is longer than allowed."""
+    """
+    This error occurs if a provided (list of) string(s) is longer than allowed.
+    """
 
     maximum_num_chars: int = gql_field(
         """Maximum allowed number of chars for this input."""
@@ -412,6 +414,11 @@ define_error(
     "INVALID_CREDENTIALS",
     GeneralError,
     "The provided username does not exist or the password is incorrect.",
+)
+define_error(
+    "AUTHENTICATION_REQUIRED",
+    GeneralError,
+    "This endpoint is only usable by an authenticated user.",
 )
 
 define_error(

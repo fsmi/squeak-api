@@ -1,3 +1,5 @@
+from typing import List, Tuple
+
 import pytest
 from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
@@ -38,6 +40,10 @@ ME_QUERY = """
             user {
                 username
                 displayName
+                userSpecificData {
+                    key
+                    value
+                }
             }
             permissions
         }
@@ -263,6 +269,85 @@ def test_me_authenticated():
         "user": {
             "username": "test",
             "displayName": "Test User",
+            "userSpecificData": [],
         },
         "permissions": [],
     }
+
+
+def _update_user_data_query(
+    data: List[Tuple[str, str]], delete_old=False
+) -> str:
+    data_str = ",".join(f'{{key: "{k}", value: "{v}"}}' for (k, v) in data)
+    return f"""
+        mutation {{
+            updateUserSpecificData(
+                newData: [{data_str}], deleteOldData: {str(delete_old).lower()}
+            ) {{
+                ... on User {{
+                    username
+                    userSpecificData {{
+                        key
+                        value
+                    }}
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+
+def test_user_data_unauthenticated():
+    context = context_with_permissions([])
+
+    query = _update_user_data_query([])
+    result = schema.execute_sync(query, context_value=context).data
+
+    assert result['updateUserSpecificData'] == {
+        "errorCode": "AUTHENTICATION_REQUIRED"
+    }
+
+
+def test_user_data_authenticated():
+    user = User('test', 'Test User', [])
+    context = context_with_permissions([], user=user)
+
+    query = _update_user_data_query([("k", "v")])
+    result = schema.execute_sync(query, context_value=context).data
+    assert result['updateUserSpecificData'] == {
+        "username": "test",
+        "userSpecificData": [{"key": "k", "value": "v"}],
+    }
+
+    query = _update_user_data_query([("k2", "v2")])
+    result = schema.execute_sync(query, context_value=context).data
+    assert result['updateUserSpecificData'] == {
+        "username": "test",
+        "userSpecificData": [
+            {"key": "k", "value": "v"}, {"key": "k2", "value": "v2"}
+        ],
+    }
+
+    query = _update_user_data_query([("k3", "v3")], delete_old=True)
+    result = schema.execute_sync(query, context_value=context).data
+    assert result['updateUserSpecificData'] == {
+        "username": "test",
+        "userSpecificData": [{"key": "k3", "value": "v3"}],
+    }
+
+    query = _update_user_data_query([], delete_old=True)
+    result = schema.execute_sync(query, context_value=context).data
+    assert result['updateUserSpecificData'] == {
+        "username": "test",
+        "userSpecificData": [],
+    }
+
+    with override_config("auth.user_data_max_size", 100):
+        long_string = "".join(["x" for x in range(0, 60)])
+        query = _update_user_data_query([(long_string, long_string)])
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "errorCode": "STRING_TOO_LARGE"
+        }

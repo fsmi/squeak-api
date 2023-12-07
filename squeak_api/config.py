@@ -736,6 +736,7 @@ class PrintingConfig:
 class AuthConfig:
     provider: AuthProvider
     default_permissions: Set[Permission]
+    user_data_max_size: int
     token_expiry: int
     mapping: Dict[str, Set[Permission]]
     subsections: Dict[str, Dict[str, Any]]
@@ -745,12 +746,14 @@ class AuthConfig:
         *,
         provider: AuthProvider,
         default_permissions: Iterable[Permission],
+        user_data_max_size: int,
         token_expiry: int,
         mapping: Dict[str, Set[Permission]],
         subsections: Dict[str, Dict[str, Any]] = dict()
     ):
         self.provider = provider
         self.default_permissions = set(default_permissions)
+        self.user_data_max_size = user_data_max_size
         self.token_expiry = token_expiry
         self.mapping = mapping
         self.subsections = subsections
@@ -773,6 +776,7 @@ class AuthConfig:
             '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]'
         )
 
+        user_data_max_size = int(s["user-data-max-size"])
         token_expiry = int(s["token-expiry"])
 
         mapping = dict()
@@ -789,6 +793,7 @@ class AuthConfig:
         return AuthConfig(
             provider=provider,
             default_permissions=default_permissions,
+            user_data_max_size=user_data_max_size,
             token_expiry=token_expiry,
             mapping=mapping
         )
