@@ -100,6 +100,32 @@ class Config:
         """
         return self._init
 
+    @staticmethod
+    def _initialize_logging(
+        filenames: Union[AnyPath, Iterable[AnyPath]], general: GeneralConfig
+    ) -> None:
+        logging.basicConfig(
+            filename=general.log_file,
+            level=general.log_level,
+            format="%(asctime)s %(levelname)s(%(name)s):%(message)s",
+        )
+
+        # output first log message with location of config as early as possible
+        if isinstance(filenames, (str, bytes, os.PathLike)):
+            filenames = [filenames]
+        logging.info(
+            "Logging initialized. Reading config from: "
+            f"{', '.join(str(os.path.abspath(f)) for f in filenames)}"
+        )
+
+        # ensure that no passwords are logged
+        def filter_secrets(record: logging.LogRecord) -> bool:
+            message = str(record.msg)
+            return "login" not in message and "password" not in message
+
+        logger = logging.getLogger("strawberry.execution")
+        logger.addFilter(filter_secrets)
+
     def initialize(
         self, import_name: str, filenames: Union[AnyPath, Iterable[AnyPath]]
     ) -> None:
@@ -121,18 +147,7 @@ class Config:
         general = GeneralConfig._parse(cfg)
         # initialize logger as early as possible, to allow e.g. logging in
         # plugin initialization
-        logging.basicConfig(
-            filename=general.log_file,
-            level=general.log_level,
-            format="%(asctime)s %(levelname)s(%(name)s):%(message)s",
-        )
-
-        if isinstance(filenames, (str, bytes, os.PathLike)):
-            filenames = [filenames]
-        logging.info(
-            "Logging initialized. Reading config from: "
-            f"{', '.join(str(os.path.abspath(f)) for f in filenames)}"
-        )
+        self._initialize_logging(filenames, general)
 
         database = DatabaseConfig._parse(cfg)
         pricing = PricingConfig._parse(cfg)

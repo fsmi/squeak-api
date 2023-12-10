@@ -1,3 +1,4 @@
+import logging
 from typing import List, Tuple
 
 import pytest
@@ -80,6 +81,39 @@ def test_invalid_login():
         assert result["login"] == {
             "errorCode": "INVALID_CREDENTIALS"
         }
+
+
+def test_login_password_is_not_logged(caplog):
+    # use custom handler to check whether password is logged
+    class MyLoggingHandler(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__(level=logging.NOTSET)
+            self.logged_password = False
+
+        def handle(self, record) -> None:
+            # note: "garfield" is the password in our test query
+            if "garfield" in record.message:
+                self.logged_password = True
+
+    class ErrorAuthProvider(AuthProvider):
+        def __init__(self):
+            pass
+
+        def authenticate(self, username: str, password: str) -> User:
+            raise ValueError("an intentional error")
+
+    with caplog.at_level(logging.DEBUG), override_config(
+        "auth.provider", ErrorAuthProvider()
+    ):
+        logger = logging.getLogger()
+        my_handler = MyLoggingHandler()
+        logger.addHandler(my_handler)
+
+        schema.execute_sync(
+            LOGIN_MUTATION,
+            context_value=context_with_permissions([])
+        )
+        assert not my_handler.logged_password
 
 
 def test_unauthorized_query():
