@@ -10,13 +10,15 @@ from uuid import UUID
 
 from strawberry.types import Info
 
+from .auth import UserData
 from .config import Prices
 from .document import Document, Examiner, Lecture, StringUpdateInput
+from .permission import Permission
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
                       UploadId)
 from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
-                                    gql_input, gql_type)
+                                    gql_input, gql_interface, gql_type)
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -288,8 +290,24 @@ class DepositUpdateInput:
         return result
 
 
+@gql_interface
+class Task:
+    @gql_field(perm=Permission.ACCESS_USER_DATA)
+    async def assigned_user(
+        self, info: Info[GQLContext, Any]
+    ) -> Optional[UserData]:
+        """The user this task is assigned to (if any)."""
+        if self.assigned_username is None:
+            return None
+
+        return await info.context.user_data.load(self.assigned_username)
+
+    def __init__(self, assigned_username: Optional[str]):
+        self.assigned_username = assigned_username
+
+
 @gql_type
-class DocumentUpload:
+class DocumentUpload(Task):
     """
     A document that is uploaded by a user (e.g. a transcript of an oral exam).
     The quality of uploads should be checked before accepting them, which is
@@ -348,6 +366,7 @@ class DocumentUpload:
         created: datetime.datetime,
         deposit_available: bool,
         reward_available: bool,
+        assigned_username: Optional[str],
     ):
         assert (
             isinstance(id, UUID)
@@ -357,6 +376,7 @@ class DocumentUpload:
             and isinstance(deposit_available, bool)
             and isinstance(reward_available, bool)
         )
+        super().__init__(assigned_username)
         self.id = id
         self.tag = tag
         self.state = state
@@ -387,6 +407,7 @@ class DocumentUpload:
             row.created,
             row.deposit_available,
             row.reward_available,
+            row.assigned_user,
         )
 
 
@@ -493,7 +514,7 @@ class UploadState(Enum):
 
 
 @gql_type
-class ExamRequest:
+class ExamRequest(Task):
     """
     A request for an exam (e.g. towards the examiner). The state is used to
     track the progress from the initial request until publication.
@@ -515,12 +536,14 @@ class ExamRequest:
         id: RequestId,
         state: RequestState,
         created: datetime.datetime,
+        assigned_username: Optional[str],
     ):
         assert (
             isinstance(id, UUID)
             and isinstance(state, RequestState)
             and isinstance(created, datetime.datetime)
         )
+        super().__init__(assigned_username)
         self.id = id
         self.state = state
         self.created = created
@@ -531,6 +554,7 @@ class ExamRequest:
             RequestId(row.request_id),
             RequestState.from_db_str(row.state),
             row.created,
+            row.assigned_user,
         )
 
 

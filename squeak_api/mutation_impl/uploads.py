@@ -388,6 +388,7 @@ def _read_upload_from_db(
             uploads_unified.c.created,
             uploads_unified.c.deposit_available,
             uploads_unified.c.reward_available,
+            uploads_unified.c.assigned_user,
         )
         .select_from(uploads_unified)
         .where(uploads_unified.c.upload_id == upload_id)

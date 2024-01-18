@@ -11,7 +11,7 @@ from strawberry.dataloader import DataLoader
 
 from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint
-from .auth import Actor, User
+from .auth import Actor, User, UserData
 from .document import Document, DocumentType, Examiner, Faculty, Lecture
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_accounting_position_of_transaction,
@@ -21,7 +21,8 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_document_of_upload, load_documents_of_order,
                       load_examiners_of_document, load_examiners_of_order,
                       load_faculty_of_lecture, load_lectures_of_deposit,
-                      load_lectures_of_document, load_lectures_of_order)
+                      load_lectures_of_document, load_lectures_of_order,
+                      load_user_data_from_username)
 from .order import Deposit
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
                       OrderId, RequestId, UploadId)
@@ -54,6 +55,7 @@ class GQLContext:
     billing_points_of_accounting_position: DataLoader[
         AccountingPositionId, List[BillingPoint]
     ]
+    user_data: DataLoader[str, UserData]
 
 
 def create_context(actor: Actor) -> GQLContext:
@@ -77,6 +79,7 @@ def create_context(actor: Actor) -> GQLContext:
     billing_points_of_accounting_position = DataLoader(
         load_fn=load_billing_points_of_accounting_position
     )
+    user_data = DataLoader(load_fn=load_user_data_from_username)
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -134,6 +137,7 @@ def create_context(actor: Actor) -> GQLContext:
         reward_available_for_upload,
         accounting_position_of_transaction,
         billing_points_of_accounting_position,
+        user_data,
     )
 
 

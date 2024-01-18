@@ -110,6 +110,7 @@ def _read_exam_request_from_db(
             exam_requests.c.document_id,
             exam_requests.c.state,
             exam_requests.c.created,
+            exam_requests.c.assigned_user,
         )
         .select_from(exam_requests)
         .where(exam_requests.c.request_id == request_id)

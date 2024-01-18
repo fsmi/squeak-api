@@ -345,6 +345,7 @@ def uploads_query(
                 uploads_unified.c.created,
                 uploads_unified.c.deposit_available,
                 uploads_unified.c.reward_available,
+                uploads_unified.c.assigned_user,
             )
             # columns for DISTINCT ON must correspond to ORDER BY
             .distinct(
@@ -404,6 +405,7 @@ def exam_requests_query(
                 exam_requests.c.request_id,
                 exam_requests.c.state,
                 exam_requests.c.created,
+                exam_requests.c.assigned_user,
             )
             # columns for DISTINCT ON must correspond to ORDER BY
             .distinct(exam_requests.c.created, exam_requests.c.request_id)

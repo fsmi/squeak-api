@@ -145,6 +145,14 @@ CREATE CONSTRAINT TRIGGER deposit_insert
 	EXECUTE FUNCTION deposit_has_lecture();
 
 
+CREATE TABLE IF NOT EXISTS users (
+	username varchar(255) PRIMARY KEY,
+	display_name varchar(255) NOT NULL,
+	-- data that was stored by the client for this specific user (e.g. personal config)
+	stored_data hstore NOT NULL DEFAULT ''
+);
+
+
 CREATE TABLE IF NOT EXISTS uploads (
 	upload_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	document_id uuid REFERENCES documents NOT NULL UNIQUE,
@@ -159,6 +167,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	deposit_available boolean DEFAULT true NOT NULL,
 	reward_available boolean DEFAULT true NOT NULL,
+	assigned_user varchar(255) REFERENCES users DEFAULT NULL,
 	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
@@ -202,7 +211,8 @@ CREATE TABLE IF NOT EXISTS exam_requests (
 	request_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
 	document_id uuid REFERENCES documents NOT NULL UNIQUE,
 	state request_state DEFAULT 'new' NOT NULL,
-	created timestamp with time zone DEFAULT now() NOT NULL
+	created timestamp with time zone DEFAULT now() NOT NULL,
+	assigned_user varchar(255) REFERENCES users DEFAULT NULL
 );
 
 CREATE OR REPLACE FUNCTION exam_request_check_validity() RETURNS trigger AS $$
@@ -220,6 +230,7 @@ CREATE CONSTRAINT TRIGGER exam_request_insert
 	AFTER INSERT OR UPDATE ON exam_requests INITIALLY DEFERRED
 	FOR EACH ROW
 	EXECUTE FUNCTION exam_request_check_validity();
+
 
 CREATE TABLE IF NOT EXISTS faculties (
 	faculty_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
@@ -522,9 +533,3 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER billing_points_insert_or_update
 	AFTER INSERT OR UPDATE ON billing_points
 	EXECUTE FUNCTION billing_points_correct_order();
-
-
-CREATE TABLE IF NOT EXISTS user_specific_data (
-	username varchar PRIMARY KEY,
-	data hstore NOT NULL
-);

@@ -8,7 +8,7 @@ CREATE VIEW documents_unified AS
 
 
 CREATE VIEW uploads_unified AS
-    SELECT upload_id, document_id, deposit_id, state, uploads.created, deposit_available, reward_available,
+    SELECT upload_id, document_id, deposit_id, state, uploads.created, deposit_available, reward_available, assigned_user,
         COALESCE(uploads.user_identifier, deposits.user_identifier) AS user_identifier
         FROM uploads
         LEFT OUTER JOIN deposits USING (deposit_id);

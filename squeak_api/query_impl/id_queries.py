@@ -99,6 +99,7 @@ def uploads_by_id(ids: List[UploadId]) -> List[Optional[DocumentUpload]]:
                 uploads_unified.c.created,
                 uploads_unified.c.deposit_available,
                 uploads_unified.c.reward_available,
+                uploads_unified.c.assigned_user,
             )
             .select_from(uploads_unified)
             .where(uploads_unified.c.upload_id.in_(ids))
@@ -119,6 +120,7 @@ def exam_requests_by_id(ids: List[RequestId]) -> List[Optional[ExamRequest]]:
                 exam_requests.c.request_id,
                 exam_requests.c.state,
                 exam_requests.c.created,
+                exam_requests.c.assigned_user,
             )
             .select_from(exam_requests)
             .where(exam_requests.c.request_id.in_(ids))

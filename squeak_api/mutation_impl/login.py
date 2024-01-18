@@ -5,13 +5,12 @@ from typing import Any, Dict, List
 
 import jwt
 from sqlalchemy import func  # type: ignore[import]
-from sqlalchemy.dialects.postgresql import insert  # type: ignore[import]
 from strawberry.types import Info
 
 from squeak_api import cfg, database
 from squeak_api.auth import Credentials, KeyValueInput, User
 from squeak_api.context import GQLContext
-from squeak_api.database import user_specific_data
+from squeak_api.database import users
 from squeak_api.error import (GeneralError, StringTooLargeError, map_error,
                               possible_errors)
 
@@ -67,22 +66,16 @@ def update_user_specific_data(
         data_as_map = {kv.key: kv.value for kv in new_data}
         sql_data = data_as_map
         if not delete_old_data:
-            sql_data = user_specific_data.c.data + data_as_map
+            sql_data = users.c.stored_data + data_as_map
 
-        # first, ensure an entry for this user exists
-        connection.execute(
-            insert(user_specific_data)
-            .values(username=user.username, data={})
-            .on_conflict_do_nothing()  # this part is PSQL-specific
-        )
         stmt = (
-            user_specific_data.update()
+            users.update()
             # the username is the primary key for the database
-            .where(user_specific_data.c.username == user.username)
-            .values(data=sql_data)
+            .where(users.c.username == user.username)
+            .values(stored_data=sql_data)
             # calculate total size in return statement to check size limits
             .returning(func.length(func.array_to_string(
-                func.hstore_to_array(user_specific_data.c.data), "",
+                func.hstore_to_array(users.c.stored_data), "",
             )))
         )
         length_of_data = connection.execute(stmt).scalar_one()

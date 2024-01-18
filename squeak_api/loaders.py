@@ -11,11 +11,12 @@ from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import database
 from .accounting import AccountingPosition, BillingPoint
+from .auth import UserData
 from .database import (accounting_positions, billing_points, deposit_lecture,
                        deposits, document_examiner, document_lecture,
                        documents, exam_requests, examiners, faculties,
                        lecture_alias, lectures, order_document, order_examiner,
-                       order_lecture, transactions, uploads)
+                       order_lecture, transactions, uploads, users)
 from .document import (Document, Examiner, Faculty, Lecture,
                        document_from_db_values)
 from .order import Deposit
@@ -469,3 +470,24 @@ async def load_billing_points_of_accounting_position(
             )
 
     return [(mapping.get(id) or []) for id in keys]
+
+
+async def load_user_data_from_username(
+    usernames: List[str],
+) -> List[UserData]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                users.c.username,
+                users.c.display_name,
+            )
+            .select_from(users)
+            .where(users.c.username.in_(usernames))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.username] = UserData(row.username, row.display_name)
+
+    return [mapping[name] for name in usernames]

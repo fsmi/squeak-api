@@ -4,7 +4,7 @@ from typing import List, Optional, Set, Union
 from sqlalchemy import select  # type: ignore[import]
 
 from . import database
-from .database import user_specific_data
+from .database import users
 from .permission import Permission
 from .utils.gql_annotations import gql_field, gql_input, gql_type
 
@@ -40,15 +40,12 @@ class User:
         # no need for a data loader here: this is called at most once per query
         with database.connect() as connection:
             stmt = (
-                select(user_specific_data.c.data)
-                .select_from(user_specific_data)
-                .where(user_specific_data.c.username == self.username)
+                select(users.c.stored_data)
+                .select_from(users)
+                .where(users.c.username == self.username)
             )
-            data_dict = connection.execute(stmt).scalar_one_or_none()
-            if data_dict is None:
-                return []
-            else:
-                return [KeyValuePair(k, v) for k, v in data_dict.items()]
+            data_dict = connection.execute(stmt).scalar_one()
+            return [KeyValuePair(k, v) for k, v in data_dict.items()]
 
     def __init__(
         self,
@@ -69,6 +66,25 @@ class User:
             perms.update(cfg.auth.permissions_for_group(group))
 
         return perms
+
+
+@gql_type
+class UserData:
+    """
+    Data of a user that may be visible to other users
+    (e.g. when assigned to a task.)
+    """
+
+    username: str
+    display_name: str
+
+    def __init__(
+        self,
+        username: str,
+        display_name: str
+    ):
+        self.username = username
+        self.display_name = display_name
 
 
 @gql_type

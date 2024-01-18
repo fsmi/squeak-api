@@ -5,11 +5,13 @@ import pytest
 from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
+from squeak_api import database
 from squeak_api.auth import User
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
 from squeak_api.context import GraphQLWithContext
+from squeak_api.database import users
 from squeak_api.permission import Permission
 from squeak_api.schema import schema
 from tests.test_db import setup_db
@@ -66,7 +68,11 @@ DOCUMENTS_QUERY = """
 @pytest.fixture(scope="module", autouse=True)
 @setup_db(dbname="test_login")
 def setup():
-    pass
+    with database.connect() as con:
+        con.execute(
+            users.insert(), [{"username": "test", "display_name": "test"}]
+        )
+        con.commit()
 
 
 def test_invalid_login():
@@ -347,6 +353,12 @@ def test_user_data_unauthenticated():
 def test_user_data_authenticated():
     user = User('test', 'Test User', [])
     context = context_with_permissions([], user=user)
+
+    query = _update_user_data_query([])
+    result = schema.execute_sync(query, context_value=context).data
+    assert result['updateUserSpecificData'] == {
+        "username": "test", "userSpecificData": []
+    }
 
     query = _update_user_data_query([("k", "v")])
     result = schema.execute_sync(query, context_value=context).data

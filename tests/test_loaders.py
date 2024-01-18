@@ -11,14 +11,15 @@ from strawberry.types import Info
 from squeak_api import Money, database
 from squeak_api.accounting import (AccountingPosition, Transaction,
                                    TransactionType, record_transaction)
-from squeak_api.auth import Actor
+from squeak_api.auth import Actor, UserData
 from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext
 from squeak_api.database import (accounting_positions, billing_points,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lecture_alias, lectures,
-                                 order_document, orders, transactions, uploads)
+                                 order_document, orders, transactions, uploads,
+                                 users)
 from squeak_api.document import (Document, DocumentType, Examiner, Faculty,
                                  Lecture, OralExam, WrittenExam)
 from squeak_api.error import UserError
@@ -35,11 +36,13 @@ from squeak_api.loaders import (calculate_num_documents_and_pages_of_order,
                                 load_faculty_of_lecture,
                                 load_lectures_of_deposit,
                                 load_lectures_of_document,
-                                load_lectures_of_order)
+                                load_lectures_of_order,
+                                load_user_data_from_username)
 from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
+from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DocumentId
 
@@ -218,6 +221,13 @@ def setup_data():
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_1},
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_2},
                 {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
+            ],
+        )
+        con.execute(
+            users.insert(),
+            [
+                {"username": "user1", "display_name": "User 1"},
+                {"username": "user2", "display_name": "User 2"},
             ],
         )
         con.commit()
@@ -466,6 +476,17 @@ async def test_load_billing_points_of_accounting_position():
 
 
 @pytest.mark.asyncio
+async def test_load_user_data():
+    user_list = await load_user_data_from_username(["user1", "user2"])
+    assert user_list == [
+        UserData("user1", "User 1"), UserData("user2", "User 2")
+    ]
+
+    user_list = await load_user_data_from_username(["user2"])
+    assert user_list == [UserData("user2", "User 2")]
+
+
+@pytest.mark.asyncio
 async def test_document_validated():
     @strawberry.type
     class Query:
@@ -517,12 +538,15 @@ async def test_gql_query():
         @strawberry.field
         def upload(self) -> DocumentUpload:
             return DocumentUpload(
-                UPLOAD_1, None, UploadState.PENDING, datetime.now(), True, True
+                UPLOAD_1, None, UploadState.PENDING,
+                datetime.now(), True, True, None,
             )
 
         @strawberry.field
         def request(self) -> ExamRequest:
-            return ExamRequest(REQUEST_0, RequestState.NEW, datetime.now())
+            return ExamRequest(
+                REQUEST_0, RequestState.NEW, datetime.now(), "user1"
+            )
 
         @strawberry.field
         def transaction(self) -> Transaction:
@@ -585,10 +609,16 @@ async def test_gql_query():
                     id
                 }
                 rewardAvailable
+                assignedUser {
+                    username
+                }
             }
             request {
                 document {
                     id
+                }
+                assignedUser {
+                    username
                 }
             }
             transaction {
@@ -612,9 +642,9 @@ async def test_gql_query():
         "pricing.price.rounding_target": Money(Decimal("0.1"))
     }), setup_metadata_def():
         result = (
-            await schema.execute(
-                query, context_value=context_with_permissions([])
-            )
+            await schema.execute(query, context_value=context_with_permissions(
+                Permission.ACCESS_USER_DATA
+            ))
         ).data
         assert result["document"] == {
             "faculty": {"id": str(FACULTY_0)},
@@ -643,9 +673,11 @@ async def test_gql_query():
             "document": {"id": str(DOCUMENT_2)},
             "deposit": {"id": str(DEPOSIT_0)},
             "rewardAvailable": False,
+            "assignedUser": None,
         }
         assert result["request"] == {
             "document": {"id": str(DOCUMENT_1)},
+            "assignedUser": {"username": "user1"},
         }
         assert result["transaction"] == {
             "accountingPosition": {"id": str(ACC_POS_1), "billingPoints": []},

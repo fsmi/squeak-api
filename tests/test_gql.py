@@ -676,7 +676,8 @@ def test_deposit(tag, value, comment):
 )
 async def test_upload(tag):
     upload = DocumentUpload(
-        uuid.uuid1(1, 1), tag, UploadState.PENDING, datetime.now(), True, False
+        uuid.uuid1(1, 1), tag, UploadState.PENDING,
+        datetime.now(), True, False, None,
     )
     query = """
         {
@@ -714,7 +715,7 @@ async def test_upload(tag):
 
 def test_exam_request():
     request = ExamRequest(
-        uuid.uuid1(2, 2), RequestState.TODO, datetime.now()
+        uuid.uuid1(2, 2), RequestState.TODO, datetime.now(), None
     )
     query = """
         {

@@ -64,7 +64,7 @@ accounting_positions = Table("accounting_positions", _metadata)
 printer_accounting_position = Table("printer_accounting_position", _metadata)
 
 # other tables
-user_specific_data = Table("user_specific_data", _metadata)
+users = Table("users", _metadata)
 
 # views
 uploads_unified = Table("uploads_unified", _metadata)
