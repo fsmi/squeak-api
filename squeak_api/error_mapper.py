@@ -12,8 +12,6 @@ from psycopg2.errors import (ForeignKeyViolation, NotNullViolation,
                              RaiseException, StringDataRightTruncation,
                              UniqueViolation)
 
-from .utils.mask_errors import ExplicitError
-
 if TYPE_CHECKING:
     from .error import Error
 
@@ -59,6 +57,8 @@ class DatabaseErrorMapper:
     def foreign_key_mapping_by_column_and_id(
         self, column: str, error_fn: Callable[[UUID], Error]
     ) -> None:
+        from .error import ExplicitError
+
         def map_uuid(msg: str) -> Error:
             match = _UUID_REGEX.search(msg)
             if match:
@@ -89,6 +89,7 @@ class DatabaseErrorMapper:
         Tries to map the database error to a specific user-facing error.
         If the mapping fails, raises the (original) exception.
         """
+        from .error import ExplicitError
 
         if isinstance(error, NotNullViolation):
             for patterns, error_fn in self.not_null_map:

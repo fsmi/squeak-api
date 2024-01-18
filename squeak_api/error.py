@@ -14,11 +14,11 @@ from typing import (Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar,
 from uuid import UUID
 
 import sqlalchemy  # type: ignore[import]
+from graphql import GraphQLError
 
 from .error_mapper import DatabaseErrorMapper
 from .scalars import Money
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
-from .utils.mask_errors import ExplicitError
 
 
 class ErrorInfo:
@@ -169,6 +169,16 @@ class DataKind(Enum):
     BILLING_POINT = "BILLING_POINT"
 
 
+class ExplicitError(Exception):
+    """
+    Error that is not masked and thus displayed to the client.
+    This is for direct GraphQL errors (not API-defined error types).
+    """
+
+    def __init__(self, msg: str) -> None:
+        super().__init__(msg)
+
+
 class UserError(Exception):
     """
     Wrapper for our GQL error type. This allows to raise an error as an
@@ -181,6 +191,11 @@ class UserError(Exception):
     def __init__(self, error: Error) -> None:
         super().__init__(error.msg)
         self.error = error
+
+
+class APIPermissionError(GraphQLError):
+    """Our permission error type."""
+    pass
 
 
 def define_error(

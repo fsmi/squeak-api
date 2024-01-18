@@ -11,7 +11,7 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Optional,
 
 import strawberry
 from strawberry.field import StrawberryField
-from strawberry.permission import BasePermission
+from strawberry.permission import BasePermission, PermissionExtension
 from strawberry.types import Info
 
 from squeak_api.permission import Access, Permission
@@ -24,6 +24,22 @@ if TYPE_CHECKING:
     from squeak_api.context import GQLContext
 else:
     from typing import Any as GQLContext
+
+
+class APIPermission(BasePermission):
+
+    def __init__(self, perm: Permission):
+        from squeak_api.error import APIPermissionError
+
+        self.error_class = APIPermissionError
+        self.perm = perm
+        self.message = f"Access denied. Required permission: {self.perm.value}"
+        self._schema_directive = Access(perm)
+
+    def has_permission(
+        self, source: Any, info: Info[GQLContext, Any], **kwargs: Any
+    ) -> bool:
+        return info.context.actor.has_permissions(self.perm)
 
 
 def gql_type(
@@ -218,21 +234,9 @@ def _field_or_mutation(
             )
         error_codes = impl.errors
 
-    permissions = []
-    directives: List[Any] = []
+    permissions: List[BasePermission] = []
     if perm is not None:
-        msg = f"Access denied. Required permission: {perm.value}"
-
-        # strawberry.field only accepts classes to define permissions.
-        # Thus, we need a bit of metaprogramming to define the permission
-        # within the decorator.
-        PermissionClass = type(
-            "Permission_" + perm.name,
-            (BasePermission,),
-            dict(message=msg, perm=perm, has_permission=_has_permission),
-        )
-        permissions = [PermissionClass]
-        directives = [Access(perm)]
+        permissions = [APIPermission(perm)]
 
     def wrap(resolver: VariadicCallable) -> Any:
         doc = None
@@ -248,8 +252,7 @@ def _field_or_mutation(
             resolver,
             name=name,
             description=doc,
-            permission_classes=permissions,
-            directives=directives,
+            extensions=[PermissionExtension(permissions)],
         )
 
     if resolver_or_doc is None:
@@ -259,17 +262,10 @@ def _field_or_mutation(
         return strawberry_decorator(
             name=name,
             description=none_if_empty(inspect.cleandoc(resolver_or_doc)),
-            permission_classes=permissions,
-            directives=directives,
+            extensions=[PermissionExtension(permissions)],
         )
 
     return wrap(resolver_or_doc)
-
-
-def _has_permission(
-    self: Any, source: Any, info: Info[GQLContext, Any], **kwargs: Any
-) -> bool:
-    return info.context.actor.has_permissions(self.perm)
 
 
 def gql_scalar(

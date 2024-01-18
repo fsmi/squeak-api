@@ -19,8 +19,8 @@ from squeak_api.accounting import (BillingPoint, DepositConfiscationResult,
 from squeak_api.context import GQLContext
 from squeak_api.database import (billing_points, deposit_lecture, deposits,
                                  transactions)
-from squeak_api.error import (DataKind, InvalidIdError, map_error,
-                              possible_errors)
+from squeak_api.error import (APIPermissionError, DataKind, InvalidIdError,
+                              map_error, possible_errors)
 from squeak_api.permission import Permission
 from squeak_api.scalars import AccountingPositionId, BillingPointId, Money
 
@@ -104,7 +104,7 @@ def confiscate_deposits(
     # Note that no error which needs to be documented can be raised here
     perm = Permission.MODIFY_FINANCE_DATA
     if commit and not info.context.actor.has_permissions(perm):
-        raise PermissionError(
+        raise APIPermissionError(
             f"Access denied. Required permission: {perm.value}"
         )
 

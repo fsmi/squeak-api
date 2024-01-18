@@ -16,6 +16,7 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  lectures, order_examiner, order_lecture,
                                  orders, transactions, uploads_unified)
 from squeak_api.document import Document, DocumentCursor
+from squeak_api.error import APIPermissionError
 from squeak_api.filters import (DepositFilter, DocumentFilter,
                                 ExamRequestFilter, OrderFilter,
                                 TransactionFilter, UploadFilter)
@@ -98,7 +99,7 @@ def documents_query(
     if any(f.applies_to_metadata() for f in filters):
         perm = Permission.ACCESS_DOCUMENT_METADATA
         if not context.actor.has_permissions(perm):
-            raise PermissionError(
+            raise APIPermissionError(
                 f"Access denied. Required permission: {perm.value}"
             )
 
