@@ -375,15 +375,15 @@ async def test_create_unvalidated_lecture():
 
 
 async def _lecture_query(name, comment=None, f_id=FACULTY_0, validated=True):
-    comment_str = "null"
+    comment_str = ""
     if comment:
-        comment_str = f'"{comment}"'
+        comment_str = f'comment: "{comment}",'
     query = f"""
         mutation {{
             createLecture(data: {{
                 name: "{name}",
                 facultyId: "{f_id}",
-                comment: {comment_str},
+                {comment_str}
             }}, validated: {str(validated).lower()}) {{
                 {_lecture_result}
             }}
@@ -717,18 +717,18 @@ async def test_create_unvalidated_examiner():
 
 
 async def _examiner_query(name, prename=None, institute=None, validated=True):
-    prename_str = "null"
+    prename_str = ""
     if prename:
-        prename_str = f'"{prename}"'
-    institute_str = "null"
+        prename_str = f'prename: "{prename}",'
+    institute_str = ""
     if institute:
-        institute_str = f'"{institute}"'
+        institute_str = f'institute: "{institute}",'
     query = f"""
         mutation {{
             createExaminer(data: {{
                 name: "{name}",
-                prename: {prename_str},
-                institute: {institute_str},
+                {prename_str}
+                {institute_str}
             }}, validated: {str(validated).lower()}) {{
                 {_examiner_result}
             }}
@@ -919,7 +919,7 @@ def _create_document_query(
     public=False,
     downloadable=False,
     rating="NEUTRAL",
-    written_exam_data="null",
+    written_exam_data=None,
     filepath=MINIMAL_PDF,
     metadata=None,
     asserts_errors=True,
@@ -927,31 +927,34 @@ def _create_document_query(
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
 
-    public_comment_str = "null"
+    public_comment_str = ""
     if public_comment:
-        public_comment_str = f'"{public_comment}"'
-    internal_comment_str = "null"
+        public_comment_str = f'publicComment: "{public_comment}",'
+    internal_comment_str = ""
     if internal_comment:
-        internal_comment_str = f'"{internal_comment}"'
-    metadata_str = "null"
+        internal_comment_str = f'internalComment: "{internal_comment}",'
+    written_exam_data_str = ""
+    if written_exam_data:
+        written_exam_data_str = f"writtenExamData: {written_exam_data},"
+    metadata_str = ""
     if metadata:
-        metadata_str = metadata
+        metadata_str = f"metadata: {metadata},"
 
     query = f"""
         mutation($file: Upload) {{
             createDocument(data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                publicComment: {public_comment_str},
-                internalComment: {internal_comment_str},
+                {public_comment_str}
+                {internal_comment_str}
                 type: {type},
                 public: {str(public).lower()},
                 downloadable: {str(downloadable).lower()},
                 rating: {rating},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
-                writtenExamData: {written_exam_data},
-                metadata: {metadata_str},
+                {written_exam_data_str}
+                {metadata_str}
             }}, file: $file) {{
                 ... on Document {{
                     {_document_fields(False)}

@@ -330,16 +330,19 @@ def upload_query_by_tag(
     examiners,
     tag="abc",
     type="ORAL_EXAM",
-    written_exam_data="null",
+    written_exam_data=None,
     filepath=MINIMAL_PDF,
     metadata=None,
     asserts_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
-    metadata_str = "null"
+    written_exam_data_str = ""
+    if written_exam_data:
+        written_exam_data_str = f"writtenExamData: {written_exam_data},"
+    metadata_str = ""
     if metadata:
-        metadata_str = metadata
+        metadata_str = f"metadata: {metadata},"
 
     query = f"""
         mutation($file: Upload!) {{
@@ -349,8 +352,8 @@ def upload_query_by_tag(
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
-                writtenExamData: {written_exam_data},
-                metadata: {metadata_str},
+                {written_exam_data_str}
+                {metadata_str}
             }}, file: $file) {{
                 ... on DocumentUpload {{
                     {_upload_fields}
