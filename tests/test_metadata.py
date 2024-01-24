@@ -455,10 +455,11 @@ def test_create_tex_pdf():
             assert len(pdf.pages) == 1
 
         # test string escaping
-        data.metadata["examiner"] = MetadataString("^\\input{}~")
+        data.metadata["examiner"] = MetadataString("^b~cde")
         data.metadata["grade"] = MetadataString("_{$}%")
         data.metadata["escape_test"] = MetadataList(
-            [MetadataString("_{$}%"), MetadataBoolean(True)], True
+            [MetadataString("_a{b$c}d% \\invalid"), MetadataBoolean(True)],
+            True,
         )
         generator.generate_pdf_from_metadata(data, tmp_path)
         with pikepdf.open(tmp_path) as pdf:

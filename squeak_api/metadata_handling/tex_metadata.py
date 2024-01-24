@@ -23,11 +23,11 @@ from squeak_api.utils.general import check_value_non_empty
 from . import DocumentBasicData, MetadataHandler, UpdateInput
 
 # functionality for escaping tex special characters
-_tex_special_chars = r"~^\#&_%${}"
+_tex_special_chars = r"~^\\#&_%${}"
 _tex_replacements = {
-    "~": "\\textasciitilde",
-    "^": "\\textasciicircum",
-    "\\": "\\textbackslash",
+    "~": "\\textasciitilde{}",
+    "^": "\\textasciicircum{}",
+    "\\": "\\textbackslash{}",
 }
 for c in _tex_special_chars:
     if c not in _tex_replacements:
