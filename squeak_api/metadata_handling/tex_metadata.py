@@ -131,14 +131,17 @@ class TexMetadata(MetadataHandler):
                     .select_from(lectures)
                     .where(lectures.c.lecture_id.in_(data.lecture_ids))
                 )
-                lecture_list = connection.execute(stmt).scalars().all()
+                lecture_list = [
+                    escape_tex(lec)
+                    for lec in connection.execute(stmt).scalars()
+                ]
                 stmt = (
                     select(examiners.c.name, examiners.c.prename)
                     .select_from(examiners)
                     .where(examiners.c.examiner_id.in_(data.examiner_ids))
                 )
                 examiner_list = [
-                    f"{row.prename} {row.name}".strip()
+                    escape_tex(f"{row.prename} {row.name}").strip()
                     for row in connection.execute(stmt)
                 ]
                 assert len(lecture_list) > 0 and len(examiner_list) > 0

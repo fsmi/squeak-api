@@ -31,7 +31,9 @@ from .schematest import schema
 
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
+LECTURE_1 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
+EXAMINER_1 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -44,14 +46,22 @@ def setup_data():
         )
         con.execute(
             lectures.insert(),
-            [create_lecture(LECTURE_0, "GBI", FACULTY_0)],
+            [
+                create_lecture(LECTURE_0, "GBI", FACULTY_0),
+                create_lecture(LECTURE_1, "\\invalid", FACULTY_0),
+            ],
         )
         con.execute(
             examiners.insert(),
             [
                 create_examiner(
                     EXAMINER_0, "Worsch", prename="Thomas", institute="ITI"
-                )
+                ),
+                create_examiner(
+                    EXAMINER_1, "Evil Examiner",
+                    prename="\\evil",
+                    institute="\\none",
+                ),
             ],
         )
         con.commit()
@@ -461,6 +471,8 @@ def test_create_tex_pdf():
             [MetadataString("_a{b$c}d% \\invalid"), MetadataBoolean(True)],
             True,
         )
+        data.examiner_ids = [EXAMINER_1]
+        data.lecture_ids = [LECTURE_1]
         generator.generate_pdf_from_metadata(data, tmp_path)
         with pikepdf.open(tmp_path) as pdf:
             assert len(pdf.pages) == 1
