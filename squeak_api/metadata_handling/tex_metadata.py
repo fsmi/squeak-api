@@ -157,7 +157,7 @@ class TexMetadata(MetadataHandler):
                 rendered_file.write(rendered)
             filename = "output"
             latexmk_args = [
-                "latexmk", "-pdf", "-f", "-shell-escape", "-silent",
+                "latexmk", "-pdf", "-f", "-silent",
                 f"-jobname={filename}", template_file
             ]
             self.logger.debug(
