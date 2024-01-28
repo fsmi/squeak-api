@@ -389,7 +389,7 @@ class MetadataList(Metadata):
 
 
 metadata_types: List[type] = [
-    MetadataString, MetadataInt, MetadataBoolean,
+    MetadataString, MetadataInt, MetadataFloat, MetadataBoolean,
     MetadataSemester, MetadataDate, MetadataList,
 ]
 
