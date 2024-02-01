@@ -321,6 +321,7 @@ class Query:
     @gql_field(perm=Permission.QUERY_UPLOADS)
     def uploads(
         self,
+        info: Info[GQLContext, Any],
         filters: List[UploadFilter],
         cursor: Optional[Cursor] = None,
         count: int = 100,
@@ -336,7 +337,9 @@ class Query:
         additionally provide a number to further limit the number of returned
         results.
         """
-        return filter_queries.uploads_query(filters, cursor, count)
+        return filter_queries.uploads_query(
+            info.context, filters, cursor, count
+        )
 
     @gql_field(perm=Permission.QUERY_REQUESTS_BY_ID)
     def exam_requests_by_id(
@@ -351,6 +354,7 @@ class Query:
     @gql_field(perm=Permission.QUERY_REQUESTS)
     def exam_requests(
         self,
+        info: Info[GQLContext, Any],
         filters: List[ExamRequestFilter],
         cursor: Optional[Cursor] = None,
         count: int = 100,
@@ -366,7 +370,9 @@ class Query:
         additionally provide a number to further limit the number of returned
         results.
         """
-        return filter_queries.exam_requests_query(filters, cursor, count)
+        return filter_queries.exam_requests_query(
+            info.context, filters, cursor, count
+        )
 
     @gql_field
     def accounting_positions(self) -> List[AccountingPosition]:

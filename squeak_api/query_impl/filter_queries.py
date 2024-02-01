@@ -283,11 +283,20 @@ def deposits_query(
 
 
 def uploads_query(
+    context: GQLContext,
     filters: List[UploadFilter],
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> UploadCursor:
     from squeak_api import cfg
+
+    # check permissions
+    if any(f.assigned_user is not None for f in filters):
+        perm = Permission.ACCESS_USER_DATA
+        if not context.actor.has_permissions(perm):
+            raise APIPermissionError(
+                f"Access denied. Required permission: {perm.value}"
+            )
 
     # never return more than 100, but add lookahead of 1 for pagination
     limit = min(count, 100) + 1
@@ -372,10 +381,19 @@ def uploads_query(
 
 
 def exam_requests_query(
+    context: GQLContext,
     filters: List[ExamRequestFilter],
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> ExamRequestCursor:
+    # check permissions
+    if any(f.assigned_user is not None for f in filters):
+        perm = Permission.ACCESS_USER_DATA
+        if not context.actor.has_permissions(perm):
+            raise APIPermissionError(
+                f"Access denied. Required permission: {perm.value}"
+            )
+
     # never return more than 100, but add lookahead of 1 for pagination
     limit = min(count, 100) + 1
     clauses = [f.transform() for f in filters]

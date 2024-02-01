@@ -42,7 +42,13 @@ def inListClause(
     transform: Callable[[T], Any] = lambda x: x,
 ) -> Optional[FilterClause]:
     if list is not None:
-        return FilterClause(column.in_([transform(el) for el in list]))
+        new_list = [transform(el) for el in list if transform(el) is not None]
+        clause = column.in_(new_list)
+        if len(new_list) < len(list):
+            # we need a special case if the list contains a None
+            # (in_ does not work here): we check for null explicitly
+            clause = sqlalchemy.or_(clause, column == None)  # noqa: E711
+        return FilterClause(clause)
     return None
 
 

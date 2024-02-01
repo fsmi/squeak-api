@@ -12,7 +12,7 @@ from squeak_api.config import RoundingMode
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lectures,
-                                 order_document, orders, uploads)
+                                 order_document, orders, uploads, users)
 from squeak_api.document import DocumentType
 from squeak_api.metadata import MetaDefinition
 from squeak_api.metadata_handling.no_metadata import NoMetadata
@@ -223,6 +223,13 @@ def setup_data():
             ],
         )
         con.execute(
+            users.insert(),
+            [
+                {"username": "user1", "display_name": "User 1"},
+                {"username": "user2", "display_name": "User 2"},
+            ],
+        )
+        con.execute(
             uploads.insert(),
             [
                 # anonymous
@@ -235,6 +242,7 @@ def setup_data():
                     created=_future(days=1),
                     deposit_id=DEPOSIT_0,
                     reward_available=False,
+                    assigned_user="user1",
                 ),
                 # explicit tag/user_identifier
                 create_upload(
@@ -243,6 +251,7 @@ def setup_data():
                     state=UploadState.APPROVED,
                     user_identifier="abc",
                     deposit_available=False,
+                    assigned_user="user2",
                 ),
             ],
         )
@@ -255,9 +264,13 @@ def setup_data():
                     DOCUMENT_5,
                     state=RequestState.TODO,
                     created=_future(days=1),
+                    assigned_user="user1",
                 ),
                 create_request(
-                    REQUEST_2, DOCUMENT_4, state=RequestState.REJECTED
+                    REQUEST_2,
+                    DOCUMENT_4,
+                    state=RequestState.REJECTED,
+                    assigned_user="user2",
                 ),
             ],
         )
@@ -1724,8 +1737,33 @@ def test_uploads():
     ]
     assert u_cursor["cursor"] is None
 
+    user_perms = [Permission.QUERY_UPLOADS, Permission.ACCESS_USER_DATA]
+    result = _upload_filter_query(
+        '{assignedUser: ["user1"]}', permission=user_perms
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_1)}
+    ]
+    assert u_cursor["cursor"] is None
+
+    result = _upload_filter_query(
+        '{assignedUser: [null, "user2"]}', permission=user_perms
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
     # permission
     result = _upload_filter_query('{tag: ""}', permission=[])
+    assert _permission_denied(result)
+
+    result = _upload_filter_query(
+        '{assignedUser: ["null"]}', permission=Permission.QUERY_UPLOADS
+    )
     assert _permission_denied(result)
 
     # error cases
@@ -1914,8 +1952,33 @@ def test_exam_requests():
     ]
     assert r_cursor["cursor"] is None
 
+    user_perms = [Permission.QUERY_REQUESTS, Permission.ACCESS_USER_DATA]
+    result = _request_filter_query(
+        '{assignedUser: ["user1"]}', permission=user_perms
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_1)}
+    ]
+    assert r_cursor["cursor"] is None
+
+    result = _request_filter_query(
+        '{assignedUser: [null, "user2"]}', permission=user_perms
+    )
+    r_cursor = result.data["examRequests"]
+    assert _restrict(r_cursor["results"], ["id"]) == [
+        {"id": to_data(REQUEST_0)},
+        {"id": to_data(REQUEST_2)},
+    ]
+    assert r_cursor["cursor"] is None
+
     # permission
     result = _request_filter_query("{ }", permission=[])
+    assert _permission_denied(result)
+
+    result = _request_filter_query(
+        '{assignedUser: [null]}', permission=Permission.QUERY_REQUESTS
+    )
     assert _permission_denied(result)
 
     # error cases

@@ -539,6 +539,14 @@ class UploadFilter:
         """Applies the filter to the associated document of the upload."""
     )
 
+    assigned_user: Optional[List[Optional[str]]] = gql_field(
+        """
+        Any upload where the assigned user is contained in the provided list.
+        Use a null entry to match unassigned uploads.
+        """,
+        perm=Permission.ACCESS_USER_DATA
+    )
+
     def __init__(
         self,
         tag: Optional[str] = None,
@@ -549,6 +557,7 @@ class UploadFilter:
         deposit_available: Optional[bool] = None,
         reward_available: Optional[bool] = None,
         document: Optional[DocumentFilter] = None,
+        assigned_user: Optional[List[Optional[str]]] = None,
     ):
         self.tag = tag
         self.tag_is_present = tag_is_present
@@ -558,6 +567,7 @@ class UploadFilter:
         self.deposit_available = deposit_available
         self.reward_available = reward_available
         self.document = document
+        self.assigned_user = assigned_user
 
     def applies_only_to_upload(self) -> bool:
         """Returns true if the filter requires only `uploads_unified`"""
@@ -602,6 +612,10 @@ class UploadFilter:
             ),
             reward_available_dummy,
             document_filter,
+            inListClause(
+                uploads_unified.c.assigned_user,
+                self.assigned_user,
+            ),
         )
 
 
@@ -624,17 +638,27 @@ class ExamRequestFilter:
         """
     )
 
+    assigned_user: Optional[List[Optional[str]]] = gql_field(
+        """
+        Any upload where the assigned user is contained in the provided list.
+        Use a null entry to match unassigned uploads.
+        """,
+        perm=Permission.ACCESS_USER_DATA
+    )
+
     def __init__(
         self,
         state: Optional[List[RequestState]] = None,
         created_before: Optional[datetime.datetime] = None,
         created_after: Optional[datetime.datetime] = None,
         document: Optional[DocumentFilter] = None,
+        assigned_user: Optional[List[Optional[str]]] = None,
     ):
         self.state = state
         self.created_before = created_before
         self.created_after = created_after
         self.document = document
+        self.assigned_user = assigned_user
 
     def transform(self) -> Any:
         document_filter = None
@@ -657,6 +681,10 @@ class ExamRequestFilter:
                 FilterOperator.GREATER_EQUAL,
             ),
             document_filter,
+            inListClause(
+                exam_requests.c.assigned_user,
+                self.assigned_user,
+            ),
         )
 
 

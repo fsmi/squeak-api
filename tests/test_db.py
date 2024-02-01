@@ -180,6 +180,7 @@ def create_upload(
     created: datetime = datetime.now(),
     deposit_available: bool = True,
     reward_available: bool = True,
+    assigned_user: Optional[str] = None,
 ):
     return {
         "upload_id": upload_id,
@@ -190,6 +191,7 @@ def create_upload(
         "created": created,
         "deposit_available": deposit_available,
         "reward_available": reward_available,
+        "assigned_user": assigned_user,
     }
 
 
