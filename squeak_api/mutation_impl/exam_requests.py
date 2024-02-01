@@ -29,6 +29,7 @@ create_request_errors = (
     InvalidIdError, FileTooLargeError, MetadataError, GeneralError
 )
 update_request_state_errors = (InvalidIdError,)
+assign_user_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -93,6 +94,30 @@ def update_exam_request_state(
             invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
             return map_error(
                 e, update_request_state_errors, {NoResultFound: invalid_id}
+            )
+
+
+@possible_errors(error_codes=["INVALID_ID", "INVALID_CREDENTIALS"])
+def assign_user_to_exam_request(
+    request_id: RequestId, username: Optional[str]
+) -> ExamRequest | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = (
+                exam_requests.update()
+                .where(exam_requests.c.request_id == request_id)
+                .values(assigned_user=username)
+            )
+            connection.execute(stmt)
+            result = _read_exam_request_from_db(connection, request_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
+            return map_error(
+                e, assign_user_errors, {NoResultFound: invalid_id}
             )
 
 

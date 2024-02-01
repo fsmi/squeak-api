@@ -94,6 +94,10 @@ CreateExamRequestResult: Any = Annotated[
     Union[ExamRequest, *exam_requests.create_request_errors],
     strawberry.union("CreateExamRequestResult"),
 ]
+AssignUserToExamRequestResult: Any = Annotated[
+    Union[ExamRequest, *exam_requests.assign_user_errors],
+    strawberry.union("AssignUserToExamRequestResult"),
+]
 UploadResult: Any = Annotated[
     Union[DocumentUpload, *uploads.upload_errors],
     strawberry.union("UploadResult"),
@@ -113,6 +117,10 @@ UpdateUploadTagResult: Any = Annotated[
 UpdateUploadStateResult: Any = Annotated[
     Union[DocumentUpload, *uploads.update_state_errors],
     strawberry.union("UpdateUploadStateResult"),
+]
+AssignUserToUploadResult: Any = Annotated[
+    Union[DocumentUpload, *uploads.assign_user_errors],
+    strawberry.union("AssignUserToUploadResult"),
 ]
 DeleteUploadResult: Any = Annotated[
     Union[DocumentUpload, *uploads.delete_errors],
@@ -441,6 +449,20 @@ class Mutation:
         """
         return exam_requests.update_exam_request_state(request_id, state)
 
+    @gql_mutation(perm=Permission.ASSIGN_USERS,
+                  impl=exam_requests.assign_user_to_exam_request)
+    def assign_user_to_exam_request(
+        self, request_id: RequestId, username: Optional[str]
+    ) -> AssignUserToExamRequestResult:
+        """
+        Assigns the specified user to the exam request or unassigns the current
+        user (if `username` is null). Note that the username must match a
+        registered user or an error is raised.
+
+        Returns the updated exam request or an according error.
+        """
+        return exam_requests.assign_user_to_exam_request(request_id, username)
+
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
     def create_upload_for_tag(
@@ -559,6 +581,20 @@ class Mutation:
         Returns the updated upload or an according error.
         """
         return uploads.update_upload_deposit(upload_id, deposit_id)
+
+    @gql_mutation(perm=Permission.ASSIGN_USERS,
+                  impl=uploads.assign_user_to_upload)
+    def assign_user_to_upload(
+        self, upload_id: UploadId, username: Optional[str]
+    ) -> AssignUserToUploadResult:
+        """
+        Assigns the specified user to the upload or unassigns the current user
+        (if `username` is null). Note that the username must match a registered
+        user or an error is raised.
+
+        Returns the updated upload or an according error.
+        """
+        return uploads.assign_user_to_upload(upload_id, username)
 
     @gql_mutation(perm=Permission.DELETE_UPLOADS,
                   impl=uploads.delete_upload)

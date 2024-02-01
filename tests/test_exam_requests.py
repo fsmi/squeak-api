@@ -13,7 +13,7 @@ from squeak_api import cfg, database
 from squeak_api.context import GQLContext
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, exam_requests, examiners,
-                                 faculties, lectures)
+                                 faculties, lectures, users)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PROCESSED
@@ -152,6 +152,10 @@ def setup_data():
             [{"document_id": DOCUMENT_0, "examiner_id": EXAMINER_0}],
         )
         con.execute(
+            users.insert(),
+            [{"username": "testuser", "display_name": "Testuser"}]
+        )
+        con.execute(
             exam_requests.insert(),
             [create_request(REQUEST_0, DOCUMENT_0)],
         )
@@ -206,6 +210,10 @@ def _create_request_query(
             }}, file: $file) {{
                 ... on ExamRequest {{
                     state
+                    assignedUser {{
+                        username
+                        displayName
+                    }}
                     document {{
                         id
                         public
@@ -462,3 +470,66 @@ async def test_update_request_state():
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(new_id)
     assert error["dataKind"] == DataKind.EXAM_REQUEST.name
+
+
+async def _assign_user_query(request_id, username):
+    username_str = "null"
+    if username is not None:
+        username_str = f'"{username}"'
+
+    query = f"""
+        mutation {{
+            assignUserToExamRequest(
+                requestId: "{request_id}",
+                username: {username_str},
+            ) {{
+                ... on ExamRequest {{
+                    assignedUser {{
+                        username
+                        displayName
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_assign_user_to_exam_request():
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = await _assign_user_query(REQUEST_0, "testuser")
+        result = response.data["assignUserToExamRequest"]
+        assert result["assignedUser"] == {
+            "username": "testuser", "displayName": "Testuser"
+        }
+
+        response = await _assign_user_query(REQUEST_0, None)
+        result = response.data["assignUserToExamRequest"]
+        assert result["assignedUser"] is None
+
+        response = await _assign_user_query(REQUEST_0, "testuser")
+        result = response.data["assignUserToExamRequest"]
+        assert result["assignedUser"] == {
+            "username": "testuser", "displayName": "Testuser"
+        }
+
+        response = await _assign_user_query(new_id, "testuser")
+        error = response.data["assignUserToExamRequest"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.EXAM_REQUEST.name
+
+        response = await _assign_user_query(REQUEST_0, "invalid")
+        error = response.data["assignUserToExamRequest"]
+        assert error["errorCode"] == "INVALID_CREDENTIALS"

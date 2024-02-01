@@ -499,6 +499,13 @@ _mapper.foreign_key_mapping_by_column_and_id(
     lambda id: InvalidIdError(DataKind.ACCOUNTING_POSITION, id),
 )
 
+_mapper.foreign_key_mapping_by_column(
+    "uploads_assigned_user", GeneralError("INVALID_CREDENTIALS")
+)
+_mapper.foreign_key_mapping_by_column(
+    "exam_requests_assigned_user", GeneralError("INVALID_CREDENTIALS")
+)
+
 _mapper.unique_mapping_by_column("name", GeneralError("DUPLICATE_NAME"))
 _mapper.unique_mapping_by_column(
     "name_prename_institute", GeneralError("DUPLICATE_NAME")

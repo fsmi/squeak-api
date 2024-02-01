@@ -56,6 +56,7 @@ upload_with_tag_errors = (
 )
 update_deposit_errors = (InvalidIdError, GeneralError)
 update_tag_errors = (InvalidIdError, StringTooLargeError, GeneralError)
+assign_user_errors = (InvalidIdError, GeneralError)
 update_state_errors = (InvalidIdError, GeneralError)
 delete_errors = (InvalidIdError, GeneralError)
 create_preview_errors = (
@@ -264,6 +265,30 @@ def update_upload_state(
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(
                 e, update_state_errors, {NoResultFound: invalid_id}
+            )
+
+
+@possible_errors(error_codes=["INVALID_ID", "INVALID_CREDENTIALS"])
+def assign_user_to_upload(
+    upload_id: UploadId, username: Optional[str]
+) -> DocumentUpload | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            stmt = (
+                uploads.update()
+                .where(uploads.c.upload_id == upload_id)
+                .values(assigned_user=username)
+            )
+            connection.execute(stmt)
+            result = _read_upload_from_db(connection, upload_id)
+            connection.commit()
+            return result
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
+            return map_error(
+                e, assign_user_errors, {NoResultFound: invalid_id}
             )
 
 

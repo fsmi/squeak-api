@@ -18,7 +18,7 @@ from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures, order_document, orders,
-                                 uploads)
+                                 uploads, users)
 from squeak_api.document import DocumentType
 from squeak_api.error import DataKind
 from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
@@ -73,6 +73,10 @@ _upload_fields = """
     state
     depositAvailable
     rewardAvailable
+    assignedUser {
+        username
+        displayName
+    }
     deposit {
         id
     }
@@ -210,6 +214,10 @@ def setup_data():
                 create_deposit(DEPOSIT_0, None, "test_tag"),
                 create_deposit(DEPOSIT_1, None, "other_tag"),
             ],
+        )
+        con.execute(
+            users.insert(),
+            [{"username": "testuser", "display_name": "Testuser"}]
         )
         con.execute(
             uploads.insert(),
@@ -1287,6 +1295,64 @@ def test_update_upload_state_invalid(graphql_client):
         )
         error = response.data["updateUploadState"]
         assert error["errorCode"] == "EXAMINER_NOT_VALIDATED"
+
+
+def assign_user_query(graphql_client, upload_id, username):
+    username_str = "null"
+    if username is not None:
+        username_str = f'"{username}"'
+
+    query = f"""
+        mutation {{
+            assignUserToUpload(
+                uploadId: "{upload_id}",
+                username: {username_str},
+            ) {{
+                ... on DocumentUpload {{
+                    {_upload_fields}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return graphql_client.query(query=query)
+
+
+def test_assign_user_to_upload(graphql_client):
+    new_id = uuid.uuid4()
+    with setup_config():
+        response = assign_user_query(graphql_client, UPLOAD_1, "testuser")
+        result = response.data["assignUserToUpload"]
+        assert result["assignedUser"] == {
+            "username": "testuser", "displayName": "Testuser"
+        }
+
+        response = assign_user_query(graphql_client, UPLOAD_2, "testuser")
+        result = response.data["assignUserToUpload"]
+        assert result["assignedUser"] == {
+            "username": "testuser", "displayName": "Testuser"
+        }
+
+        response = assign_user_query(graphql_client, UPLOAD_1, None)
+        result = response.data["assignUserToUpload"]
+        assert result["assignedUser"] is None
+
+        response = assign_user_query(graphql_client, new_id, "testuser")
+        error = response.data["assignUserToUpload"]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.UPLOAD.name
+
+        response = assign_user_query(graphql_client, UPLOAD_2, "invalid")
+        error = response.data["assignUserToUpload"]
+        assert error["errorCode"] == "INVALID_CREDENTIALS"
 
 
 def _delete_upload_query(graphql_client, id):
