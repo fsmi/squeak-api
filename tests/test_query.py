@@ -19,8 +19,8 @@ from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.metadata_typing import parse_meta_type
 from squeak_api.order import RequestState
 from squeak_api.permission import Permission
-from squeak_api.utils.db_filters import (FilterOperator, comparisonClause,
-                                         createFilter, matchingClause)
+from squeak_api.utils.db_filters import (FilterOperator, comparison_clause,
+                                         create_filter, matching_clause)
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
@@ -2022,34 +2022,34 @@ def _deposit_query_for_filter(filter: Any):
 
 
 def test_comparison_clause():
-    filter = createFilter(
-        comparisonClause(
+    filter = create_filter(
+        comparison_clause(
             deposits.c.deposit_id, DEPOSIT_0, FilterOperator.EQUAL
         )
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
-    filter = createFilter(
-        comparisonClause(deposits.c.value, 500, FilterOperator.GREATER_EQUAL)
+    filter = create_filter(
+        comparison_clause(deposits.c.value, 500, FilterOperator.GREATER_EQUAL)
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
-    filter = createFilter(
-        comparisonClause(deposits.c.value, 150, FilterOperator.LESS_EQUAL)
+    filter = create_filter(
+        comparison_clause(deposits.c.value, 150, FilterOperator.LESS_EQUAL)
     )
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0]
     with pytest.raises(ValueError):
-        comparisonClause(deposits.c.value, 150, 0)
+        comparison_clause(deposits.c.value, 150, 0)
 
 
 def test_matching_clause():
-    filter = createFilter(matchingClause(deposits.c.user_identifier, "abc"))
+    filter = create_filter(matching_clause(deposits.c.user_identifier, "abc"))
     assert len(_deposit_query_for_filter(filter)) == 0
-    filter = createFilter(matchingClause(deposits.c.user_identifier, ""))
+    filter = create_filter(matching_clause(deposits.c.user_identifier, ""))
     assert len(_deposit_query_for_filter(filter)) == 3
-    filter = createFilter(matchingClause(deposits.c.user_identifier, "c"))
+    filter = create_filter(matching_clause(deposits.c.user_identifier, "c"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_0, DEPOSIT_2]
-    filter = createFilter(matchingClause(deposits.c.user_identifier, "%"))
+    filter = create_filter(matching_clause(deposits.c.user_identifier, "%"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
-    filter = createFilter(matchingClause(deposits.c.user_identifier, "_"))
+    filter = create_filter(matching_clause(deposits.c.user_identifier, "_"))
     assert _deposit_query_for_filter(filter) == [DEPOSIT_2]
 
 

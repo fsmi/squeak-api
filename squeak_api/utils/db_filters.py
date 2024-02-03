@@ -20,7 +20,7 @@ class FilterClause:
         self.val = val
 
 
-def comparisonClause(
+def comparison_clause(
     column: Any, value: Optional[T], operator: FilterOperator,
     transform: Callable[[T], Any] = lambda x: x
 ) -> Optional[FilterClause]:
@@ -36,7 +36,7 @@ def comparisonClause(
     return None
 
 
-def inListClause(
+def in_list_clause(
     column: Any,
     list: Optional[List[T]],
     transform: Callable[[T], Any] = lambda x: x,
@@ -52,7 +52,7 @@ def inListClause(
     return None
 
 
-def matchingClause(
+def matching_clause(
     column: Any, pattern: Optional[str]
 ) -> Optional[FilterClause]:
     """Takes care of correctly escaping the provided pattern."""
@@ -66,7 +66,7 @@ def matchingClause(
     return None
 
 
-def withPrecondition(
+def with_precondition(
     condition: Any, clause: Optional[FilterClause]
 ) -> Optional[FilterClause]:
     """
@@ -78,7 +78,7 @@ def withPrecondition(
     return None
 
 
-def createFilter(*clauses: Optional[FilterClause]) -> Any:
+def create_filter(*clauses: Optional[FilterClause]) -> Any:
     """
     Creates an SQL clause for filtering, checking that at least
     one filter clause is present (raising an ExplicitError otherwise).

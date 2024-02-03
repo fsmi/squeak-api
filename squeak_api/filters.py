@@ -23,9 +23,9 @@ from .metadata import MetadataInputPair, MetadataTypeError
 from .order import OrderState, RequestState, UploadState
 from .scalars import (AccountingPositionId, BillingPointId, DocumentId,
                       ExaminerId, FacultyId, LectureId, Money, Semester)
-from .utils.db_filters import (FilterClause, FilterOperator, comparisonClause,
-                               createFilter, inListClause, matchingClause,
-                               withPrecondition)
+from .utils.db_filters import (FilterClause, FilterOperator, comparison_clause,
+                               create_filter, in_list_clause, matching_clause,
+                               with_precondition)
 from .utils.gql_annotations import gql_field, gql_input
 
 
@@ -230,7 +230,7 @@ class DocumentFilter:
                 [key.to_db_str() for key in applicable_types]
             )
             db_key = cfg.documents.metadata_prefix + input.key
-            compare = comparisonClause(
+            compare = comparison_clause(
                 convert(documents.c.data[db_key]),
                 convert(value.to_json()),
                 operator,
@@ -275,90 +275,90 @@ class DocumentFilter:
         has_upload = uploads_unified.c.upload_id != None  # noqa: E711
         has_request = exam_requests.c.request_id != None  # noqa: E711
 
-        return createFilter(
-            comparisonClause(
+        return create_filter(
+            comparison_clause(
                 documents.c.document_id,
                 self.id,
                 FilterOperator.EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 lectures.c.faculty_id,
                 self.faculty,
                 FilterOperator.EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.exam_date,
                 self.exam_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.exam_date,
                 self.exam_after,
                 FilterOperator.GREATER_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.semester,
                 self.semester_before,
                 FilterOperator.LESS_EQUAL,
                 Semester.to_db_str,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.semester,
                 self.semester_after,
                 FilterOperator.GREATER_EQUAL,
                 Semester.to_db_str,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.published_on,
                 self.published_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.published_on,
                 self.published_after,
                 FilterOperator.GREATER_EQUAL,
             ),
-            inListClause(
+            in_list_clause(
                 documents.c.rating,
                 self.rating,
                 Rating.to_db_str,
             ),
-            inListClause(
+            in_list_clause(
                 documents.c.document_type,
                 self.document_type,
                 DocumentType.to_db_str,
             ),
-            inListClause(document_lecture.c.lecture_id, self.lecture_ids),
-            inListClause(document_examiner.c.examiner_id, self.examiner_ids),
-            comparisonClause(
+            in_list_clause(document_lecture.c.lecture_id, self.lecture_ids),
+            in_list_clause(document_examiner.c.examiner_id, self.examiner_ids),
+            comparison_clause(
                 documents.c.public,
                 self.public,
                 FilterOperator.EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 documents.c.downloadable,
                 self.downloadable,
                 FilterOperator.EQUAL,
             ),
-            withPrecondition(
+            with_precondition(
                 is_written,
-                inListClause(
+                in_list_clause(
                     documents.c.data["solution"],
                     self.written_solution_type,
                     SolutionType.to_db_str,
                 ),
             ),
-            withPrecondition(
+            with_precondition(
                 has_upload,
-                inListClause(
+                in_list_clause(
                     uploads_unified.c.state,
                     self.upload_state,
                     UploadState.to_db_str,
                 ),
             ),
-            withPrecondition(
+            with_precondition(
                 has_request,
-                inListClause(
+                in_list_clause(
                     exam_requests.c.state,
                     self.request_state,
                     RequestState.to_db_str,
@@ -373,7 +373,7 @@ class DocumentFilter:
             self._metadata_clause(
                 self.metadata_greater_equal, FilterOperator.GREATER_EQUAL
             ),
-            matchingClause(documents.c.text, self.text_search),
+            matching_clause(documents.c.text, self.text_search),
         )
 
 
@@ -430,33 +430,33 @@ class OrderFilter:
         self.updated_after = updated_after
 
     def transform(self: OrderFilter) -> Any:
-        return createFilter(
-            matchingClause(orders.c.user_identifier, self.tag),
-            comparisonClause(
+        return create_filter(
+            matching_clause(orders.c.user_identifier, self.tag),
+            comparison_clause(
                 # map to boolean value (sqlalchemy overloads the != operator)
                 orders.c.user_identifier != None,  # noqa: E711
                 self.tag_is_present,
                 FilterOperator.EQUAL,
             ),
-            inListClause(order_lecture.c.lecture_id, self.lecture_ids),
-            inListClause(order_examiner.c.examiner_id, self.examiner_ids),
-            inListClause(orders.c.state, self.state, OrderState.to_db_str),
-            comparisonClause(
+            in_list_clause(order_lecture.c.lecture_id, self.lecture_ids),
+            in_list_clause(order_examiner.c.examiner_id, self.examiner_ids),
+            in_list_clause(orders.c.state, self.state, OrderState.to_db_str),
+            comparison_clause(
                 orders.c.created,
                 self.created_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 orders.c.created,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 orders.c.last_updated,
                 self.updated_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 orders.c.last_updated,
                 self.updated_after,
                 FilterOperator.GREATER_EQUAL,
@@ -496,15 +496,15 @@ class DepositFilter:
         self.created_after = created_after
 
     def transform(self) -> Any:
-        return createFilter(
-            matchingClause(deposits.c.user_identifier, self.tag),
-            inListClause(deposit_lecture.c.lecture_id, self.lecture_ids),
-            comparisonClause(
+        return create_filter(
+            matching_clause(deposits.c.user_identifier, self.tag),
+            in_list_clause(deposit_lecture.c.lecture_id, self.lecture_ids),
+            comparison_clause(
                 deposits.c.created,
                 self.created_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 deposits.c.created,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
@@ -582,37 +582,37 @@ class UploadFilter:
         if self.reward_available is not None:
             # creating an empty filter would raise an error
             reward_available_dummy = FilterClause(True)
-        return createFilter(
-            matchingClause(uploads_unified.c.user_identifier, self.tag),
-            comparisonClause(
+        return create_filter(
+            matching_clause(uploads_unified.c.user_identifier, self.tag),
+            comparison_clause(
                 # map to boolean value (sqlalchemy overloads the != operator)
                 uploads_unified.c.user_identifier != None,  # noqa: E711
                 self.tag_is_present,
                 FilterOperator.EQUAL,
             ),
-            inListClause(
+            in_list_clause(
                 uploads_unified.c.state,
                 self.state,
                 UploadState.to_db_str,
             ),
-            comparisonClause(
+            comparison_clause(
                 uploads_unified.c.created,
                 self.created_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 uploads_unified.c.created,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 uploads_unified.c.deposit_available,
                 self.deposit_available,
                 FilterOperator.EQUAL,
             ),
             reward_available_dummy,
             document_filter,
-            inListClause(
+            in_list_clause(
                 uploads_unified.c.assigned_user,
                 self.assigned_user,
             ),
@@ -664,24 +664,24 @@ class ExamRequestFilter:
         document_filter = None
         if self.document is not None:
             document_filter = FilterClause(self.document.transform())
-        return createFilter(
-            inListClause(
+        return create_filter(
+            in_list_clause(
                 exam_requests.c.state,
                 self.state,
                 RequestState.to_db_str,
             ),
-            comparisonClause(
+            comparison_clause(
                 exam_requests.c.created,
                 self.created_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 exam_requests.c.created,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
             ),
             document_filter,
-            inListClause(
+            in_list_clause(
                 exam_requests.c.assigned_user,
                 self.assigned_user,
             ),
@@ -777,49 +777,49 @@ class TransactionFilter:
             without_bp_clause = FilterClause(
                 transactions.c.transaction_id > inner_stmt
             )
-        return createFilter(
-            inListClause(
+        return create_filter(
+            in_list_clause(
                 transactions.c.accounting_position_id,
                 self.accounting_positions,
             ),
-            matchingClause(transactions.c.user_identifier, self.tag),
-            matchingClause(transactions.c.username, self.username),
+            matching_clause(transactions.c.user_identifier, self.tag),
+            matching_clause(transactions.c.username, self.username),
             bp_clause,
             without_bp_clause,
-            inListClause(
+            in_list_clause(
                 transactions.c.transaction_type,
                 self.types,
                 TransactionType.to_db_str,
             ),
-            inListClause(transactions.c.taxes, self.taxes),
-            comparisonClause(
+            in_list_clause(transactions.c.taxes, self.taxes),
+            comparison_clause(
                 transactions.c.timestamp,
                 self.created_before,
                 FilterOperator.LESS_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 transactions.c.timestamp,
                 self.created_after,
                 FilterOperator.GREATER_EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 transactions.c.value,
                 self.value_less_equal,
                 FilterOperator.LESS_EQUAL,
                 Money.to_db,
             ),
-            comparisonClause(
+            comparison_clause(
                 transactions.c.value,
                 self.value_greater_equal,
                 FilterOperator.GREATER_EQUAL,
                 Money.to_db,
             ),
-            comparisonClause(
+            comparison_clause(
                 transactions.c.undone,
                 self.is_undone,
                 FilterOperator.EQUAL,
             ),
-            comparisonClause(
+            comparison_clause(
                 transactions.c.storno_id != None,  # noqa: E711
                 self.is_storno,
                 FilterOperator.EQUAL,
