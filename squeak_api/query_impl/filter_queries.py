@@ -50,7 +50,7 @@ def _elementsAfterCursorClause(
         )
     return or_(
         timestamp_row < cursor.timestamp,
-        and_(timestamp_row == cursor.timestamp, id_row >= cursor.id),
+        and_(timestamp_row == cursor.timestamp, id_row > cursor.id),
     )
 
 
@@ -103,8 +103,8 @@ def documents_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -159,10 +159,9 @@ def documents_query(
         result = [Document.from_db(row) for row in rows]
 
         cursor = None
-        if len(result) == limit:
+        if count > limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             date: datetime.date = last.date
             cursor = Cursor(
                 CursorKind.DOCUMENT,
@@ -178,8 +177,8 @@ def orders_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> OrderCursor:
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -220,10 +219,9 @@ def orders_query(
         result = [Order.from_db(row) for row in rows]
 
         cursor = None
-        if len(result) == limit:
+        if count > limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             cursor = Cursor(CursorKind.ORDER, last.last_updated, last.id)
 
     return OrderCursor(result, cursor, count)
@@ -234,8 +232,8 @@ def deposits_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> DepositCursor:
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -273,10 +271,9 @@ def deposits_query(
         result = [Deposit.from_db(row) for row in rows]
 
         cursor = None
-        if len(result) == limit:
+        if count > limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             cursor = Cursor(CursorKind.DEPOSIT, last.created, last.id)
 
     return DepositCursor(result, cursor, count)
@@ -298,8 +295,8 @@ def uploads_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
     for f in filters:
         if f.reward_available is not None:
@@ -374,7 +371,6 @@ def uploads_query(
         if len(result) == limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
 
     return UploadCursor(result, cursor, count)
@@ -394,8 +390,8 @@ def exam_requests_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -441,7 +437,6 @@ def exam_requests_query(
         if len(result) == limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
 
     return ExamRequestCursor(result, cursor, count)
@@ -452,8 +447,8 @@ def transactions_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> TransactionCursor:
-    # never return more than 100, but add lookahead of 1 for pagination
-    limit = min(count, 100) + 1
+    # never return more than 100
+    limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -494,10 +489,9 @@ def transactions_query(
         result = [Transaction.from_db(row) for row in rows]
 
         cursor = None
-        if len(result) == limit:
+        if count > limit:
             # we need to paginate the result, using the last row as cursor
             last = result[-1]
-            result = result[:-1]
             cursor = Cursor(CursorKind.TRANSACTION, last.timestamp, last.id)
 
     return TransactionCursor(result, cursor, count)
