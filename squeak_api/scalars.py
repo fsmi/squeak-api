@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import TYPE_CHECKING, Any, NewType
+from typing import TYPE_CHECKING, Any, List, NewType, Optional
 from uuid import UUID
 
 import strawberry
@@ -269,8 +269,10 @@ class Cursor:
 
     Note that a cursor is always relative to the query where it was created.
     """
-    # Internal format: CursorKind;timestamp;id
+    # Internal format: CursorKind;timestamp;id(!CursorKind;timestamp;id)*
     # The position of the cursor is determined based on timestamp and id.
+    # A cursor can consist of multiple elementary cursors, we call this a
+    # "chained cursor".
 
     def __init__(self, kind: CursorKind, timestamp: datetime, id: UUID):
         assert (
@@ -281,12 +283,19 @@ class Cursor:
         self.kind = kind
         self.timestamp = timestamp
         self.id = id
+        self.child: Optional[Cursor] = None
 
     def __str__(self) -> str:
-        return f"{self.kind.value};{self.timestamp.isoformat()};{self.id}"
+        result = f"{self.kind.value};{self.timestamp.isoformat()};{self.id}"
+        if self.child:
+            result += f"!{self.child}"
+        return result
 
     def __repr__(self) -> str:
-        return f"Cursor({self.kind}, {self.timestamp}, {self.id})"
+        return (
+            f"Cursor({self.kind}, {self.timestamp}, {self.id}, "
+            f"{repr(self.child)})"
+        )
 
     def __eq__(self, other: Any) -> bool:
         if type(other) is type(self):
@@ -294,18 +303,48 @@ class Cursor:
                 self.kind == other.kind
                 and self.timestamp == other.timestamp
                 and self.id == other.id
+                and self.child == other.child
             )
         return False
 
     def __hash__(self) -> int:
-        return hash((self.kind, self.timestamp, self.id))
+        return hash((self.kind, self.timestamp, self.id, self.child))
+
+    def to_list(self) -> List[Cursor]:
+        """Unpacks a chained cursor into a list of elementary cursors."""
+
+        result = [Cursor(self.kind, self.timestamp, self.id)]
+        if self.child:
+            result += self.child.to_list()
+        return result
+
+    @staticmethod
+    def from_list(list: List[Cursor]) -> Cursor:
+        """Creates a chained cursor from a list of elementary cursors."""
+
+        cursor = list[0]
+        if len(list) > 1:
+            cursor.child = Cursor.from_list(list[1:])
+        return cursor
 
     @staticmethod
     def parse(value: str) -> Cursor:
+        list_of_cursors = value.split("!")
+        if len(list_of_cursors) > 5:
+            raise ValueError(f"Invalid cursor: {value}")
+        return Cursor._parse_recursive(list_of_cursors[0], list_of_cursors[1:])
+
+    @staticmethod
+    def _parse_recursive(value: str, children: List[str]) -> Cursor:
         split = value.split(";", 2)
         if len(split) == 3:
             kind = CursorKind(split[0])
             timestamp = datetime.fromisoformat(split[1])
             id = UUID(split[2])
-            return Cursor(kind, timestamp, id)
+            result = Cursor(kind, timestamp, id)
+            if len(children) > 0:
+                result.child = Cursor._parse_recursive(
+                    children[0], children[1:]
+                )
+            return result
         raise ValueError(f"Invalid cursor: {value}")

@@ -172,6 +172,11 @@ def test_serialize_cursor():
         str(Cursor(CursorKind.ORDER, time, id))
         == f"order;{time.isoformat()};{id}"
     )
+    cursor = Cursor(CursorKind.ORDER, time, id)
+    cursor.child = Cursor(CursorKind.UPLOAD, time, id)
+    cursor.child.child = Cursor(CursorKind.REQUEST, time, id)
+    suffix = f";{time.isoformat()};{id}"
+    assert str(cursor) == f"order{suffix}!upload{suffix}!request{suffix}"
 
 
 def test_parse_cursor():
@@ -183,6 +188,11 @@ def test_parse_cursor():
     assert Cursor.parse(f"order;{time.isoformat()};{id}") == Cursor(
         CursorKind.ORDER, time, id
     )
+    expected = Cursor(CursorKind.UPLOAD, time, id)
+    expected.child = Cursor(CursorKind.REQUEST, time, id)
+    input = f"upload;{time.isoformat()};{id}!request;{time.isoformat()};{id}"
+    assert Cursor.parse(input) == expected
+
     with pytest.raises(ValueError):
         Cursor.parse("abc")
     with pytest.raises(ValueError):
@@ -195,6 +205,11 @@ def test_parse_cursor():
         Cursor.parse("written_exam")
     with pytest.raises(ValueError):
         Cursor.parse(f"written_exam;{time.isoformat()};{id};")
+    with pytest.raises(ValueError):
+        input = f"upload;{time.isoformat()};{id}"
+        input = "!".join([input, input, input])
+        input = "!".join([input, input, input])
+        Cursor.parse(input)
 
 
 def test_compare_cursor():
@@ -211,6 +226,10 @@ def test_compare_cursor():
         CursorKind.DOCUMENT, time, id2
     )
     assert Cursor(CursorKind.DOCUMENT, time, id) != 0
+    cursor_1 = Cursor(CursorKind.DOCUMENT, time, id)
+    cursor_2 = Cursor(CursorKind.DOCUMENT, time, id)
+    cursor_1.child = cursor_2
+    assert cursor_1 != cursor_2
 
 
 def test_hash_cursor():
@@ -224,8 +243,22 @@ def test_cursor_repr():
     time = datetime.now()
     assert (
         repr(Cursor(CursorKind.DOCUMENT, time, id))
-        == f"Cursor(CursorKind.DOCUMENT, {time}, {id})"
+        == f"Cursor(CursorKind.DOCUMENT, {time}, {id}, None)"
     )
+
+
+def test_cursor_chaining():
+    id = uuid.uuid1(0, 0)
+    time = datetime.now()
+    cursor_1 = Cursor(CursorKind.DOCUMENT, time, id)
+    cursor_2 = Cursor(CursorKind.ORDER, time, id)
+    chained = Cursor(CursorKind.DOCUMENT, time, id)
+    chained.child = cursor_2
+
+    assert cursor_1.to_list() == [cursor_1]
+    assert Cursor.from_list([cursor_1]) == cursor_1
+    assert chained.to_list() == [cursor_1, cursor_2]
+    assert Cursor.from_list([cursor_1, cursor_2]) == chained
 
 
 def test_document_type_conversion():
