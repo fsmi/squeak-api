@@ -235,8 +235,10 @@ def _field_or_mutation(
         error_codes = impl.errors
 
     permissions: List[BasePermission] = []
+    directives: List[Access] = []
     if perm is not None:
         permissions = [APIPermission(perm)]
+        directives = [Access(perm)]
 
     def wrap(resolver: VariadicCallable) -> Any:
         doc = None
@@ -252,7 +254,10 @@ def _field_or_mutation(
             resolver,
             name=name,
             description=doc,
-            extensions=[PermissionExtension(permissions)],
+            extensions=[
+                PermissionExtension(permissions, use_directives=False)
+            ],
+            directives=directives,
         )
 
     if resolver_or_doc is None:
@@ -262,7 +267,10 @@ def _field_or_mutation(
         return strawberry_decorator(
             name=name,
             description=none_if_empty(inspect.cleandoc(resolver_or_doc)),
-            extensions=[PermissionExtension(permissions)],
+            extensions=[
+                PermissionExtension(permissions, use_directives=False)
+            ],
+            directives=directives,
         )
 
     return wrap(resolver_or_doc)
