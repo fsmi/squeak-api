@@ -177,6 +177,9 @@ def test_serialize_cursor():
     cursor.child.child = Cursor(CursorKind.REQUEST, time, id)
     suffix = f";{time.isoformat()};{id}"
     assert str(cursor) == f"order{suffix}!upload{suffix}!request{suffix}"
+    cursor.child = Cursor(None, None, None)
+    cursor.child.child = Cursor(CursorKind.REQUEST, time, id)
+    assert str(cursor) == f"order{suffix}!null!request{suffix}"
 
 
 def test_parse_cursor():
@@ -192,6 +195,8 @@ def test_parse_cursor():
     expected.child = Cursor(CursorKind.REQUEST, time, id)
     input = f"upload;{time.isoformat()};{id}!request;{time.isoformat()};{id}"
     assert Cursor.parse(input) == expected
+    expected.child = Cursor(None, None, None)
+    assert Cursor.parse(f"upload;{time.isoformat()};{id}!null") == expected
 
     with pytest.raises(ValueError):
         Cursor.parse("abc")
@@ -205,6 +210,12 @@ def test_parse_cursor():
         Cursor.parse("written_exam")
     with pytest.raises(ValueError):
         Cursor.parse(f"written_exam;{time.isoformat()};{id};")
+    with pytest.raises(ValueError):
+        Cursor.parse(f"written_exam;{time.isoformat()};{id}!")
+    with pytest.raises(ValueError):
+        Cursor.parse("null")
+    with pytest.raises(ValueError):
+        Cursor.parse("null!null")
     with pytest.raises(ValueError):
         input = f"upload;{time.isoformat()};{id}"
         input = "!".join([input, input, input])
@@ -259,6 +270,15 @@ def test_cursor_chaining():
     assert Cursor.from_list([cursor_1]) == cursor_1
     assert chained.to_list() == [cursor_1, cursor_2]
     assert Cursor.from_list([cursor_1, cursor_2]) == chained
+
+    chained.child = Cursor(None, None, None)
+    assert chained.to_list() == [cursor_1, None]
+    assert Cursor.from_list([cursor_1, None]) == chained
+
+    chained = Cursor(None, None, None)
+    chained.child = cursor_2
+    assert chained.to_list() == [None, cursor_2]
+    assert Cursor.from_list([None, cursor_2]) == chained
 
 
 def test_document_type_conversion():

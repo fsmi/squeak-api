@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import TYPE_CHECKING, Any, List, NewType, Optional
+from typing import TYPE_CHECKING, Any, List, NewType, Optional, Tuple
 from uuid import UUID
 
 import strawberry
@@ -272,13 +272,18 @@ class Cursor:
     # Internal format: CursorKind;timestamp;id(!CursorKind;timestamp;id)*
     # The position of the cursor is determined based on timestamp and id.
     # A cursor can consist of multiple elementary cursors, we call this a
-    # "chained cursor".
+    # "chained cursor". Also, some parts of a chained cursor might be null
 
-    def __init__(self, kind: CursorKind, timestamp: datetime, id: UUID):
+    def __init__(
+        self,
+        kind: Optional[CursorKind],
+        timestamp: Optional[datetime],
+        id: Optional[UUID],
+    ):
         assert (
-            isinstance(kind, CursorKind)
-            and isinstance(timestamp, datetime)
-            and isinstance(id, UUID)
+            (not kind or isinstance(kind, CursorKind))
+            and (not timestamp or isinstance(timestamp, datetime))
+            and (not id or isinstance(id, UUID))
         )
         self.kind = kind
         self.timestamp = timestamp
@@ -286,7 +291,13 @@ class Cursor:
         self.child: Optional[Cursor] = None
 
     def __str__(self) -> str:
-        result = f"{self.kind.value};{self.timestamp.isoformat()};{self.id}"
+        if self.kind is None or self.timestamp is None or self.id is None:
+            result = "null"
+        else:
+            result = (
+                f"{self.kind.value};{self.timestamp.isoformat()};"
+                f"{self.id}"
+            )
         if self.child:
             result += f"!{self.child}"
         return result
@@ -310,41 +321,58 @@ class Cursor:
     def __hash__(self) -> int:
         return hash((self.kind, self.timestamp, self.id, self.child))
 
-    def to_list(self) -> List[Cursor]:
+    def to_list(self) -> List[Optional[Cursor]]:
         """Unpacks a chained cursor into a list of elementary cursors."""
 
-        result = [Cursor(self.kind, self.timestamp, self.id)]
+        result: List[Optional[Cursor]]
+        if self.kind is None or self.timestamp is None or self.id is None:
+            result = [None]
+        else:
+            result = [Cursor(self.kind, self.timestamp, self.id)]
         if self.child:
             result += self.child.to_list()
         return result
 
     @staticmethod
-    def from_list(list: List[Cursor]) -> Cursor:
+    def from_list(list: List[Optional[Cursor]]) -> Cursor:
         """Creates a chained cursor from a list of elementary cursors."""
 
-        cursor = list[0]
+        cursor = list[0] or Cursor(None, None, None)
         if len(list) > 1:
+            # create copy to not mutate the input
+            cursor = Cursor(cursor.kind, cursor.timestamp, cursor.id)
             cursor.child = Cursor.from_list(list[1:])
         return cursor
 
     @staticmethod
     def parse(value: str) -> Cursor:
         list_of_cursors = value.split("!")
-        if len(list_of_cursors) > 5:
+        result, valid = Cursor._parse_recursive(
+            list_of_cursors[0], list_of_cursors[1:]
+        )
+        if not valid or len(list_of_cursors) > 5:
             raise ValueError(f"Invalid cursor: {value}")
-        return Cursor._parse_recursive(list_of_cursors[0], list_of_cursors[1:])
+        return result
 
     @staticmethod
-    def _parse_recursive(value: str, children: List[str]) -> Cursor:
+    def _parse_recursive(
+        value: str, children: List[str]
+    ) -> Tuple[Cursor, bool]:
+        # note: the returned bool checks whether any component is non-null
+        any_non_null = False
         split = value.split(";", 2)
         if len(split) == 3:
             kind = CursorKind(split[0])
             timestamp = datetime.fromisoformat(split[1])
             id = UUID(split[2])
             result = Cursor(kind, timestamp, id)
-            if len(children) > 0:
-                result.child = Cursor._parse_recursive(
-                    children[0], children[1:]
-                )
-            return result
-        raise ValueError(f"Invalid cursor: {value}")
+        elif split == ["null"]:
+            result = Cursor(None, None, None)
+        else:
+            raise ValueError(f"Invalid cursor: {value}")
+
+        if len(children) > 0:
+            result.child, any_non_null = Cursor._parse_recursive(
+                children[0], children[1:]
+            )
+        return result, any_non_null or (len(split) == 3)
