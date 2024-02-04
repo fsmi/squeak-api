@@ -7,9 +7,11 @@ through the API endpoints.
 """
 
 import argparse
+import logging
 import sys
 from datetime import datetime
-from typing import BinaryIO, List, Optional, Tuple, TypeVar
+from logging import Logger
+from typing import BinaryIO, Iterable, List, Optional, Tuple, TypeVar
 from uuid import UUID
 
 from sqlalchemy import func, not_, select  # type: ignore[import]
@@ -363,29 +365,57 @@ def cleanup_files_impl(quiet: bool, days: Optional[int] = None) -> None:
 
 
 def check(args: argparse.Namespace) -> None:
-    check_impl(args.quiet, args.error)
+    all_good = check_impl(args.quiet, args.error)
+    if all_good and not args.quiet:
+        print("check successful: no issues found")
 
 
-def check_impl(quiet: bool, immediate_error: bool = False) -> None:
+def _print_or_log(
+    logger: Optional[Logger], level: int, msg: str, list: Iterable[str]
+) -> None:
+    if logger is not None:
+        logger.log(level, f"{msg} {','.join(list)}")
+    else:
+        if level == logging.ERROR:
+            prefix = "ERROR: "
+        else:
+            assert level == logging.WARNING
+            prefix = "WARNING: "
+        print(f"{prefix}{msg}\n{','.join(list)}")
+
+
+def check_impl(
+    quiet: bool, immediate_error: bool = False, logger: Optional[Logger] = None
+) -> bool:
+    """
+    Returns true if no issue is found, false in case of warnings and raises an
+    RuntimeError if a hard error is encountered.
+    """
+    # this is also used at server startup, therefore printing via the logger
+    # needs to be supported
+
     without_document, should_not_exist = get_unassociated_files()
     if len(without_document) > 0 and not quiet:
-        print("WARNING: files where no associated document exists:")
-        print(", ".join([
-            f"{info.document_id}{info.suffix}" for info in without_document
-        ]))
-    if len(should_not_exist) > 0 and not quiet:
-        print(
-            "WARNING: files where associated document exists, but file should "
-            "not exist according to database:"
+        _print_or_log(
+            logger, logging.WARNING,
+            "files where no associated document exists:",
+            (f"{info.document_id}{info.suffix}" for info in without_document),
         )
-        print(", ".join([
-            f"{info.document_id}{info.suffix}" for info in should_not_exist
-        ]))
+    if len(should_not_exist) > 0 and not quiet:
+        _print_or_log(
+            logger, logging.WARNING,
+            "files where associated document exists, but file should not "
+            "exist according to database:",
+            (f"{info.document_id}{info.suffix}" for info in should_not_exist),
+        )
 
     missing_file = get_documents_with_missing_file()
     if len(missing_file) > 0 and not quiet:
-        print("ERROR: found documents where file does not exist:")
-        print(", ".join([str(document_id) for document_id in missing_file]))
+        _print_or_log(
+            logger, logging.ERROR,
+            "found documents where file does not exist:",
+            (str(document_id) for document_id in missing_file),
+        )
     if len(missing_file) > 0:
         raise RuntimeError("found documents where file does not exist")
 
@@ -398,22 +428,22 @@ def check_impl(quiet: bool, immediate_error: bool = False) -> None:
             if not cfg.printing.printer_connection.printer_available(p_id)
         ]
         if len(unavailable) > 0 and not quiet:
-            print("WARNING: unavailable printers:")
-            print(", ".join([
-                f"{name} ({p_id})" for p_id, name in unavailable
-            ]))
+            _print_or_log(
+                logger, logging.WARNING,
+                "unavailable printers:",
+                (f"{name} ({p_id})" for p_id, name in unavailable),
+            )
 
     all_good = (
         len(without_document) == 0
         and len(should_not_exist) == 0
         and len(unavailable) == 0
     )
-    if all_good and not quiet:
-        print("check successful: no issues found")
-    elif not all_good and immediate_error:
+    if not all_good and immediate_error:
         raise RuntimeError(
             "integrity check failed, found at least one issue (note: using -e)"
         )
+    return all_good
 
 
 def periodic(args: argparse.Namespace) -> None:

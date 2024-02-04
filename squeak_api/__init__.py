@@ -61,3 +61,18 @@ def initialize(config: str = "config.cfg") -> None:
     cfg.initialize(__name__, config)
     logging.info(f"Initializing database connection [{cfg.database.dsn}]")
     database.initialize_connection(cfg.database.dsn)
+
+
+def integrity_check() -> None:
+    from .cli import check_impl
+
+    try:
+        database._initialize_schema_lazy()
+    except Exception:
+        logging.warning(
+            "Skipping integrity check since database is not available"
+        )
+        return
+    all_good = check_impl(False, False, logging.getLogger())
+    if all_good:
+        logging.info("Integrity check successful, no issue found")

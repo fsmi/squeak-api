@@ -23,6 +23,8 @@ from . import test_db
 from .test_db import create_document, create_examiner, create_lecture
 from .utils.general import tempdir
 
+FILE_PATH = "_docs_test_data"
+
 FACULTY_0 = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
@@ -88,17 +90,22 @@ def setup_data():
 
 
 def asgi_test_run(
-    config_file: str, test_fn: Callable[[Any, str], None]
+    test_name: str,
+    config_file: str,
+    test_fn: Callable[[Any, str], None],
+    initialize_db_first=False,
 ):
     """
     Start a uvicorn webserver with our asgi application,
     send it as simple request and check the response
     """
+    db_name = f"test_asgi_{test_name}"
     uvicorn = pytest.importorskip("uvicorn")
     requests_unixsocket = pytest.importorskip("requests_unixsocket")
     sql_path = f"{os.getcwd()}/database"
 
     with tempdir() as tmpdir:
+        os.mkdir(FILE_PATH)
         socket = os.path.join(tmpdir, "socket")
         config = uvicorn.Config(
             "squeak_api.asgi:application",
@@ -118,16 +125,21 @@ def asgi_test_run(
         ):
             shutil.copyfileobj(cfg, f)
 
-        # wait for asgi server to start
-        thread.start()
         db_initialized = False
+        if initialize_db_first:
+            test_db.initialize_test_db(db_name)
+            db_initialized = True
+
+        thread.start()
         try:
+            # wait for asgi server to start
             while not server.started:
                 assert thread.is_alive(), "Unexpected death of asgi server"
                 sleep(0.1)
 
-            test_db.initialize_test_db("test_asgi")
-            db_initialized = True
+            if not initialize_db_first:
+                test_db.initialize_test_db(db_name)
+                db_initialized = True
 
             session = requests_unixsocket.Session()
             url = f"http+unix://{quote_plus(socket)}/"
@@ -135,24 +147,40 @@ def asgi_test_run(
                 "general.base_url": url
             }):
                 test_fn(session, url)
-
         finally:
             server.should_exit = True
             thread.join()
             if db_initialized:
-                test_db.drop_test_db("test_asgi")
+                test_db.drop_test_db(db_name)
+
+
+def asgi_basic_test(session, url):
+    r = session.post(url, json={"query": "{ config { siteName } }"})
+
+    assert r.status_code == 200
+    assert r.json()["data"]["config"]["siteName"] == "Squeak"
 
 
 # we need a separate process so that the application is correctly initialized
 @pytest.mark.forked
-def test_asgi():
-    def asgi_basic(session, url):
-        r = session.post(url, json={"query": "{ config { siteName } }"})
+def test_asgi_db_before_server():
+    asgi_test_run(
+        "db_before_server",
+        "asgi_test.cfg",
+        asgi_basic_test,
+        initialize_db_first=True,
+    )
 
-        assert r.status_code == 200
-        assert r.json()["data"]["config"]["siteName"] == "Squeak"
 
-    asgi_test_run("minimal.cfg", asgi_basic)
+# we need a separate process so that the application is correctly initialized
+@pytest.mark.forked
+def test_asgi_db_after_server():
+    asgi_test_run(
+        "db_after_server",
+        "asgi_test_db_after_server.cfg",
+        asgi_basic_test,
+        initialize_db_first=False,
+    )
 
 
 # we need a separate process so that the application is correctly initialized
@@ -245,7 +273,7 @@ def test_xsendfile():
         suffix = cfg.files.file_handler.get_relative_path(new_id, PREVIEW)
         assert r.headers["x-sendfile"] == "./testpath/" + suffix
 
-    asgi_test_run("xsendfile.cfg", asgi_xsendfile)
+    asgi_test_run("xsendfile", "xsendfile.cfg", asgi_xsendfile)
 
 
 class SingleGroupProvider(AuthProvider):

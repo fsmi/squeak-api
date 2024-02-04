@@ -231,6 +231,9 @@ class GeneralConfig:
     #: (e.g. cookies)
     secret_key: str
 
+    #: if true, perform database integrity check at startup
+    integrity_check: bool
+
     #: log file (None means stderr)
     log_file: Optional[str]
     log_level: int
@@ -240,6 +243,7 @@ class GeneralConfig:
         site_name: str,
         base_url: str,
         secret_key: str,
+        integrity_check: bool,
         log_file: str,
         log_level: int,
     ):
@@ -247,6 +251,7 @@ class GeneralConfig:
         self.site_name = site_name
         self.base_url = base_url
         self.secret_key = secret_key
+        self.integrity_check = integrity_check
         if log_file == "":
             self.log_file = None
         else:
@@ -264,10 +269,15 @@ class GeneralConfig:
                 f"[general] log-level: invalid value: {s['log-level']} "
                 "(use DEBUG, INFO or ERROR instead)"
             )
+        integrity_check = bool_from_str(
+            s["integrity-check-at-startup"], "general",
+            "integrity-check-at-startup",
+        )
         return GeneralConfig(
             site_name=s["site-name"],
             base_url=s["base-url"],
             secret_key=s["secret-key"],
+            integrity_check=integrity_check,
             log_file=s.get("log-file", ""),
             log_level=numeric_level,
         )
