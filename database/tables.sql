@@ -151,7 +151,8 @@ CREATE TABLE IF NOT EXISTS users (
 	username text PRIMARY KEY,
 	display_name text NOT NULL,
 	-- data that was stored by the client for this specific user (e.g. personal config)
-	stored_data hstore NOT NULL DEFAULT ''
+	stored_data hstore NOT NULL DEFAULT '',
+	last_login timestamp with time zone DEFAULT now() NOT NULL
 );
 
 

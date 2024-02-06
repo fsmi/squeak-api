@@ -2,6 +2,7 @@ import logging
 from typing import List, Tuple
 
 import pytest
+from sqlalchemy import select  # type: ignore[import]
 from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
@@ -277,6 +278,23 @@ def test_authorized_query_with_group_mapping():
         assert result.data["documents"]["results"] == []
         assert result.errors is None
 
+        # assert there are no issues with a second login
+        result_login = schema.execute_sync(
+            LOGIN_MUTATION,
+            context_value=context
+        ).data
+
+        token = result_login["login"]["token"]
+
+        assert result_login["login"] == {
+            "token": token,
+            "user": {
+                "username": "jonarbuckle",
+                "displayName": "Jonarbuckle",
+            },
+            "permissions": ["QUERY_DOCUMENTS"],
+        }
+
 
 def test_me_unauthenticated():
     context = context_with_permissions([])
@@ -326,6 +344,7 @@ def _update_user_data_query(
             ) {{
                 ... on User {{
                     username
+                    displayName
                     userSpecificData {{
                         key
                         value
@@ -357,13 +376,16 @@ def test_user_data_authenticated():
     query = _update_user_data_query([])
     result = schema.execute_sync(query, context_value=context).data
     assert result['updateUserSpecificData'] == {
-        "username": "test", "userSpecificData": []
+        "username": "test",
+        "displayName": "Test User",
+        "userSpecificData": []
     }
 
     query = _update_user_data_query([("k", "v")])
     result = schema.execute_sync(query, context_value=context).data
     assert result['updateUserSpecificData'] == {
         "username": "test",
+        "displayName": "Test User",
         "userSpecificData": [{"key": "k", "value": "v"}],
     }
 
@@ -371,6 +393,7 @@ def test_user_data_authenticated():
     result = schema.execute_sync(query, context_value=context).data
     assert result['updateUserSpecificData'] == {
         "username": "test",
+        "displayName": "Test User",
         "userSpecificData": [
             {"key": "k", "value": "v"}, {"key": "k2", "value": "v2"}
         ],
@@ -380,6 +403,7 @@ def test_user_data_authenticated():
     result = schema.execute_sync(query, context_value=context).data
     assert result['updateUserSpecificData'] == {
         "username": "test",
+        "displayName": "Test User",
         "userSpecificData": [{"key": "k3", "value": "v3"}],
     }
 
@@ -387,6 +411,7 @@ def test_user_data_authenticated():
     result = schema.execute_sync(query, context_value=context).data
     assert result['updateUserSpecificData'] == {
         "username": "test",
+        "displayName": "Test User",
         "userSpecificData": [],
     }
 
@@ -397,3 +422,70 @@ def test_user_data_authenticated():
         assert result['updateUserSpecificData'] == {
             "errorCode": "STRING_TOO_LARGE"
         }
+
+
+def get_last_login(username: str):
+    with database.connect() as connection:
+        stmt = (
+            select(users.c.last_login)
+            .select_from(users)
+            .where(users.c.username == username)
+        )
+        return connection.execute(stmt).scalar_one()
+
+
+def test_login_creates_and_updates_user_data():
+    user = User('new', 'New User', [])
+    context = context_with_permissions([], user=user)
+
+    class TestAuthProvider(EmptyAuthProvider):
+        def authenticate(self, username: str, password: str) -> User:
+            assert username == user.username
+            return User(
+                username=username,
+                display_name=user.display_name,
+                groups=[]
+            )
+
+    with override_config("auth.provider", TestAuthProvider({})):
+        new_login = """
+            mutation {
+                login(username: "new", password: "1234") {
+                    ... on Credentials {
+                        user {
+                            username
+                            displayName
+                        }
+                    }
+                    ... on Error { errorCode }
+                }
+            }
+        """
+        result = schema.execute_sync(new_login, context_value=context).data
+        assert result['login'] == {
+            "user": {
+                "username": "new",
+                "displayName": "New User",
+            }
+        }
+        first_login = get_last_login(user.username)
+
+        query = _update_user_data_query([])
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "new",
+            "displayName": "New User",
+            "userSpecificData": [],
+        }
+
+        user.display_name = "Updated User"
+        result = schema.execute_sync(new_login, context_value=context).data
+        assert result['login'] == {
+            "user": {
+                "username": "new",
+                "displayName": "Updated User",
+            }
+        }
+        second_login = get_last_login(user.username)
+        # assert that timestamp was updated
+        assert second_login > first_login

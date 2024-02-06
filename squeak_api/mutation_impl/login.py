@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 import jwt
-from sqlalchemy import func  # type: ignore[import]
+from sqlalchemy import func, inspect  # type: ignore[import]
+from sqlalchemy.dialects.postgresql import insert  # type: ignore[import]
 from strawberry.types import Info
 
 from squeak_api import cfg, database
@@ -23,33 +24,56 @@ update_user_data_errors = (StringTooLargeError, GeneralError)
     "INTERNAL_AUTHENTICATION", "INVALID_CREDENTIALS"
 ])
 def login(username: str, password: str) -> Credentials | GeneralError:
-    try:
-        user = cfg.auth.provider.authenticate(username, password)
+    # Note: We store user data in the database since this allows arbitrary
+    # queries on the data (which would be problematic e.g. with a SSO auth
+    # provider) and guarantees that the data is available (the auth provider
+    # could be down)
+    with database.connect() as connection:
+        try:
+            user = cfg.auth.provider.authenticate(username, password)
 
-        payload: Dict[str, Any] = {
-            "username": user.username,
-            "displayName": user.display_name,
-            "groups": user.groups,
-        }
+            payload: Dict[str, Any] = {
+                "username": user.username,
+                "displayName": user.display_name,
+                "groups": user.groups,
+            }
 
-        expiry = cfg.auth.token_expiry
-        if expiry > 0:
-            payload["exp"] = datetime.now(tz=timezone.utc) + timedelta(
-                days=expiry
+            now = datetime.now(tz=timezone.utc)
+            expiry = cfg.auth.token_expiry
+            if expiry > 0:
+                payload["exp"] = now + timedelta(days=expiry)
+
+            # Generate JWT
+            token = jwt.encode(
+                payload=payload,
+                key=cfg.general.secret_key,
+                algorithm="HS256",
             )
 
-        # Generate JWT
-        token = jwt.encode(
-            payload=payload,
-            key=cfg.general.secret_key,
-            algorithm="HS256",
-        )
+            creds = Credentials(str(token), user)
 
-        creds = Credentials(str(token), user)
+            insp = inspect(connection)
+            pk_constraint_name = insp.get_pk_constraint(users)["name"]
 
-        return creds
-    except Exception as e:
-        return map_error(e, login_errors)
+            # add user to the database or update it, if the user already exists
+            stmt = (
+                insert(users).values(
+                    username=user.username,
+                    display_name=user.display_name,
+                ).on_conflict_do_update(
+                    constraint=pk_constraint_name,
+                    set_={
+                        users.c.display_name: user.display_name,
+                        users.c.last_login: now,
+                    },
+                )  # this part is PSQL-specific
+            )
+            connection.execute(stmt)
+            connection.commit()
+
+            return creds
+        except Exception as e:
+            return map_error(e, login_errors)
 
 
 @possible_errors(error_codes=["AUTHENTICATION_REQUIRED", "STRING_TOO_LARGE"])
