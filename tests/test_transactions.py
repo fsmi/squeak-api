@@ -13,7 +13,7 @@ from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
-                                 faculties, lectures, uploads)
+                                 faculties, lectures, uploads, users)
 from squeak_api.error import DataKind
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
@@ -54,8 +54,8 @@ long_string = "".join(["x" for x in range(0, 1000)])
 user = Actor(User("user", "name"))
 
 
-def _context():
-    return context_with_permissions(_all_permissions, user.user)
+def _context(user=user):
+    return context_with_permissions(_all_permissions, user and user.user)
 
 
 # use function scope to avoid interference of database values
@@ -128,6 +128,9 @@ def setup_data():
             ],
         )
         con.execute(
+            users.insert(), [{"username": "user", "display_name": "name"}]
+        )
+        con.execute(
             deposit_lecture.insert(),
             [
                 {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
@@ -150,6 +153,7 @@ async def undo_query(transaction_id):
                     timestamp
                     associatedTag
                     isStorno
+                    user {{ username }}
                 }}
                 ... on Error {{
                     errorCode
@@ -181,6 +185,7 @@ async def test_undo_transaction():
         assert result["value"] == Money(Decimal(-1)).serialize()
         assert result["transactionType"] == "EXAM_PRINTED"
         assert result["isStorno"] is True
+        assert result["user"]["username"] == "user"
         t2 = result["id"]
 
         response = await undo_query(t2)
@@ -538,7 +543,7 @@ async def test_update_deposit():
 
 
 async def return_deposit_query(
-    deposit_id, upload_id, force=False, pos=ACCOUNTING_POSITION
+    deposit_id, upload_id, force=False, pos=ACCOUNTING_POSITION, user=user
 ):
     upload_id_str = "null"
     if upload_id:
@@ -558,6 +563,7 @@ async def return_deposit_query(
                     lectures {{
                         id
                     }}
+                    user {{ username }}
                 }}
                 ... on InvalidIdError {{
                     errorCode
@@ -570,7 +576,7 @@ async def return_deposit_query(
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    return await schema.execute(query, context_value=_context(user))
 
 
 async def get_deposit_of_upload(upload_id):
@@ -612,9 +618,10 @@ async def test_return_deposit_basic():
         )
         assert result["associatedTag"] == "a"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
+        assert result["user"]["username"] == "user"
         assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
-        response = await return_deposit_query(DEPOSIT_1, None, True)
+        response = await return_deposit_query(DEPOSIT_1, None, True, user=None)
         result = response.data["returnDeposit"]
         assert result["value"] == Money(Decimal(-2)).serialize()
         assert (
@@ -622,6 +629,7 @@ async def test_return_deposit_basic():
         )
         assert result["associatedTag"] == "b"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
+        assert result["user"] is None
 
         response = await return_deposit_query(DEPOSIT_2, UPLOAD_1, True)
         result = response.data["returnDeposit"]

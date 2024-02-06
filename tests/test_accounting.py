@@ -9,7 +9,7 @@ from squeak_api.accounting import (TransactionType, record_transaction,
 from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions,
                                  printer_accounting_position, printers,
-                                 transactions)
+                                 transactions, users)
 from squeak_api.error import UserError
 from squeak_api.scalars import Money
 
@@ -46,6 +46,13 @@ def setup_data():
                 {"printer_id": PRINTER_0, "accounting_position_id": ACC_POS_0},
                 {"printer_id": PRINTER_1, "accounting_position_id": ACC_POS_0},
             ],
+        )
+        con.execute(
+            users.insert(),
+            [
+                {"username": "user", "display_name": "Display User"},
+                {"username": "admin", "display_name": "Display Admin"},
+            ]
         )
         con.commit()
 

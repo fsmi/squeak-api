@@ -12,7 +12,7 @@ from squeak_api.accounting import (TransactionType, _taxes_to_db,
                                    record_transaction, undo_transaction)
 from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions, deposit_lecture,
-                                 deposits, faculties, lectures)
+                                 deposits, faculties, lectures, users)
 from squeak_api.permission import Permission
 from squeak_api.scalars import Money
 from tests.utils.config import override_config
@@ -57,6 +57,13 @@ def setup_data():
                 {"accounting_position_id": ACC_POS_0, "name": "pos0"},
                 {"accounting_position_id": ACC_POS_1, "name": "pos1"}
             ],
+        )
+        con.execute(
+            users.insert(),
+            [
+                {"username": "user", "display_name": "Display User"},
+                {"username": "abc", "display_name": "Display ABC"},
+            ]
         )
         con.commit()
 

@@ -15,7 +15,7 @@ from squeak_api.database import (accounting_positions, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures,
                                  printer_accounting_position, printers,
-                                 transactions)
+                                 transactions, users)
 from squeak_api.error import DataKind
 from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
@@ -152,6 +152,10 @@ def setup_data():
                     DOCUMENT_3, file_exists=False, published_on=None
                 ),
             ],
+        )
+        con.execute(
+            users.insert(),
+            [{"username": "user", "display_name": "Name"}]
         )
         con.execute(
             document_lecture.insert(),

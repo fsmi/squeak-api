@@ -489,7 +489,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 	-- identifier of the associated order/deposit
 	user_identifier varchar(255),
 	-- username of the person that performed the transaction (not the customer!)
-	username text,
+	username text REFERENCES users,
 	storno_id int REFERENCES transactions UNIQUE,
 	undo_data hstore NOT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != ''),

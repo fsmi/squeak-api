@@ -17,7 +17,7 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg
-from .auth import Actor
+from .auth import Actor, UserData
 from .database import all_deposits, transactions, uploads
 from .document import Lecture
 from .error import GeneralError, UserError
@@ -232,6 +232,15 @@ class Transaction:
     def serial_id_gql(self) -> int:
         """Each transaction has a serial id in ascending order."""
         return self.serial_id
+
+    @gql_field(perm=Permission.ACCESS_USER_DATA)
+    async def user(self, info: Info[GQLContext, Any]) -> Optional[UserData]:
+        """
+        User who performed the transaction (null if user was not logged in).
+        """
+        if self.username is not None:
+            return await info.context.user_data.load(self.username)
+        return None
 
     @gql_field
     async def accounting_position(
