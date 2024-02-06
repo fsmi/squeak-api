@@ -146,8 +146,10 @@ CREATE CONSTRAINT TRIGGER deposit_insert
 
 
 CREATE TABLE IF NOT EXISTS users (
-	username varchar(255) PRIMARY KEY,
-	display_name varchar(255) NOT NULL,
+	-- username and display_name are provided by the auth provider (trusted),
+	-- so we probably should not put a length limit on them
+	username text PRIMARY KEY,
+	display_name text NOT NULL,
 	-- data that was stored by the client for this specific user (e.g. personal config)
 	stored_data hstore NOT NULL DEFAULT ''
 );
@@ -167,7 +169,7 @@ CREATE TABLE IF NOT EXISTS uploads (
 	created timestamp with time zone DEFAULT now() NOT NULL,
 	deposit_available boolean DEFAULT true NOT NULL,
 	reward_available boolean DEFAULT true NOT NULL,
-	assigned_user varchar(255) REFERENCES users DEFAULT NULL,
+	assigned_user text REFERENCES users DEFAULT NULL,
 	CONSTRAINT valid_upload CHECK (deposit_id IS NULL OR user_identifier IS NULL),
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != '')
 );
@@ -212,7 +214,7 @@ CREATE TABLE IF NOT EXISTS exam_requests (
 	document_id uuid REFERENCES documents NOT NULL UNIQUE,
 	state request_state DEFAULT 'new' NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
-	assigned_user varchar(255) REFERENCES users DEFAULT NULL
+	assigned_user text REFERENCES users DEFAULT NULL
 );
 
 CREATE OR REPLACE FUNCTION exam_request_check_validity() RETURNS trigger AS $$
@@ -487,7 +489,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 	-- identifier of the associated order/deposit
 	user_identifier varchar(255),
 	-- username of the person that performed the transaction (not the customer!)
-	username varchar(255),
+	username text,
 	storno_id int REFERENCES transactions UNIQUE,
 	undo_data hstore NOT NULL,
 	CONSTRAINT non_empty_identifier CHECK (user_identifier != ''),
