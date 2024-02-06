@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 from collections.abc import Iterable, Sequence
-from typing import List, Optional, Set, Union
+from typing import Any, List, Optional, Set, Union
 
 from sqlalchemy import select  # type: ignore[import]
 
@@ -85,6 +87,10 @@ class UserData:
     ):
         self.username = username
         self.display_name = display_name
+
+    @staticmethod
+    def from_db(row: Any) -> UserData:
+        return UserData(row.username, row.display_name)
 
 
 @gql_type

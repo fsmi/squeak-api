@@ -225,8 +225,26 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"username": "user1", "display_name": "User 1"},
-                {"username": "user2", "display_name": "User 2"},
+                {
+                    "username": "user1",
+                    "display_name": "User 1",
+                    "last_login": _future(days=-1),
+                },
+                {
+                    "username": "user2",
+                    "display_name": "User 2",
+                    "last_login": datetime.datetime.now(),
+                },
+                {
+                    "username": "user3",
+                    "display_name": "User 3",
+                    "last_login": _future(days=-1, hours=-1),
+                },
+                {
+                    "username": "user4",
+                    "display_name": "User 4",
+                    "last_login": _future(days=-2),
+                },
             ],
         )
         con.execute(
@@ -275,7 +293,7 @@ def setup_data():
                     DOCUMENT_4,
                     state=RequestState.REJECTED,
                     created=_future(hours=1),
-                    assigned_user="user2",
+                    assigned_user="user3",
                 ),
             ],
         )
@@ -485,6 +503,87 @@ def test_price():
         ):
             result = _price_query([DOCUMENT_0]).data["price"]
             assert result["total"] == Money(Decimal("0.6")).serialize()
+
+
+def _users_query(
+    filter: str,
+    count: Optional[int] = None,
+    permissions=[Permission.ACCESS_USER_DATA],
+):
+    count_str = "null"
+    if count is not None:
+        count_str = str(count)
+    query = f"""
+        {{
+            users(filters: [{filter}], count: {count_str}) {{
+                username
+                displayName
+            }}
+        }}
+        """
+    context = context_with_permissions(permissions)
+    return schema.execute_sync(query, context_value=context)
+
+
+def test_users():
+    result = _users_query('').data["users"]
+    assert result == [
+        {"username": "user2", "displayName": "User 2"},
+        {"username": "user1", "displayName": "User 1"},
+        {"username": "user3", "displayName": "User 3"},
+        {"username": "user4", "displayName": "User 4"},
+    ]
+
+    result = _users_query(
+        '{hasAnAssignedTaskOfType: [UPLOAD]}'
+    ).data["users"]
+    assert result == [
+        {"username": "user2", "displayName": "User 2"},
+        {"username": "user1", "displayName": "User 1"},
+    ]
+
+    result = _users_query(
+        '{hasAnAssignedTaskOfType: [EXAM_REQUEST]}'
+    ).data["users"]
+    assert result == [
+        {"username": "user1", "displayName": "User 1"},
+        {"username": "user3", "displayName": "User 3"},
+    ]
+
+    result = _users_query('{hasAnAssignedTask: false}').data["users"]
+    assert result == [{"username": "user4", "displayName": "User 4"}]
+
+    result = _users_query('{username: "1"}').data["users"]
+    assert result == [{"username": "user1", "displayName": "User 1"}]
+
+    result = _users_query(
+        '{displayName: "User"}, {hasAnAssignedTask: true}'
+    ).data["users"]
+    assert result == [
+        {"username": "user2", "displayName": "User 2"},
+        {"username": "user1", "displayName": "User 1"},
+        {"username": "user3", "displayName": "User 3"},
+    ]
+
+    result = _users_query(
+        '{hasAnAssignedTaskOfType: [EXAM_REQUEST], username: "r4"}'
+    ).data["users"]
+    assert result == [
+        {"username": "user1", "displayName": "User 1"},
+        {"username": "user3", "displayName": "User 3"},
+        {"username": "user4", "displayName": "User 4"},
+    ]
+
+    # test count
+    result = _users_query('{hasAnAssignedTask: true}', count=1).data["users"]
+    assert result == [{"username": "user2", "displayName": "User 2"}]
+
+    result = _users_query('', count=-1).data["users"]
+    assert result == []
+
+    # test permissions
+    response = _users_query('', permissions=[])
+    assert _permission_denied(response)
 
 
 def test_orders_by_id():
@@ -1968,7 +2067,7 @@ def test_exam_requests():
     assert r_cursor["cursor"] is None
 
     result = _request_filter_query(
-        '{assignedUser: [null, "user2"]}', permission=user_perms
+        '{assignedUser: [null, "user3"]}', permission=user_perms
     )
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == [
@@ -2169,11 +2268,10 @@ def test_tasks():
     assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
         {"r_id": to_data(REQUEST_0)},
         {"u_id": to_data(UPLOAD_0)},
-        {"r_id": to_data(REQUEST_2)},
         {"u_id": to_data(UPLOAD_2)},
     ]
     assert t_cursor["cursor"] is None
-    assert t_cursor["totalAvailable"] == 4
+    assert t_cursor["totalAvailable"] == 3
 
     # permission
     result = _task_filter_query("{ }", permission=[])

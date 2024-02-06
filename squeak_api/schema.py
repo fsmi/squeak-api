@@ -8,7 +8,7 @@ from strawberry.types import Info
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, Transaction, TransactionCursor,
                          TransactionSummary)
-from .auth import Actor
+from .auth import Actor, UserData
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
@@ -19,7 +19,8 @@ from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
 from .error import (DataKind, GeneralError, InvalidIdError, UserError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
-                      OrderFilter, TaskFilter, TransactionFilter, UploadFilter)
+                      OrderFilter, TaskFilter, TransactionFilter, UploadFilter,
+                      UserFilter)
 from .mutation import Mutation
 from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
@@ -214,6 +215,25 @@ class Query:
         Returns the prices or an error, if one of the ids is invalid.
         """
         return priceImpl(document_ids, num_oral_exam_deposits, donation)
+
+    @gql_field(perm=Permission.ACCESS_USER_DATA)
+    def users(
+        self, filters: List[UserFilter], count: Optional[int] = 100
+    ) -> List[UserData]:
+        """
+        Returns all registered users that satisfy every specified filter in the
+        given list. The returned users are sorted by last login (recent first).
+
+        Note: A user is registered after the first login.
+
+        This endpoint is *not* paginated and returns all results if null is
+        provided as count, but limits to 100 per default.
+        """
+        # It seems unnecessary to paginate here, since a user only consists of
+        # to strings and no nested queries are supported (thus we have only a
+        # single SQL query). It would also cause some complications with the
+        # cursor, because the current cursors only support UUIDs as identifier
+        return filter_queries.users_query(filters, count)
 
     @gql_field(perm=Permission.QUERY_DOCUMENTS_BY_ID)
     def documents_by_id(

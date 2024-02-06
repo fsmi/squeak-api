@@ -12,16 +12,17 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from squeak_api import database
 from squeak_api.accounting import (Transaction, TransactionCursor,
                                    TransactionSummary, TransactionType)
+from squeak_api.auth import UserData
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  lectures, order_examiner, order_lecture,
-                                 orders, transactions, uploads_unified)
+                                 orders, transactions, uploads_unified, users)
 from squeak_api.document import Document, DocumentCursor
 from squeak_api.error import APIPermissionError
 from squeak_api.filters import (DepositFilter, DocumentFilter,
                                 ExamRequestFilter, OrderFilter, TaskFilter,
-                                TransactionFilter, UploadFilter)
+                                TransactionFilter, UploadFilter, UserFilter)
 from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
                               OrderCursor, Task, TaskCursor, UploadCursor)
@@ -542,6 +543,27 @@ def tasks_query(
                 )
         cursor = Cursor.from_list([upload_cursor, request_cursor])
     return TaskCursor(result, cursor, upload_count + request_count)
+
+
+def users_query(
+    filters: List[UserFilter], count: Optional[int]
+) -> List[UserData]:
+    condition = conjunction(f.transform() for f in filters)
+    with database.connect() as connection:
+        stmt = (
+            select(users.c.username, users.c.display_name)
+            .select_from(users)
+            .where(condition)
+            # return users with recent login first
+            .order_by(desc(users.c.last_login))
+        )
+        # Note: this endpoint is not paginated and returns all results if
+        # count is null
+        if count is not None:
+            stmt = stmt.limit(max(count, 0))
+
+        result = connection.execute(stmt)
+        return [UserData.from_db(row) for row in result]
 
 
 def transactions_query(

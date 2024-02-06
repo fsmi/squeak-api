@@ -488,6 +488,6 @@ async def load_user_data_from_username(
 
         mapping = {}
         for row in result:
-            mapping[row.username] = UserData(row.username, row.display_name)
+            mapping[row.username] = UserData.from_db(row)
 
     return [mapping[name] for name in usernames]
