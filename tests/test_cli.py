@@ -3,23 +3,27 @@ import os
 import sys
 import uuid
 from contextlib import redirect_stdout
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
 
 from squeak_api import database, files
+from squeak_api.accounting import TransactionType, record_transaction
+from squeak_api.auth import Actor, User
 from squeak_api.cli import parse_cli_args
-from squeak_api.database import (all_deposits, deposit_lecture, deposits,
-                                 document_examiner, document_lecture,
-                                 documents, examiners, faculties, lectures,
-                                 order_document, orders, printers)
+from squeak_api.database import (accounting_positions, all_deposits,
+                                 deposit_lecture, deposits, document_examiner,
+                                 document_lecture, documents, exam_requests,
+                                 examiners, faculties, lectures,
+                                 order_document, orders, printers, users)
 from squeak_api.error import UserError
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.printing.simple import DoNothingPrinter
-from squeak_api.scalars import PrinterId
+from squeak_api.scalars import Money, PrinterId
 
 from .test_db import (create_deposit, create_document, create_examiner,
-                      create_lecture, create_order, setup_db)
+                      create_lecture, create_order, create_request, setup_db)
 from .utils.config import override_config
 from .utils.general import tempdir
 
@@ -41,7 +45,8 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
-UPLOAD_0 = uuid.uuid4()
+REQUEST_0 = uuid.uuid4()
+ACC_POS_0 = uuid.uuid4()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -49,8 +54,25 @@ UPLOAD_0 = uuid.uuid4()
 def setup_data():
     with database.connect() as con:
         con.execute(
+            accounting_positions.insert(),
+            [{"accounting_position_id": ACC_POS_0, "name": "pos0"}],
+        )
+        con.execute(
             faculties.insert(),
             [{"faculty_id": FACULTY_0, "name": "Info"}],
+        )
+        con.execute(
+            users.insert(),
+            [{"username": "transaction_user", "display_name": "T"}],
+        )
+        # reference one of the user via a transaction
+        actor = Actor(User("transaction_user", "T"))
+        record_transaction(
+            con,
+            Money(Decimal(1)),
+            TransactionType.EXAM_PRINTED,
+            ACC_POS_0,
+            actor,
         )
         con.commit()
     setup_document_data()
@@ -65,9 +87,34 @@ def setup_document_data():
         con.execute(document_lecture.delete())
         con.execute(all_deposits.delete())
         con.execute(orders.delete())
+        con.execute(exam_requests.delete())
         con.execute(documents.delete())
         con.execute(lectures.delete())
         con.execute(examiners.delete())
+        con.execute(
+            users.delete().where(users.c.username != "transaction_user")
+        )
+        now = datetime.datetime.now()
+        con.execute(
+            users.insert(),
+            [
+                {
+                    "username": "user1",
+                    "display_name": "User 1",
+                    "last_login": now
+                },
+                {
+                    "username": "user2",
+                    "display_name": "User 2",
+                    "last_login": now - datetime.timedelta(days=2),
+                },
+                {
+                    "username": "user3",
+                    "display_name": "User 3",
+                    "last_login": now - datetime.timedelta(days=10),
+                },
+            ],
+        )
         con.execute(
             lectures.insert(),
             [
@@ -140,6 +187,10 @@ def setup_document_data():
                     - datetime.timedelta(days=5),
                 ),
             ]
+        )
+        con.execute(
+            exam_requests.insert(),
+            [create_request(REQUEST_0, DOCUMENT_1, assigned_user="user1")],
         )
         con.execute(
             document_lecture.insert(),
@@ -350,6 +401,41 @@ def test_cleanup_examiners():
     assert not _examiner_exists(EXAMINER_1)
 
 
+def _userdata_exists(username) -> bool:
+    with database.connect() as con:
+        stmt = select(users.c.username).select_from(users)
+        result = con.execute(stmt).scalars().all()
+        return username in result
+
+
+def test_cleanup_user_data():
+    setup_document_data()
+
+    with override_config("cleanup.user_data", 0):
+        _run_cli("cleanup-db", "-k", "user_data")
+        assert _userdata_exists("transaction_user")
+        assert _userdata_exists("user1")
+        assert _userdata_exists("user2")
+        assert _userdata_exists("user3")
+
+    with override_config("cleanup.user_data", 5):
+        _run_cli("cleanup-db", "-k", "user_data")
+        assert _userdata_exists("transaction_user")
+        assert _userdata_exists("user1")
+        assert _userdata_exists("user2")
+        assert not _userdata_exists("user3")
+
+    _run_cli("cleanup-db", "-k", "user_data", "-d", "1", "-sq")
+    assert _userdata_exists("transaction_user")
+    assert _userdata_exists("user1")
+    assert _userdata_exists("user2")
+
+    _run_cli("cleanup-db", "-k", "user_data", "-d", "1")
+    assert _userdata_exists("transaction_user")
+    assert _userdata_exists("user1")
+    assert not _userdata_exists("user2")
+
+
 def test_cleanup_general():
     setup_document_data()
 
@@ -364,6 +450,7 @@ def test_cleanup_general():
     assert _examiner_exists(EXAMINER_0)
     assert _order_exists(ORDER_0)
     assert _order_exists(ORDER_1)
+    assert _userdata_exists("user1")
 
     _run_cli("cleanup-db", "-l", "-d", "0")
     assert not _deposit_exists(DEPOSIT_0)
@@ -375,6 +462,7 @@ def test_cleanup_general():
     assert not _examiner_exists(EXAMINER_1)
     assert not _order_exists(ORDER_0)
     assert not _order_exists(ORDER_1)
+    assert not _userdata_exists("user2")
 
 
 def test_cleanup_files():

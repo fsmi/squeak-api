@@ -198,12 +198,14 @@ def create_request(
     document_id: UUID,
     state: RequestState = RequestState.NEW,
     created: datetime = datetime.now(),
+    assigned_user: Optional[str] = None,
 ):
     return {
         "request_id": request_id,
         "document_id": document_id,
         "state": state.to_db_str(),
         "created": created,
+        "assigned_user": assigned_user,
     }
 
 

@@ -825,6 +825,9 @@ class CleanupConfig:
     non_public_documents: int
     unreferenced_files: int
 
+    #: cleanup time in days after last login
+    user_data: int
+
     def __init__(
         self, *,
         unvalidated_lectures: bool,
@@ -833,6 +836,7 @@ class CleanupConfig:
         pending_orders: int,
         non_public_documents: int,
         unreferenced_files: int,
+        user_data: int,
     ):
         self.unvalidated_lectures = unvalidated_lectures
         self.unvalidated_examiners = unvalidated_examiners
@@ -840,6 +844,7 @@ class CleanupConfig:
         self.pending_orders = pending_orders
         self.non_public_documents = non_public_documents
         self.unreferenced_files = unreferenced_files
+        self.user_data = user_data
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> CleanupConfig:
@@ -856,4 +861,5 @@ class CleanupConfig:
             pending_orders=int(s["pending-orders"]),
             non_public_documents=int(s["non-public-documents"]),
             unreferenced_files=int(s["unreferenced-files"]),
+            user_data=int(s["user-data"]),
         )

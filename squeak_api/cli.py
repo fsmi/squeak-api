@@ -19,8 +19,9 @@ from squeak_api.scalars import DocumentId  # type: ignore[import]
 
 from . import cfg, database, files
 from .database import (all_deposits, deposit_lecture, document_examiner,
-                       document_lecture, documents, examiners, lectures,
-                       order_document, orders, printers)
+                       document_lecture, documents, exam_requests, examiners,
+                       lectures, order_document, orders, printers,
+                       transactions, uploads, users)
 from .files import FileInfo
 from .mutation_impl.common import (FileBackup, cleanup_document,
                                    delete_document_impl,
@@ -115,12 +116,15 @@ def cleanup_db_impl(
     kind: Optional[str] = None,
     days: Optional[int] = None,
 ) -> None:
-    def get_output(id_list: List[UUID]) -> str:
+    def get_output(id_list: List[UUID | str]) -> str:
         if list_ids:
             return ", ".join([str(id) for id in id_list])
         else:
             return str(len(id_list))
 
+    # Note: if the config value for `days` is zero and not explicitly
+    # overridden via the CLI argument, nothing is deleted. This is ensured by
+    # the XXX_days > 0 condition
     output = {}
     with database.connect() as con:
         # handle orders
@@ -246,6 +250,38 @@ def cleanup_db_impl(
                 ))
                 con.commit()
             output["examiners"] = get_output(ids_to_delete)
+
+        # handle user data
+        user_days = _either_or(days, cfg.cleanup.user_data)
+        if (user_days > 0 or days == 0) and kind in [None, "user_data"]:
+            stmt = (
+                select(users.c.username)
+                .select_from(users)
+                .where(
+                    func.date_part(
+                        "day", func.now() - users.c.last_login
+                    ) >= user_days,
+                    not_(users.c.username.in_(
+                        select(uploads.c.assigned_user)
+                        .select_from(uploads)
+                    )),
+                    not_(users.c.username.in_(
+                        select(exam_requests.c.assigned_user)
+                        .select_from(exam_requests)
+                    )),
+                    not_(users.c.username.in_(
+                        select(transactions.c.username)
+                        .select_from(transactions)
+                    )),
+                )
+            )
+            usernames_to_delete = con.execute(stmt).scalars().all()
+            if not simulate:
+                con.execute(users.delete().where(
+                    users.c.username.in_(usernames_to_delete)
+                ))
+                con.commit()
+            output["user_data"] = get_output(usernames_to_delete)
 
         # output result
         if not quiet:
@@ -521,10 +557,11 @@ def parse_cli_args() -> argparse.Namespace:
         " - lectures and examiners that are not validated and not referenced\n"
         "\n"
         "The following data is deleted after a specified number of days "
-        "without any update:\n"
+        "without any update/login:\n"
         " - pending orders\n"
         " - deposits that are marked as deleted\n"
         " - non-public documents\n"
+        " - user data that is not referenced\n"
         "\n"
         "The number of days is configurable in the [cleanup] config section "
         "and can be overwritten using the -d parameter.\n"
@@ -547,7 +584,9 @@ def parse_cli_args() -> argparse.Namespace:
         "(default: from config). "
         "Not applicable to lectures and examiners.",
     )
-    choices = ["orders", "deposits", "documents", "lectures", "examiners"]
+    choices = [
+        "orders", "deposits", "documents", "lectures", "examiners", "user_data"
+    ]
     sub.add_argument(
         "-k", "--kind", type=str, default=None,
         choices=choices, metavar="KIND",
