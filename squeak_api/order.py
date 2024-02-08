@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+from abc import abstractmethod
 from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -290,8 +291,18 @@ class DepositUpdateInput:
         return result
 
 
+@gql_enum
+class TaskType(Enum):
+    """Possible types of tasks."""
+
+    UPLOAD = "UPLOAD"
+    EXAM_REQUEST = "EXAM_REQUEST"
+
+
 @gql_interface
 class Task:
+    created: datetime.datetime
+
     @gql_field(perm=Permission.ACCESS_USER_DATA)
     async def assigned_user(
         self, info: Info[GQLContext, Any]
@@ -302,7 +313,21 @@ class Task:
 
         return await info.context.user_data.load(self.assigned_username)
 
-    def __init__(self, assigned_username: Optional[str]):
+    @gql_field
+    @abstractmethod
+    def is_finished(self) -> bool:
+        """Whether the task is in a finished state."""
+        pass
+
+    @gql_field
+    @abstractmethod
+    def task_type(self) -> TaskType:
+        pass
+
+    def __init__(
+        self, created: datetime.datetime, assigned_username: Optional[str]
+    ):
+        self.created = created
         self.assigned_username = assigned_username
 
 
@@ -327,7 +352,6 @@ class DocumentUpload(Task):
     )
 
     state: UploadState
-    created: datetime.datetime
 
     deposit_available: bool = gql_field(
         """True if a deposit might be returned for this upload."""
@@ -358,6 +382,16 @@ class DocumentUpload(Task):
     async def document(self, info: Info[GQLContext, Any]) -> Document:
         return await info.context.document_of_upload.load(self.id)
 
+    @gql_field
+    def is_finished(self) -> bool:
+        """APPROVED and REJECTED are considered finished."""
+
+        return self.state != UploadState.PENDING
+
+    @gql_field
+    def task_type(self) -> TaskType:
+        return TaskType.UPLOAD
+
     def __init__(
         self,
         id: UploadId,
@@ -376,11 +410,10 @@ class DocumentUpload(Task):
             and isinstance(deposit_available, bool)
             and isinstance(reward_available, bool)
         )
-        super().__init__(assigned_username)
+        super().__init__(created, assigned_username)
         self.id = id
         self.tag = tag
         self.state = state
-        self.created = created
         self.deposit_available = deposit_available
         self._reward_available = reward_available
 
@@ -525,11 +558,20 @@ class ExamRequest(Task):
 
     id: RequestId
     state: RequestState
-    created: datetime.datetime
 
     @gql_field
     async def document(self, info: Info[GQLContext, Any]) -> Document:
         return await info.context.document_of_request.load(self.id)
+
+    @gql_field
+    def is_finished(self) -> bool:
+        """DONE and REJECTED are considered finished."""
+
+        return self.state in [RequestState.DONE, RequestState.REJECTED]
+
+    @gql_field
+    def task_type(self) -> TaskType:
+        return TaskType.EXAM_REQUEST
 
     def __init__(
         self,
@@ -543,10 +585,9 @@ class ExamRequest(Task):
             and isinstance(state, RequestState)
             and isinstance(created, datetime.datetime)
         )
-        super().__init__(assigned_username)
+        super().__init__(created, assigned_username)
         self.id = id
         self.state = state
-        self.created = created
 
     @staticmethod
     def from_db(row: Any) -> ExamRequest:
