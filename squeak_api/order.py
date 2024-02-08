@@ -325,10 +325,34 @@ class Task:
         pass
 
     def __init__(
-        self, created: datetime.datetime, assigned_username: Optional[str]
+        self,
+        id: UUID,
+        created: datetime.datetime,
+        assigned_username: Optional[str],
     ):
+        self.id = id
         self.created = created
         self.assigned_username = assigned_username
+
+
+@gql_type
+class TaskCursor:
+    results: List[Task]
+    cursor: Optional[Cursor]
+    total_available: int = gql_field(
+        """Number of available results (starting with the first result)."""
+    )
+
+    def __init__(
+        self,
+        results: List[Task],
+        cursor: Optional[Cursor],
+        total_available: int,
+    ):
+        assert not cursor or isinstance(cursor, Cursor)
+        self.results = results
+        self.cursor = cursor
+        self.total_available = total_available
 
 
 @gql_type
@@ -410,7 +434,7 @@ class DocumentUpload(Task):
             and isinstance(deposit_available, bool)
             and isinstance(reward_available, bool)
         )
-        super().__init__(created, assigned_username)
+        super().__init__(id, created, assigned_username)
         self.id = id
         self.tag = tag
         self.state = state
@@ -585,7 +609,7 @@ class ExamRequest(Task):
             and isinstance(state, RequestState)
             and isinstance(created, datetime.datetime)
         )
-        super().__init__(created, assigned_username)
+        super().__init__(id, created, assigned_username)
         self.id = id
         self.state = state
 

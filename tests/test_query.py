@@ -73,7 +73,7 @@ def _restrict(
 
     def mapping(dict):
         if dict is not None:
-            return {k: dict[k] for k in keys}
+            return {k: dict[k] for k in keys if k in dict}
         return None
 
     return list(map(mapping, input))
@@ -258,18 +258,23 @@ def setup_data():
         con.execute(
             exam_requests.insert(),
             [
-                create_request(REQUEST_0, DOCUMENT_3, created=_future(days=2)),
+                create_request(
+                    REQUEST_0,
+                    DOCUMENT_3,
+                    created=_future(days=2, hours=1)
+                ),
                 create_request(
                     REQUEST_1,
                     DOCUMENT_5,
                     state=RequestState.TODO,
-                    created=_future(days=1),
+                    created=_future(days=1, hours=-1),
                     assigned_user="user1",
                 ),
                 create_request(
                     REQUEST_2,
                     DOCUMENT_4,
                     state=RequestState.REJECTED,
+                    created=_future(hours=1),
                     assigned_user="user2",
                 ),
             ],
@@ -2007,6 +2012,234 @@ def test_exam_requests():
     # invalid cursor
     cursor.kind = CursorKind.ORDER
     result = _request_filter_query("", cursor=f'"{cursor}"')
+    assert result.data is None
+    assert len(result.errors) > 0
+
+
+def _task_filter_query(
+    filter: str,
+    count: int = 10,
+    cursor="null",
+    permission=[Permission.QUERY_TASKS, Permission.ACCESS_USER_DATA],
+):
+    query = f"""
+        {{
+            tasks(cursor: {cursor}, filters: [{filter}], count: {count}) {{
+                results {{
+                    ... on DocumentUpload {{
+                        u_id: id
+                    }}
+                    ... on ExamRequest {{
+                        r_id: id
+                    }}
+                    taskType
+                    created
+                    isFinished
+                }}
+                cursor
+                totalAvailable
+            }}
+        }}
+        """
+    return schema.execute_sync(
+        query,
+        context_value=context_with_permissions(permission),
+    )
+
+
+def test_tasks():
+    result = _task_filter_query('')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"u_id": to_data(UPLOAD_0)},
+        {"u_id": to_data(UPLOAD_1)},
+        {"r_id": to_data(REQUEST_1)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 6
+
+    result = _task_filter_query(
+        f'{{createdBefore: "{_future(days=1, hours=5).isoformat()}"}}'
+    )
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_1)},
+        {"r_id": to_data(REQUEST_1)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 4
+
+    result = _task_filter_query(
+        f'{{createdAfter: "{_future(days=1, hours=5).isoformat()}"}}'
+    )
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"u_id": to_data(UPLOAD_0)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 2
+
+    result = _task_filter_query('{taskType: [UPLOAD]}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_0)},
+        {"u_id": to_data(UPLOAD_1)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _task_filter_query('{taskType: [UPLOAD], isFinished: true}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_0)},
+        {"u_id": to_data(UPLOAD_1)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 4
+
+    result = _task_filter_query('{taskType: [EXAM_REQUEST]}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"r_id": to_data(REQUEST_1)},
+        {"r_id": to_data(REQUEST_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _task_filter_query(
+        '{taskType: [EXAM_REQUEST], isFinished: false}'
+    )
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"u_id": to_data(UPLOAD_0)},
+        {"r_id": to_data(REQUEST_1)},
+        {"r_id": to_data(REQUEST_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 4
+
+    result = _task_filter_query('{taskType: []}')
+    t_cursor = result.data["tasks"]
+    assert t_cursor["results"] == []
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 0
+
+    result = _task_filter_query('{isFinished: true}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_1)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _task_filter_query('{isFinished: false}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"u_id": to_data(UPLOAD_0)},
+        {"r_id": to_data(REQUEST_1)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _task_filter_query('{assignedUser: ["user1"]}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_1)},
+        {"r_id": to_data(REQUEST_1)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 2
+
+    result = _task_filter_query('{assignedUser: [null, "user2"]}')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"u_id": to_data(UPLOAD_0)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 4
+
+    # permission
+    result = _task_filter_query("{ }", permission=[])
+    assert _permission_denied(result)
+
+    result = _task_filter_query(
+        '{assignedUser: [null]}', permission=Permission.QUERY_TASKS
+    )
+    assert _permission_denied(result)
+
+    # error cases
+    result = _task_filter_query("{}")
+    assert result.data is None
+    assert len(result.errors) > 0
+
+    # pagination
+    result = _task_filter_query("", count=1)
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)}
+    ]
+    assert t_cursor["cursor"] is not None
+    assert t_cursor["totalAvailable"] == 6
+    cursor = Cursor.parse(t_cursor["cursor"])
+    result = _task_filter_query("", cursor=f'"{cursor}"', count=2)
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"u_id": to_data(UPLOAD_0)},
+        {"u_id": to_data(UPLOAD_1)},
+    ]
+    assert t_cursor["cursor"] is not None
+    assert t_cursor["totalAvailable"] == 5
+    cursor = Cursor.parse(t_cursor["cursor"])
+    result = _task_filter_query("", cursor=f'"{cursor}"')
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_1)},
+        {"r_id": to_data(REQUEST_2)},
+        {"u_id": to_data(UPLOAD_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _task_filter_query("{taskType: [EXAM_REQUEST]}", count=2)
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_0)},
+        {"r_id": to_data(REQUEST_1)},
+    ]
+    assert t_cursor["cursor"] is not None
+    assert t_cursor["totalAvailable"] == 3
+    cursor = Cursor.parse(t_cursor["cursor"])
+    result = _task_filter_query(
+        "{taskType: [EXAM_REQUEST]}", cursor=f'"{cursor}"'
+    )
+    t_cursor = result.data["tasks"]
+    assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [
+        {"r_id": to_data(REQUEST_2)}
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 1
+
+    # invalid cursor
+    cursor.kind = CursorKind.ORDER
+    cursor.child.kind = CursorKind.ORDER
+    result = _task_filter_query("", cursor=f'"{cursor}"')
     assert result.data is None
     assert len(result.errors) > 0
 

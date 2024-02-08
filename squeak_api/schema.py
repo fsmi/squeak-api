@@ -19,11 +19,12 @@ from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
 from .error import (DataKind, GeneralError, InvalidIdError, UserError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
-                      OrderFilter, TransactionFilter, UploadFilter)
+                      OrderFilter, TaskFilter, TransactionFilter, UploadFilter)
 from .mutation import Mutation
 from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
-                    ExamRequestCursor, Order, OrderCursor, UploadCursor)
+                    ExamRequestCursor, Order, OrderCursor, TaskCursor,
+                    UploadCursor)
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
@@ -371,6 +372,28 @@ class Query:
         results.
         """
         return filter_queries.exam_requests_query(
+            info.context, filters, cursor, count
+        )
+
+    @gql_field(perm=Permission.QUERY_TASKS)
+    def tasks(
+        self,
+        info: Info[GQLContext, Any],
+        filters: List[TaskFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> TaskCursor:
+        """
+        Returns all tasks that satisfy every specified filter in the given
+        list. The returned tasks are sorted by time of creation (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        return filter_queries.tasks_query(
             info.context, filters, cursor, count
         )
 

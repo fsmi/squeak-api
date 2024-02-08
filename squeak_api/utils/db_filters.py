@@ -20,6 +20,25 @@ class FilterClause:
         self.val = val
 
 
+def from_optional(
+    val: Optional[T], transform: Callable[[T], Any]
+) -> Optional[FilterClause]:
+    if val is not None:
+        return FilterClause(transform(val))
+    return None
+
+
+def possibly_negated(
+    flag: Optional[bool], input: Optional[FilterClause]
+) -> Optional[FilterClause]:
+    if input is not None and flag is not None:
+        if flag:
+            return input
+        else:
+            return FilterClause(sqlalchemy.not_(input.val))
+    return None
+
+
 def comparison_clause(
     column: Any, value: Optional[T], operator: FilterOperator,
     transform: Callable[[T], Any] = lambda x: x

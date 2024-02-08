@@ -1,6 +1,8 @@
 import datetime
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from uuid import UUID
 
 from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
                         text)
@@ -18,11 +20,11 @@ from squeak_api.database import (deposit_lecture, deposits, document_examiner,
 from squeak_api.document import Document, DocumentCursor
 from squeak_api.error import APIPermissionError
 from squeak_api.filters import (DepositFilter, DocumentFilter,
-                                ExamRequestFilter, OrderFilter,
+                                ExamRequestFilter, OrderFilter, TaskFilter,
                                 TransactionFilter, UploadFilter)
 from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
-                              OrderCursor, UploadCursor)
+                              OrderCursor, Task, TaskCursor, UploadCursor)
 from squeak_api.permission import Permission
 from squeak_api.scalars import Cursor, CursorKind, Money
 from squeak_api.utils.db_filters import conjunction
@@ -43,6 +45,7 @@ def _elementsAfterCursorClause(
         boolean SQL clause
     """
 
+    assert cursor.kind and cursor.timestamp and cursor.id
     if cursor.kind != expected_kind:
         raise ExplicitError(
             f"cursor '{cursor}' invalid: "
@@ -279,6 +282,50 @@ def deposits_query(
     return DepositCursor(result, cursor, count)
 
 
+def _get_uploads(
+    connection: Connection,
+    tables: Any,
+    clauses: List[Any],
+    cursor: Optional[Cursor],
+    limit: int,
+) -> Tuple[List[DocumentUpload], int]:
+    if cursor is not None:
+        clauses.append(
+            _elementsAfterCursorClause(
+                cursor,
+                CursorKind.UPLOAD,
+                uploads_unified.c.created,
+                uploads_unified.c.upload_id,
+            )
+        )
+    condition = conjunction(clauses)
+
+    stmt = (
+        select(
+            uploads_unified.c.upload_id,
+            uploads_unified.c.user_identifier,
+            uploads_unified.c.state,
+            uploads_unified.c.created,
+            uploads_unified.c.deposit_available,
+            uploads_unified.c.reward_available,
+            uploads_unified.c.assigned_user,
+        )
+        # columns for DISTINCT ON must correspond to ORDER BY
+        .distinct(
+            uploads_unified.c.created, uploads_unified.c.upload_id
+        )
+        .select_from(tables)
+        .where(condition)
+        .order_by(
+            desc(uploads_unified.c.created),
+            uploads_unified.c.upload_id,
+        )
+    )
+    rows, count = _execute_with_count(connection, stmt, limit)
+    result = [DocumentUpload.from_db(row) for row in rows]
+    return result, count
+
+
 def uploads_query(
     context: GQLContext,
     filters: List[UploadFilter],
@@ -323,17 +370,6 @@ def uploads_query(
                 == f.reward_available
             )
 
-    if cursor is not None:
-        clauses.append(
-            _elementsAfterCursorClause(
-                cursor,
-                CursorKind.UPLOAD,
-                uploads_unified.c.created,
-                uploads_unified.c.upload_id,
-            )
-        )
-    condition = conjunction(clauses)
-
     with database.connect() as connection:
         tables = uploads_unified.join(
             documents,
@@ -343,37 +379,55 @@ def uploads_query(
             exam_requests.c.document_id == documents.c.document_id,
         )
         tables = _join_document_data(tables)
-        stmt = (
-            select(
-                uploads_unified.c.upload_id,
-                uploads_unified.c.user_identifier,
-                uploads_unified.c.state,
-                uploads_unified.c.created,
-                uploads_unified.c.deposit_available,
-                uploads_unified.c.reward_available,
-                uploads_unified.c.assigned_user,
-            )
-            # columns for DISTINCT ON must correspond to ORDER BY
-            .distinct(
-                uploads_unified.c.created, uploads_unified.c.upload_id
-            )
-            .select_from(tables)
-            .where(condition)
-            .order_by(
-                desc(uploads_unified.c.created),
-                uploads_unified.c.upload_id,
+        result, count = _get_uploads(
+            connection, tables, clauses, cursor, limit
+        )
+
+    cursor = None
+    if count > limit:
+        # we need to paginate the result, using the last row as cursor
+        last = result[-1]
+        cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
+    return UploadCursor(result, cursor, count)
+
+
+def _get_exam_requests(
+    connection: Connection,
+    tables: Any,
+    clauses: List[Any],
+    cursor: Optional[Cursor],
+    limit: int,
+) -> Tuple[List[ExamRequest], int]:
+    if cursor is not None:
+        clauses.append(
+            _elementsAfterCursorClause(
+                cursor,
+                CursorKind.REQUEST,
+                exam_requests.c.created,
+                exam_requests.c.request_id,
             )
         )
-        rows, count = _execute_with_count(connection, stmt, limit)
-        result = [DocumentUpload.from_db(row) for row in rows]
+    condition = conjunction(clauses)
 
-        cursor = None
-        if len(result) == limit:
-            # we need to paginate the result, using the last row as cursor
-            last = result[-1]
-            cursor = Cursor(CursorKind.UPLOAD, last.created, last.id)
-
-    return UploadCursor(result, cursor, count)
+    stmt = (
+        select(
+            exam_requests.c.request_id,
+            exam_requests.c.state,
+            exam_requests.c.created,
+            exam_requests.c.assigned_user,
+        )
+        # columns for DISTINCT ON must correspond to ORDER BY
+        .distinct(exam_requests.c.created, exam_requests.c.request_id)
+        .select_from(tables)
+        .where(condition)
+        .order_by(
+            desc(exam_requests.c.created),
+            exam_requests.c.request_id,
+        )
+    )
+    rows, count = _execute_with_count(connection, stmt, limit)
+    result = [ExamRequest.from_db(row) for row in rows]
+    return result, count
 
 
 def exam_requests_query(
@@ -394,17 +448,6 @@ def exam_requests_query(
     limit = min(count, 100)
     clauses = [f.transform() for f in filters]
 
-    if cursor is not None:
-        clauses.append(
-            _elementsAfterCursorClause(
-                cursor,
-                CursorKind.REQUEST,
-                exam_requests.c.created,
-                exam_requests.c.request_id,
-            )
-        )
-    condition = conjunction(clauses)
-
     with database.connect() as connection:
         tables = exam_requests.join(
             documents,
@@ -414,32 +457,91 @@ def exam_requests_query(
             uploads_unified.c.document_id == documents.c.document_id,
         )
         tables = _join_document_data(tables)
-        stmt = (
-            select(
-                exam_requests.c.request_id,
-                exam_requests.c.state,
-                exam_requests.c.created,
-                exam_requests.c.assigned_user,
-            )
-            # columns for DISTINCT ON must correspond to ORDER BY
-            .distinct(exam_requests.c.created, exam_requests.c.request_id)
-            .select_from(tables)
-            .where(condition)
-            .order_by(
-                desc(exam_requests.c.created),
-                exam_requests.c.request_id,
-            )
+        result, count = _get_exam_requests(
+            connection, tables, clauses, cursor, limit
         )
-        rows, count = _execute_with_count(connection, stmt, limit)
-        result = [ExamRequest.from_db(row) for row in rows]
 
-        cursor = None
-        if len(result) == limit:
-            # we need to paginate the result, using the last row as cursor
-            last = result[-1]
-            cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
-
+    cursor = None
+    if count > limit:
+        # we need to paginate the result, using the last row as cursor
+        last = result[-1]
+        cursor = Cursor(CursorKind.REQUEST, last.created, last.id)
     return ExamRequestCursor(result, cursor, count)
+
+
+def tasks_query(
+    context: GQLContext,
+    filters: List[TaskFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> TaskCursor:
+    # check permissions
+    if any(f.assigned_user is not None for f in filters):
+        perm = Permission.ACCESS_USER_DATA
+        if not context.actor.has_permissions(perm):
+            raise APIPermissionError(
+                f"Access denied. Required permission: {perm.value}"
+            )
+
+    # never return more than 100
+    limit = min(count, 100)
+    upload_clauses = [f.transform_for_uploads() for f in filters]
+    request_clauses = [f.transform_for_exam_requests() for f in filters]
+    upload_cursor = None
+    request_cursor = None
+    if cursor is not None:
+        [upload_cursor, request_cursor] = cursor.to_list()
+
+    with database.connect() as connection:
+        upload_list, upload_count = _get_uploads(
+            connection, uploads_unified, upload_clauses, upload_cursor, limit
+        )
+        request_list, request_count = _get_exam_requests(
+            connection, exam_requests, request_clauses, request_cursor, limit
+        )
+
+    @dataclass
+    class TaskOrderingKey:
+        """Implements the correct ordering for the tasks."""
+        created: datetime.datetime
+        id: UUID
+
+        def __lt__(self, other: Any) -> bool:
+            assert type(other) is type(self)
+            if self.created > other.created:
+                return True
+            return bool(
+                self.created == other.created and self.id < other.id
+            )
+
+    # combine and sort the results
+    # (list comprehensions are necessary for type checking)
+    result: List[Task] = [u for u in upload_list] + [e for e in request_list]
+    result.sort(key=lambda t: TaskOrderingKey(t.created, t.id))
+
+    cursor = None
+    if len(result) >= limit:
+        # Paginate the result, using the last of each type as (chained) cursor.
+        # Note: Even if one of the lists is already traversed, we need to
+        # keep a past the end cursor, so the chained cursor is valid (a null
+        # cursor would return to the start). If no element is present, this is
+        # achieved by keeping the input cursor
+        result = result[:limit]
+        found_upload = False
+        found_request = False
+        for element in reversed(result):
+            if isinstance(element, DocumentUpload) and not found_upload:
+                found_upload = True
+                upload_cursor = Cursor(
+                    CursorKind.UPLOAD, element.created, element.id
+                )
+            elif isinstance(element, ExamRequest) and not found_request:
+                found_request = True
+                request_cursor = Cursor(
+                    CursorKind.REQUEST, element.created, element.id
+                )
+        cursor = Cursor.from_list([upload_cursor, request_cursor])
+    return TaskCursor(result, cursor, upload_count + request_count)
 
 
 def transactions_query(

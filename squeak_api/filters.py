@@ -20,11 +20,12 @@ from .database import (billing_points, deposit_lecture, deposits,
                        orders, transactions, uploads_unified)
 from .document import DocumentType, Rating, SolutionType
 from .metadata import MetadataInputPair, MetadataTypeError
-from .order import OrderState, RequestState, UploadState
+from .order import OrderState, RequestState, TaskType, UploadState
 from .scalars import (AccountingPositionId, BillingPointId, DocumentId,
                       ExaminerId, FacultyId, LectureId, Money, Semester)
 from .utils.db_filters import (FilterClause, FilterOperator, comparison_clause,
-                               create_filter, in_list_clause, matching_clause,
+                               create_filter, from_optional, in_list_clause,
+                               matching_clause, possibly_negated,
                                with_precondition)
 from .utils.gql_annotations import gql_field, gql_input
 
@@ -578,10 +579,6 @@ class UploadFilter:
         document_filter = None
         if self.document is not None:
             document_filter = FilterClause(self.document.transform())
-        reward_available_dummy = None
-        if self.reward_available is not None:
-            # creating an empty filter would raise an error
-            reward_available_dummy = FilterClause(True)
         return create_filter(
             matching_clause(uploads_unified.c.user_identifier, self.tag),
             comparison_clause(
@@ -610,7 +607,8 @@ class UploadFilter:
                 self.deposit_available,
                 FilterOperator.EQUAL,
             ),
-            reward_available_dummy,
+            # insert dummy clause
+            from_optional(self.reward_available, lambda _: True),
             document_filter,
             in_list_clause(
                 uploads_unified.c.assigned_user,
@@ -681,6 +679,102 @@ class ExamRequestFilter:
                 FilterOperator.GREATER_EQUAL,
             ),
             document_filter,
+            in_list_clause(
+                exam_requests.c.assigned_user,
+                self.assigned_user,
+            ),
+        )
+
+
+@gql_input
+class TaskFilter:
+    """
+    Defines a filter for tasks. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+    """
+
+    task_type: Optional[List[TaskType]]
+    is_finished: Optional[bool]
+    created_before: Optional[datetime.datetime]
+    created_after: Optional[datetime.datetime]
+
+    assigned_user: Optional[List[Optional[str]]] = gql_field(
+        """
+        Any task where the assigned user is contained in the provided list.
+        Use a null entry to match unassigned uploads.
+        """,
+        perm=Permission.ACCESS_USER_DATA
+    )
+
+    def __init__(
+        self,
+        task_type: Optional[List[TaskType]] = None,
+        is_finished: Optional[bool] = None,
+        created_before: Optional[datetime.datetime] = None,
+        created_after: Optional[datetime.datetime] = None,
+        assigned_user: Optional[List[Optional[str]]] = None,
+    ):
+        self.task_type = task_type
+        self.is_finished = is_finished
+        self.created_before = created_before
+        self.created_after = created_after
+        self.assigned_user = assigned_user
+
+    def transform_for_uploads(self) -> Any:
+        return create_filter(
+            from_optional(
+                self.task_type,
+                lambda t_types: TaskType.UPLOAD in t_types,
+            ),
+            possibly_negated(
+                self.is_finished,
+                in_list_clause(
+                    uploads_unified.c.state,
+                    [UploadState.APPROVED, UploadState.REJECTED],
+                    UploadState.to_db_str,
+                )
+            ),
+            comparison_clause(
+                uploads_unified.c.created,
+                self.created_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparison_clause(
+                uploads_unified.c.created,
+                self.created_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            in_list_clause(
+                uploads_unified.c.assigned_user,
+                self.assigned_user,
+            ),
+        )
+
+    def transform_for_exam_requests(self) -> Any:
+        return create_filter(
+            from_optional(
+                self.task_type,
+                lambda t_types: TaskType.EXAM_REQUEST in t_types,
+            ),
+            possibly_negated(
+                self.is_finished,
+                in_list_clause(
+                    exam_requests.c.state,
+                    [RequestState.DONE, RequestState.REJECTED],
+                    RequestState.to_db_str,
+                )
+            ),
+            comparison_clause(
+                exam_requests.c.created,
+                self.created_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparison_clause(
+                exam_requests.c.created,
+                self.created_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
             in_list_clause(
                 exam_requests.c.assigned_user,
                 self.assigned_user,
