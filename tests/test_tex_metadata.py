@@ -55,6 +55,21 @@ def setup_data():
         con.commit()
 
 
+def test_tex_excaping():
+    metadata = pytest.importorskip("squeak_api.metadata_handling.tex_metadata")
+    escape_tex = metadata.escape_tex
+
+    assert (
+        escape_tex("\\#&_%$~{}^")
+        == r"\textbackslash{}\#\&\_\%\$\textasciitilde{}\{\}\textasciicircum{}"
+    )
+    assert (
+        escape_tex("\\input{somefile}\n \\mycmd \\\\")
+        == "\\textbackslash{}input\\{somefile\\}\n "
+        "\\textbackslash{}mycmd \\textbackslash{}\\textbackslash{}"
+    )
+
+
 def test_create_tex_pdf():
     # this test is only executed if latexmk is installed
     if which("latexmk") is None:
