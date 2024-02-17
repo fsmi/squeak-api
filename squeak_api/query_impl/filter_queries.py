@@ -37,7 +37,7 @@ def _restrict_pagination_count(count: int) -> int:
     return max(min(count, 100), 0)
 
 
-def _elementsAfterCursorClause(
+def _elements_after_cursor_clause(
     cursor: Cursor,
     expected_kind: CursorKind,
     timestamp_row: Any,
@@ -117,7 +117,7 @@ def documents_query(
 
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.DOCUMENT,
                 documents.c.exam_date,
@@ -190,7 +190,7 @@ def orders_query(
 
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.ORDER,
                 orders.c.last_updated,
@@ -244,7 +244,7 @@ def deposits_query(
 
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.DEPOSIT,
                 deposits.c.created,
@@ -294,7 +294,7 @@ def _get_uploads(
 ) -> Tuple[List[DocumentUpload], int]:
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.UPLOAD,
                 uploads_unified.c.created,
@@ -402,7 +402,7 @@ def _get_exam_requests(
 ) -> Tuple[List[ExamRequest], int]:
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.REQUEST,
                 exam_requests.c.created,
@@ -575,7 +575,7 @@ def transactions_query(
 
     if cursor is not None:
         clauses.append(
-            _elementsAfterCursorClause(
+            _elements_after_cursor_clause(
                 cursor,
                 CursorKind.TRANSACTION,
                 transactions.c.timestamp,
