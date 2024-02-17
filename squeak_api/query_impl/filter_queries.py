@@ -32,6 +32,11 @@ from squeak_api.utils.db_filters import conjunction
 from squeak_api.utils.mask_errors import ExplicitError
 
 
+def _restrict_pagination_count(count: int) -> int:
+    # our paginated endpoints never return more than 100 entries at once
+    return max(min(count, 100), 0)
+
+
 def _elementsAfterCursorClause(
     cursor: Cursor,
     expected_kind: CursorKind,
@@ -107,8 +112,7 @@ def documents_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -181,8 +185,7 @@ def orders_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> OrderCursor:
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -236,8 +239,7 @@ def deposits_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> DepositCursor:
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:
@@ -343,8 +345,7 @@ def uploads_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
     for f in filters:
         if f.reward_available is not None:
@@ -445,8 +446,7 @@ def exam_requests_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
 
     with database.connect() as connection:
@@ -484,8 +484,7 @@ def tasks_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     upload_clauses = [f.transform_for_uploads() for f in filters]
     request_clauses = [f.transform_for_exam_requests() for f in filters]
     upload_cursor = None
@@ -571,8 +570,7 @@ def transactions_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> TransactionCursor:
-    # never return more than 100
-    limit = min(count, 100)
+    limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
 
     if cursor is not None:

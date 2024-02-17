@@ -954,6 +954,15 @@ def test_documents():
     assert len(result.errors) > 0
 
     # pagination
+    result = _document_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["documents"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _document_filter_query("", count=2)
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
@@ -1439,6 +1448,15 @@ def test_orders():
     assert len(result.errors) > 0
 
     # pagination
+    result = _order_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["orders"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _order_filter_query("", count=1)
     o_cursor = result.data["orders"]
     assert _restrict(o_cursor["results"], ["id"]) == [{"id": to_data(ORDER_0)}]
@@ -1629,6 +1647,15 @@ def test_deposits():
     assert len(result.errors) > 0
 
     # pagination
+    result = _deposit_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["deposits"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _deposit_filter_query("", count=1)
     d_cursor = result.data["deposits"]
     assert _restrict(d_cursor["results"], ["id"]) == [
@@ -1880,6 +1907,15 @@ def test_uploads():
     assert len(result.errors) > 0
 
     # pagination
+    result = _upload_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["uploads"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _upload_filter_query("", count=1)
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
@@ -2091,6 +2127,15 @@ def test_exam_requests():
     assert len(result.errors) > 0
 
     # pagination
+    result = _request_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["examRequests"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _request_filter_query("", count=1)
     r_cursor = result.data["examRequests"]
     assert _restrict(r_cursor["results"], ["id"]) == [
@@ -2288,6 +2333,15 @@ def test_tasks():
     assert len(result.errors) > 0
 
     # pagination
+    result = _task_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["tasks"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _task_filter_query("", count=1)
     t_cursor = result.data["tasks"]
     assert _restrict(t_cursor["results"], ["u_id", "r_id"]) == [

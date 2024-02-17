@@ -525,6 +525,15 @@ async def test_accounting_positions_and_transactions():
     assert t_cursor["totalAvailable"] == 3
 
     # pagination
+    result = _transaction_filter_query("", count=-1)
+    # both returning an empty result or an error is acceptable behavior
+    # when a negative count is provided, but no internal error should occur
+    assert result.data is None or result.data["transactions"]["results"] == []
+    assert (
+        not result.errors or
+        not str(result.errors[0]).startswith("Internal error")
+    )
+
     result = _transaction_filter_query("", count=1)
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
