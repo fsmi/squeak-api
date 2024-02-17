@@ -124,13 +124,3 @@ class TaxType(Enum):
     FULL = "FULL"
     REDUCED = "REDUCED"
     NONE = "NONE"
-
-    def factor(self) -> Decimal:
-        from squeak_api import cfg
-
-        if self == TaxType.FULL:
-            return cfg.accounting.full_tax
-        elif self == TaxType.REDUCED:
-            return cfg.accounting.reduced_tax
-        else:
-            return Decimal(0)
