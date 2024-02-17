@@ -109,6 +109,7 @@ class CupsPCL5(PrinterConnection):
         self.duplex = bool_from_str(config["duplex"], "printing", "duplex")
         self.options_prefix_frontpage = config["options-prefix-frontpage"]
         self.options_prefix_documents = config["options-prefix-documents"]
+        self.logger = logging.getLogger("CupsPCL5")
 
     def _check_data(self, id: PrinterId, data: Dict[str, str]) -> None:
         if "cups_name" not in data:
@@ -139,7 +140,13 @@ class CupsPCL5(PrinterConnection):
         data = _printer_id_to_data(id)
         self._check_data(id, data)
         # return true if the printer exists in CUPS
-        return data["cups_name"] in cups.Connection().getPrinters()
+        try:
+            printers = cups.Connection().getPrinters()
+            return data["cups_name"] in printers
+        except RuntimeError as e:  # pragma: no cover
+            # connecting to the CUPS server already failed
+            self.logger.error(f"CUPS connection failure: {e}")
+            return False
 
     def print_exams(
         self,

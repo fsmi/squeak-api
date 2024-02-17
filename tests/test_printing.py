@@ -3,7 +3,6 @@ import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from shutil import which
 
 import pikepdf
 import pytest
@@ -114,8 +113,6 @@ def test_create_frontpage():
 def test_available():
     cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
     CupsPCL5 = cups_pcl5.CupsPCL5
-    if which("cups") is None:
-        pytest.skip("cups is not installed")
 
     cups_conn = CupsPCL5(
         {
@@ -136,8 +133,6 @@ def test_print_to_pdf():
     # configured such that a printer "PDF" is available (which is the default)
     cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
     CupsPCL5 = cups_pcl5.CupsPCL5
-    if which("cups") is None:
-        pytest.skip("cups is not installed")
 
     cups_conn = CupsPCL5(
         {
