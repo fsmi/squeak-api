@@ -586,60 +586,6 @@ def test_users():
     assert _permission_denied(response)
 
 
-def test_orders_by_id():
-    query = f"""
-        {{
-            ordersById(ids: ["{str(ORDER_0)}",
-                "{str(uuid.uuid4())}",
-                "{str(ORDER_1)}"]) {{
-                id
-                tag
-                state
-                created
-            }}
-        }}
-        """
-
-    result = schema.execute_sync(
-        query,
-        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
-    ).data["ordersById"]
-
-    assert _restrict(result, ["id", "tag", "state"]) == [
-        {
-            "id": to_data(ORDER_0),
-            "tag": to_data("a"),
-            "state": to_data(OrderState.PENDING),
-        },
-        None,
-        {
-            "id": to_data(ORDER_1),
-            "tag": to_data(None),
-            "state": to_data(OrderState.PRINTED),
-        },
-    ]
-
-    result = schema.execute_sync(
-        query, context_value=context_with_permissions([])
-    )
-    assert _permission_denied(result)
-
-    query = """
-        {
-            ordersById(ids: ["invalid"]) {
-                id
-            }
-        }
-        """
-
-    result = schema.execute_sync(
-        query,
-        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
-    )
-    assert result.data is None
-    assert len(result.errors) > 0
-
-
 def test_documents_by_id():
     query = f"""
         {{
@@ -1320,6 +1266,60 @@ def test_documents_metadata():
             permissions=[Permission.QUERY_DOCUMENTS]
         )
         assert _permission_denied(result)
+
+
+def test_orders_by_id():
+    query = f"""
+        {{
+            ordersById(ids: ["{str(ORDER_0)}",
+                "{str(uuid.uuid4())}",
+                "{str(ORDER_1)}"]) {{
+                id
+                tag
+                state
+                created
+            }}
+        }}
+        """
+
+    result = schema.execute_sync(
+        query,
+        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
+    ).data["ordersById"]
+
+    assert _restrict(result, ["id", "tag", "state"]) == [
+        {
+            "id": to_data(ORDER_0),
+            "tag": to_data("a"),
+            "state": to_data(OrderState.PENDING),
+        },
+        None,
+        {
+            "id": to_data(ORDER_1),
+            "tag": to_data(None),
+            "state": to_data(OrderState.PRINTED),
+        },
+    ]
+
+    result = schema.execute_sync(
+        query, context_value=context_with_permissions([])
+    )
+    assert _permission_denied(result)
+
+    query = """
+        {
+            ordersById(ids: ["invalid"]) {
+                id
+            }
+        }
+        """
+
+    result = schema.execute_sync(
+        query,
+        context_value=context_with_permissions(Permission.QUERY_ORDERS_BY_ID),
+    )
+    assert result.data is None
+    assert len(result.errors) > 0
 
 
 def _order_filter_query(
