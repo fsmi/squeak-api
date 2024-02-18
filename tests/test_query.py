@@ -1851,6 +1851,28 @@ def test_uploads():
     assert u_cursor["results"] == []
     assert u_cursor["cursor"] is None
 
+    # check OR semantics
+    result = _upload_filter_query(
+        "{rewardAvailable: true, depositAvailable: false}"
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_2)}
+    ]
+    assert u_cursor["cursor"] is None
+
+    # check AND semantics
+    result = _upload_filter_query(
+        '{tag: ""},'
+        '{rewardAvailable: true, document: {requestState: [TODO]}}'
+    )
+    u_cursor = result.data["uploads"]
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
+    ]
+    assert u_cursor["cursor"] is None
+
     result = _upload_filter_query(f'{{document: {{id: "{DOCUMENT_1}"}}}}')
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
