@@ -74,9 +74,13 @@ class DefaultFileHandler(FileHandler):
 
         for dir in os.listdir(self.file_path):
             dir_path = os.path.join(self.file_path, dir)
-            assert (
-                os.path.isdir(dir_path) and len(dir) == 2
-            ), os.path.abspath(dir_path)
+            error_msg = (
+                "file-path must not be used by anything "
+                "else than the file handler: "
+            ) + os.path.abspath(dir_path)
+            # check whether the directory contains foreign data
+            assert os.path.isdir(dir_path) and len(dir) == 2, error_msg
+
             for basename in os.listdir(dir_path):
                 file = os.path.join(dir_path, basename)
                 assert (

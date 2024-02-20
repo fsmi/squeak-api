@@ -4,7 +4,7 @@ and provides utility functions related to the database.
 """
 import logging
 import urllib.parse
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterator, List, Optional
 
 import psycopg2  # type: ignore[import]
 import sqlalchemy  # type: ignore[import]
@@ -87,7 +87,7 @@ documents = Table("documents_unified", _metadata)
 # view that adds the net value of a transaction
 transactions = Table("transactions_net_val", _metadata)
 
-_engine: Engine
+_engine: Optional[Engine] = None
 _schema_initialized = False
 
 
@@ -148,13 +148,13 @@ def _initialize_schema_lazy() -> None:
 
 
 def connect() -> Connection:
-    global _engine
+    assert _engine is not None
     return _engine.connect()
 
 
 def close() -> None:
-    global _engine
-    _engine.dispose()
+    if _engine is not None:  # pragma: no cover
+        _engine.dispose()
 
 
 def insert_if_not_empty(
