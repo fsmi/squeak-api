@@ -380,6 +380,11 @@ class Mutation:
         The data is subject to the same restrictions as if creating a new
         document.
 
+        Note: If the endpoint is used to change the document type, this will
+        fail if the type specific data does not match. E.g., if the new type
+        is WRITTEN_EXAM, it is necessary to provide writtenExamData with a
+        solution type.
+
         Returns the updated document or an according error.
         """
         return core_data.update_document_data(document_id, data)
