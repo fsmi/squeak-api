@@ -12,7 +12,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from squeak_api import database
 from squeak_api.accounting import (Transaction, TransactionCursor,
                                    TransactionSummary, TransactionType)
-from squeak_api.auth import UserData
+from squeak_api.auth import Actor, UserData
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
@@ -565,10 +565,11 @@ def users_query(
         return [UserData.from_db(row) for row in result]
 
 
-def transactions_query(
+def _transactions_query_impl(
     filters: List[TransactionFilter],
-    cursor: Optional[Cursor] = None,
-    count: int = 100,
+    cursor: Optional[Cursor],
+    count: int,
+    enforced_user: Optional[str],
 ) -> TransactionCursor:
     limit = _restrict_pagination_count(count)
     clauses = [f.transform() for f in filters]
@@ -582,6 +583,8 @@ def transactions_query(
                 transactions.c.public_id,
             )
         )
+    if enforced_user is not None:
+        clauses.append(transactions.c.username == enforced_user)
     condition = conjunction(clauses)
 
     with database.connect() as connection:
@@ -617,6 +620,29 @@ def transactions_query(
             cursor = Cursor(CursorKind.TRANSACTION, last.timestamp, last.id)
 
     return TransactionCursor(result, cursor, count)
+
+
+def transactions_query(
+    filters: List[TransactionFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> TransactionCursor:
+    return _transactions_query_impl(filters, cursor, count, None)
+
+
+def own_transactions_query(
+    filters: List[TransactionFilter],
+    actor: Actor,
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> TransactionCursor:
+    assert isinstance(actor, Actor)
+    if actor.user is None:
+        raise ExplicitError(
+            "Endpoint is only accessible for authenticated users."
+        )
+    username = actor.user.username
+    return _transactions_query_impl(filters, cursor, count, username)
 
 
 def transactions_summary(

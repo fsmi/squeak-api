@@ -488,6 +488,32 @@ class Query:
         """
         return filter_queries.transactions_query(filters, cursor, count)
 
+    @gql_field(perm=Permission.QUERY_FINANCE_DATA_BY_ID)
+    def own_transactions(
+        self,
+        info: Info[GQLContext, Any],
+        filters: List[TransactionFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> TransactionCursor:
+        """
+        Equivalent to `transactions`, except that only transactions recorded
+        by the currently authenticated user are returned.
+
+        Returns the transactions that satisfy every specified filter in the
+        given list. The returned transactions are sorted by time of creation
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        return filter_queries.own_transactions_query(
+            filters, info.context.actor, cursor, count
+        )
+
     @gql_field(perm=Permission.QUERY_FINANCE_DATA)
     def transactions_summary(
         self, filters: List[TransactionFilter]

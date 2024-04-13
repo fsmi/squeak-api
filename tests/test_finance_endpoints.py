@@ -138,10 +138,16 @@ def _transaction_filter_query(
     filter: str,
     count: int = 10,
     cursor="null",
+    own_transactions=False,
+    user=Actor(None),
 ):
+    if own_transactions:
+        endpoint = "ownTransactions"
+    else:
+        endpoint = "transactions"
     query = f"""
         {{
-            transactions(
+            {endpoint}(
                 cursor: {cursor}, filters: [{filter}], count: {count}
             ) {{
                 results {{
@@ -155,9 +161,12 @@ def _transaction_filter_query(
             }}
         }}
         """
+    permissions = [
+        Permission.QUERY_FINANCE_DATA, Permission.QUERY_FINANCE_DATA_BY_ID
+    ]
     return schema.execute_sync(
         query,
-        context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
+        context_value=context_with_permissions(permissions, user.user)
     )
 
 
@@ -585,6 +594,38 @@ async def test_accounting_positions_and_transactions():
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 3
+
+    # own transactions endpoint
+    result = _transaction_filter_query(
+        '{types: [EXAM_PRINTED, REWARD]}',
+        own_transactions=True,
+        user=user,
+    )
+    t_cursor = result.data["ownTransactions"]
+    assert _restrict(t_cursor["results"], ["id"]) == [
+        {"id": to_data(transaction_0)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 1
+
+    result = _transaction_filter_query(
+        '{types: [EXAM_PRINTED, REWARD]}',
+        own_transactions=True,
+        user=user_abc,
+    )
+    t_cursor = result.data["ownTransactions"]
+    assert _restrict(t_cursor["results"], ["id"]) == [
+        {"id": to_data(transaction_2)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 1
+
+    result = _transaction_filter_query(
+        '', own_transactions=True, user=Actor(None)
+    )
+    errors = result.errors
+    assert errors is not None
+    assert "only accessible for authenticated users" in errors[0].message
 
     # pagination
     result = _transaction_filter_query("", count=-1)
