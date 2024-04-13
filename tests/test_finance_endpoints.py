@@ -9,7 +9,7 @@ import pytest
 
 from squeak_api import database
 from squeak_api.accounting import (TransactionType, _taxes_to_db,
-                                   record_transaction)
+                                   record_transaction, undo_transaction)
 from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions, deposit_lecture,
                                  deposits, faculties, lectures)
@@ -534,6 +534,44 @@ async def test_accounting_positions_and_transactions():
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
+
+    # undo transactions
+    with override_config(
+        {
+            "accounting.reduced_tax": Decimal("0.1"),
+            "accounting.full_tax": Decimal("0.2"),
+        }
+    ), database.connect() as con:
+        UNDO_TRANSACTION = undo_transaction(
+            con, TRANSACTION_1, user_abc
+        ).id
+        con.commit()
+
+    result = _transaction_filter_query('{isUndone: true}')
+    t_cursor = result.data["transactions"]
+    assert _restrict(t_cursor["results"], ["id"]) == [
+        {"id": to_data(TRANSACTION_1)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 1
+
+    result = _transaction_filter_query('{isUndone: false}')
+    t_cursor = result.data["transactions"]
+    assert _restrict(t_cursor["results"], ["id"]) == [
+        {"id": to_data(UNDO_TRANSACTION)},
+        {"id": to_data(TRANSACTION_2)},
+        {"id": to_data(TRANSACTION_0)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 3
+
+    result = _transaction_filter_query('{isStorno: true}')
+    t_cursor = result.data["transactions"]
+    assert _restrict(t_cursor["results"], ["id"]) == [
+        {"id": to_data(UNDO_TRANSACTION)},
+    ]
+    assert t_cursor["cursor"] is None
+    assert t_cursor["totalAvailable"] == 1
 
 
 def test_transaction_summary_query():

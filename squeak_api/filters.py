@@ -693,6 +693,8 @@ class TransactionFilter:
     created_after: Optional[datetime.datetime]
     value_less_equal: Optional[Money]
     value_greater_equal: Optional[Money]
+    is_undone: Optional[bool]
+    is_storno: Optional[bool]
 
     def __init__(
         self,
@@ -707,6 +709,8 @@ class TransactionFilter:
         created_after: Optional[datetime.datetime] = None,
         value_less_equal: Optional[Money] = None,
         value_greater_equal: Optional[Money] = None,
+        is_undone: Optional[bool] = None,
+        is_storno: Optional[bool] = None,
     ):
         self.accounting_positions = accounting_positions
         self.tag = tag
@@ -719,6 +723,8 @@ class TransactionFilter:
         self.created_after = created_after
         self.value_less_equal = value_less_equal
         self.value_greater_equal = value_greater_equal
+        self.is_undone = is_undone
+        self.is_storno = is_storno
 
     def transform(self) -> Any:
         bp_clause = None
@@ -779,5 +785,15 @@ class TransactionFilter:
                 self.value_greater_equal,
                 FilterOperator.GREATER_EQUAL,
                 Money.to_db,
+            ),
+            comparisonClause(
+                transactions.c.undone,
+                self.is_undone,
+                FilterOperator.EQUAL,
+            ),
+            comparisonClause(
+                transactions.c.storno_id != None,  # noqa: E711
+                self.is_storno,
+                FilterOperator.EQUAL,
             ),
         )
