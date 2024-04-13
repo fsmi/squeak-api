@@ -69,6 +69,7 @@ def test_record_transaction():
             and result.taxes == 100
             and result.net_value == Money(Decimal("0.91"))
             and result.transaction_type == TransactionType.EXAM_PRINTED
+            and result.is_undone is False
         )
         row = con.execute(transactions.select()).one()
         assert (
@@ -104,6 +105,7 @@ def test_record_transaction():
             and row.taxes == 0
             and row.accounting_position_id == ACC_POS_0
             and row.user_identifier == "test"
+            and row.undone is False
         )
 
         result = record_transaction(
@@ -227,6 +229,15 @@ def test_undo_basic():
             and result.transaction_type
             == TransactionType.EXAM_PRINTED
             and result.associated_tag == "xyz"
+            and result.is_undone is False
+        )
+        row = con.execute(
+            transactions.select().where(transactions.c.value > 0)
+        ).one()
+        assert (
+            row.value == Money(Decimal(1)).to_db()
+            and row.transaction_type == "exam_printed"
+            and row.undone is True
         )
         transaction = record_transaction(
             con,

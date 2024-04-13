@@ -238,6 +238,8 @@ def test_transactions_by_id():
                 transactionType
                 taxes
                 associatedTag
+                isUndone
+                isStorno
             }}
         }}
         """
@@ -257,6 +259,8 @@ def test_transactions_by_id():
             "transactionType": to_data(TransactionType.REWARD),
             "taxes": 100,
             "associatedTag": "tag",
+            "isUndone": False,
+            "isStorno": False,
         },
         None,
         {
@@ -266,6 +270,8 @@ def test_transactions_by_id():
             "transactionType": to_data(TransactionType.EXAM_PRINTED),
             "taxes": 100,
             "associatedTag": None,
+            "isUndone": False,
+            "isStorno": False,
         },
     ]
 

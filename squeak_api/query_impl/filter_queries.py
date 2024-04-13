@@ -458,6 +458,8 @@ def transactions_query(
                 transactions.c.transaction_type,
                 transactions.c.user_identifier,
                 transactions.c.timestamp,
+                transactions.c.undone,
+                transactions.c.storno_id,
                 transactions.c.username,
             )
             # columns for DISTINCT ON must correspond to ORDER BY

@@ -195,6 +195,12 @@ class Transaction:
 
     transaction_type: TransactionType
     timestamp: datetime.datetime
+    is_undone: bool = gql_field(
+        """
+        True if this transaction is undone (specifically, this means it is not
+        possible to undo the transaction again).
+        """
+    )
     username: Optional[str] = gql_field(
         """
         Username of user who performed the transaction (null if user was not
@@ -211,6 +217,16 @@ class Transaction:
         created by the current mutation, this field is always null.
         """
     )
+
+    @gql_field
+    def is_storno(self) -> bool:
+        """
+        True if this is a storno transaction, i.e. a transaction that undoes
+        another transaction.
+        """
+        # Note: we could also provide the (public) id of the undone
+        # transaction, which would best be implemented with a loader
+        return self.storno_id is not None
 
     @gql_field(perm=Permission.QUERY_FINANCE_DATA, name="serialId")
     def serial_id_gql(self) -> int:
@@ -235,6 +251,8 @@ class Transaction:
         transaction_type: TransactionType,
         associated_tag: Optional[str],
         timestamp: datetime.datetime,
+        is_undone: bool,
+        storno_id: Optional[int],
         username: Optional[str],
         lectures: Optional[List[Lecture]] = None,
     ):
@@ -247,6 +265,8 @@ class Transaction:
             and isinstance(transaction_type, TransactionType)
             and (not associated_tag or isinstance(associated_tag, str))
             and isinstance(timestamp, datetime.datetime)
+            and isinstance(is_undone, bool)
+            and (not storno_id or isinstance(storno_id, int))
             and (not username or isinstance(username, str))
         )
         self.id = id
@@ -257,6 +277,8 @@ class Transaction:
         self.transaction_type = transaction_type
         self.associated_tag = associated_tag
         self.timestamp = timestamp
+        self.is_undone = is_undone
+        self.storno_id = storno_id
         self.username = username
         self.lectures = lectures
 
@@ -271,6 +293,8 @@ class Transaction:
             TransactionType.from_db_str(row.transaction_type),
             row.user_identifier,
             row.timestamp,
+            row.undone,
+            row.storno_id,
             row.username,
         )
 
@@ -536,8 +560,10 @@ def _record_transaction_impl(
         transactions.c.taxes,
         transactions.c.transaction_type,
         transactions.c.user_identifier,
-        transactions.c.username,
         transactions.c.timestamp,
+        transactions.c.undone,
+        transactions.c.storno_id,
+        transactions.c.username,
     )
     result = Transaction.from_db(connection.execute(stmt).one())
     result.lectures = lectures

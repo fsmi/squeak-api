@@ -146,6 +146,8 @@ def transactions_by_id(
                 transactions.c.transaction_type,
                 transactions.c.user_identifier,
                 transactions.c.timestamp,
+                transactions.c.undone,
+                transactions.c.storno_id,
                 transactions.c.username,
             )
             .select_from(transactions)

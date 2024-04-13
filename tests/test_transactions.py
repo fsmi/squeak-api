@@ -149,6 +149,7 @@ async def undo_query(transaction_id):
                     transactionType
                     timestamp
                     associatedTag
+                    isStorno
                 }}
                 ... on Error {{
                     errorCode
@@ -179,12 +180,14 @@ async def test_undo_transaction():
         result = response.data["undoTransaction"]
         assert result["value"] == Money(Decimal(-1)).serialize()
         assert result["transactionType"] == "EXAM_PRINTED"
+        assert result["isStorno"] is True
         t2 = result["id"]
 
         response = await undo_query(t2)
         result = response.data["undoTransaction"]
         assert result["value"] == Money(Decimal(1)).serialize()
         assert result["transactionType"] == "EXAM_PRINTED"
+        assert result["isStorno"] is True
 
         response = await undo_query(uuid.uuid4())
         error = response.data["undoTransaction"]
