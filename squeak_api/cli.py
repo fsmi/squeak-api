@@ -24,7 +24,10 @@ from .database import (all_deposits, deposit_lecture, document_examiner,
                        document_lecture, documents, exam_requests, examiners,
                        lectures, order_document, orders, printers,
                        transactions, uploads, users)
+from .document import DocumentType
+from .error import MetadataError
 from .files import FileInfo
+from .metadata import metadata_from_db_as_result
 from .mutation_impl.common import (FileBackup, cleanup_document,
                                    delete_document_impl,
                                    update_document_file_impl)
@@ -345,6 +348,30 @@ def get_documents_with_missing_file() -> List[DocumentId]:
     return result
 
 
+def get_documents_with_invalid_metadata() -> List[Tuple[DocumentId, str]]:
+    """Returns a list of documents and the missing/erroneous metadata keys."""
+
+    with database.connect() as con:
+        result = []
+        stmt = (
+            select(
+                documents.c.document_id,
+                documents.c.document_type,
+                documents.c.data,
+            )
+            .select_from(documents)
+            .where(documents.c.data != {})
+        )
+        for document_id, d_type, data in con.execute(stmt):
+            document_type = DocumentType.from_db_str(d_type)
+            err = metadata_from_db_as_result(
+                document_id, document_type, data, catch_exceptions=True
+            )
+            if isinstance(err, MetadataError):
+                result.append((document_id, err.key))
+    return result
+
+
 def cleanup_files(args: argparse.Namespace) -> None:
     cleanup_files_impl(args.quiet, args.days)
 
@@ -417,7 +444,23 @@ def check_impl(
             (str(document_id) for document_id in missing_file),
         )
     if len(missing_file) > 0:
-        raise RuntimeError("found documents where file does not exist")
+        raise RuntimeError(
+            "found documents where file does not exist\n\n"
+            "Note: use `python3 -m squeak_api set-file` to manually set a file"
+        )
+
+    invalid_metadata = get_documents_with_invalid_metadata()
+    if len(invalid_metadata) > 0 and not quiet:
+        _print_or_log(
+            logger, logging.ERROR,
+            "found documents with invalid metadata:",
+            (f"{d_id}(key={key})" for d_id, key in invalid_metadata),
+        )
+    if len(invalid_metadata) > 0:
+        raise RuntimeError(
+            "found documents with invalid metadata"
+            # TODO note for fix
+        )
 
     with database.connect() as con:
         stmt = select(
@@ -567,6 +610,7 @@ def parse_cli_args() -> argparse.Namespace:
         " - files where associated document exists, but file should not exist "
         "according to database (warning)\n"
         " - documents where file does not exist (error)\n"
+        " - documents with invalid metadata (error)\n"
         " - unavailable printers (warning)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

@@ -133,8 +133,9 @@ def create_document(
     else:
         assert num_pages > 0
     prefix = cfg.documents.metadata_prefix
+    full_data = dict(data)
     for key, val in metadata.items():
-        data[prefix + key] = json.dumps(val)
+        full_data[prefix + key] = json.dumps(val)
     return {
         "document_id": id,
         "exam_date": exam_date,
@@ -147,7 +148,7 @@ def create_document(
         "published_on": published_on,
         "downloadable": downloadable,
         "last_updated": last_updated,
-        "data": data,
+        "data": full_data,
     }
 
 

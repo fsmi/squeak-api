@@ -274,7 +274,8 @@ class MetadataString(Metadata):
 
     @staticmethod
     def _from_json(value: Any) -> MetadataString:
-        assert isinstance(value, str)
+        if not isinstance(value, str):
+            raise ValueError(f"Expected str, got: {type(value)}")
         return MetadataString(value)
 
 
@@ -290,7 +291,8 @@ class MetadataInt(Metadata):
 
     @staticmethod
     def _from_json(value: Any) -> MetadataInt:
-        assert isinstance(value, int)
+        if not isinstance(value, int):
+            raise ValueError(f"Expected int, got: {type(value)}")
         return MetadataInt(value)
 
 
@@ -306,7 +308,8 @@ class MetadataFloat(Metadata):
 
     @staticmethod
     def _from_json(value: Any) -> MetadataFloat:
-        assert isinstance(value, float)
+        if not isinstance(value, float):
+            raise ValueError(f"Expected float, got: {type(value)}")
         return MetadataFloat(value)
 
 
@@ -322,7 +325,8 @@ class MetadataBoolean(Metadata):
 
     @staticmethod
     def _from_json(value: Any) -> MetadataBoolean:
-        assert isinstance(value, bool)
+        if not isinstance(value, bool):
+            raise ValueError(f"Expected bool, got: {type(value)}")
         return MetadataBoolean(value)
 
 
@@ -435,12 +439,13 @@ def metadata_from_input(
     return result
 
 
-def metadata_from_db(
+def metadata_from_db_as_result(
     id: UUID,
     d_type: DocumentType,
     data: Dict[str, str],
     allow_empty: bool = True,
-) -> Dict[str, Metadata]:
+    catch_exceptions: bool = False,
+) -> Dict[str, Metadata] | MetadataError:
     from . import cfg
 
     prefix = cfg.documents.metadata_prefix
@@ -452,18 +457,38 @@ def metadata_from_db(
         # document without metadata (allowed for already existing documents)
         return {}
 
-    param_def = cfg.documents.metadata_definition(d_type) or {}
+    param_def = cfg.documents.metadata_definition(d_type)
     result = {}
     for definition in param_def.values():
         key = definition.key
-        if key in data:
+        error = False
+        if key in data and not catch_exceptions:
             result[key] = definition.type.parse_json(data[key])
+        elif key in data and catch_exceptions:
+            try:
+                result[key] = definition.type.parse_json(data[key])
+            except Exception:
+                error = True
         elif not definition.optional:
-            raise UserError(MetadataError(
+            error = True
+        if error:
+            return MetadataError(
                 "METADATA_MISSING_KEY",
                 definition.key,
                 definition.type.gql_format(),
-            ))
+            )
+    return result
+
+
+def metadata_from_db(
+    id: UUID,
+    d_type: DocumentType,
+    data: Dict[str, str],
+    allow_empty: bool = True,
+) -> Dict[str, Metadata]:
+    result = metadata_from_db_as_result(id, d_type, data, allow_empty)
+    if isinstance(result, MetadataError):
+        raise UserError(result)
     return result
 
 

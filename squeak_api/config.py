@@ -511,6 +511,7 @@ class DocumentsConfig:
     def metadata_definition(
         self, d_type: DocumentType
     ) -> Dict[str, MetaDefinition]:
+        assert isinstance(d_type, DocumentType)
         return self.metadata_defs.get(d_type, {})
 
     @staticmethod

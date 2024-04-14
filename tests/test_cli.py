@@ -20,8 +20,11 @@ from squeak_api.database import (accounting_positions, all_deposits,
                                  examiners, faculties, lectures,
                                  order_document, orders, payment_methods,
                                  printers, users)
+from squeak_api.document import DocumentType
 from squeak_api.error import UserError
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.metadata_handling.no_metadata import NoMetadata
+from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.scalars import Money, PrinterId
 
@@ -158,6 +161,9 @@ def setup_document_data():
             [
                 create_document(
                     DOCUMENT_0,
+                    document_type="oral",
+                    data={},
+                    metadata={"key_a": "x"},
                     last_updated=datetime.datetime.now()
                     - datetime.timedelta(days=10),
                 ),
@@ -166,12 +172,16 @@ def setup_document_data():
                 ),
                 create_document(
                     DOCUMENT_2,
+                    document_type="oral_reexam",
+                    data={},
+                    metadata={"key_b": 5},
                     published_on=None,
                     last_updated=datetime.datetime.now()
                     - datetime.timedelta(days=2),
                 ),
                 create_document(
                     DOCUMENT_3,
+                    metadata={"key_c": 1.0, "key_d": "xyz"},
                     published_on=None,
                     last_updated=datetime.datetime.now()
                     - datetime.timedelta(days=5),
@@ -571,6 +581,56 @@ def test_check():
         _run_cli("check")
         with pytest.raises(RuntimeError):
             _run_cli("check", "-e")
+
+
+def test_check_metadata():
+    oral = [MetaDefinition("key_a", False, parse_meta_type("str"))]
+    oral_reexam = [
+        MetaDefinition("key_b", False, parse_meta_type("int")),
+        MetaDefinition("key_x", True, parse_meta_type("Semester")),
+    ]
+    written = [
+        MetaDefinition("key_c", False, parse_meta_type("float")),
+        MetaDefinition("key_d", False, parse_meta_type("str")),
+    ]
+    defs = {
+        DocumentType.ORAL_EXAM: oral,
+        DocumentType.ORAL_REEXAM: oral_reexam,
+        DocumentType.WRITTEN_EXAM: written,
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def __init__(self, defs):
+            self.defs = defs
+
+        def parameter_definitions(self):
+            return self.defs
+
+    setup_document_data()
+    file_handler = DefaultFileHandler({"file-path": "."})
+    with tempdir(), override_config({
+        "files.file_handler": file_handler,
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_require_description": False,
+    }):
+        _run_cli("set-file", str(DOCUMENT_0), MINIMAL_PDF)
+        _run_cli("set-file", str(DOCUMENT_2), MINIMAL_PDF)
+        _run_cli("set-file", str(DOCUMENT_3), MINIMAL_PDF)
+        _run_cli("check", "-e")
+
+        oral_reexam[1].optional = False
+        with override_config(
+            "documents.metadata_handler", MetadataTestHandler(defs)
+        ), pytest.raises(RuntimeError):
+            _run_cli("check", "-e")
+        oral_reexam[1].optional = True
+
+        written[0].type = parse_meta_type("str")
+        with override_config(
+            "documents.metadata_handler", MetadataTestHandler(defs)
+        ), pytest.raises(RuntimeError):
+            _run_cli("check", "-e")
+        written[0].type = parse_meta_type("float")
 
 
 def test_periodic():
