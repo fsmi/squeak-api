@@ -11,7 +11,8 @@ import logging
 import sys
 from datetime import datetime
 from logging import Logger
-from typing import BinaryIO, Iterable, List, Optional, Tuple, TypeVar
+from typing import (BinaryIO, Callable, Dict, Iterable, List, Optional, Tuple,
+                    TypeVar)
 from uuid import UUID
 
 from sqlalchemy import func, not_, select  # type: ignore[import]
@@ -392,28 +393,57 @@ def cleanup_files_impl(quiet: bool, days: Optional[int] = None) -> None:
 
 
 def remove_metadata(args: argparse.Namespace) -> None:
-    if args.all_invalid:
+    document_id = None if args.all_invalid else args.document_id
+    update_metadata_impl(document_id, args.quiet, lambda d_type, metadata: {})
+
+
+def fill_metadata(args: argparse.Namespace) -> None:
+    prefix = cfg.documents.metadata_prefix
+
+    def set_metadata_default(
+        d_type: DocumentType, metadata: Dict[str, str]
+    ) -> Dict[str, str]:
+        param_def = cfg.documents.metadata_definition(d_type)
+        result = {k: v for (k, v) in metadata.items()}
+        for definition in param_def.values():
+            key = f"{prefix}{definition.key}"
+            if not definition.optional and key not in metadata:
+                result[key] = definition.type.default_value().to_json()
+        return result
+
+    document_id = None if args.all_invalid else args.document_id
+    update_metadata_impl(document_id, args.quiet, set_metadata_default)
+
+
+def update_metadata_impl(
+    document_id: Optional[DocumentId],
+    quiet: bool,
+    update_fn: Callable[[DocumentType, Dict[str, str]], Dict[str, str]]
+) -> None:
+    if document_id is None:
         document_list = [
             id for (id, _) in get_documents_with_invalid_metadata()
         ]
     else:
-        document_list = [args.document_id]
+        document_list = [document_id]
 
     with database.connect() as con:
         for d_id in document_list:
             stmt = (
-                select(documents.c.data)
+                select(documents.c.document_type, documents.c.data)
                 .select_from(documents)
                 .where(documents.c.document_id == d_id)
             )
-            data = con.execute(stmt).scalar_one()
+            d_type, data = con.execute(stmt).one()
+            document_type = DocumentType.from_db_str(d_type)
             other_data, metadata = split_data(data)
+            new_data = dict(**other_data, **update_fn(document_type, metadata))
             con.execute(
                 documents.update()
                 .where(documents.c.document_id == d_id)
-                .values(data=other_data)
+                .values(data=new_data)
             )
-            if not args.quiet:
+            if not quiet:
                 print(f"updated {d_id}")
         con.commit()
 
@@ -485,8 +515,8 @@ def check_impl(
         )
     if len(invalid_metadata) > 0:
         raise RuntimeError(
-            "found documents with invalid metadata"
-            # TODO note for fix
+            "found documents with invalid metadata\n\n"
+            "Note: fix via `python3 -m squeak_api rm-metadata/fill-metadata`"
         )
 
     with database.connect() as con:
@@ -649,6 +679,30 @@ def parse_cli_args() -> argparse.Namespace:
     )
     setup_shared_args(sub, quiet=True)
     sub.set_defaults(func=remove_metadata)
+
+    # fill-metadata command
+    sub = subparsers.add_parser(
+        "fill-metadata",
+        help="fill missing metadata of documents with defaults",
+        description="Fill missing metadata of the specified document with "
+        "default values. This is useful when updating metadata definitions, "
+        "so that the document is valid again.\n"
+        "Use -a to fill the metadata of all documents with invalid metadata, "
+        "as printed by the 'check' command.\n"
+        "\n"
+        "Note: This won't update the PDF file of the document.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    group = sub.add_mutually_exclusive_group()
+    group.add_argument(
+        "-a", "--all-invalid", action="store_true",
+        help="all documents with invalid metadata",
+    )
+    group.add_argument(
+        "-d", "--document-id", type=UUID, help="UUID of the document"
+    )
+    setup_shared_args(sub, quiet=True)
+    sub.set_defaults(func=fill_metadata)
 
     # check command
     sub = subparsers.add_parser(

@@ -694,6 +694,63 @@ def test_remove_metadata():
         assert len(_get_metadata(DOCUMENT_3)) == 0
 
 
+def test_fill_metadata():
+    oral_exam = [
+        MetaDefinition("key_a", False, parse_meta_type("str")),
+        MetaDefinition(
+            "key_x", True,
+            # trigger each type at least once
+            parse_meta_type("Tuple[int,float,str,bool,date,List[str]]",)
+        ),
+    ]
+    oral_reexam = [
+        MetaDefinition("key_b", False, parse_meta_type("int")),
+        MetaDefinition("key_y", True, parse_meta_type("Semester")),
+        MetaDefinition("key_z", True, parse_meta_type("List[str]")),
+    ]
+    written = [
+        MetaDefinition("key_c", False, parse_meta_type("float")),
+        MetaDefinition("key_d", False, parse_meta_type("str")),
+    ]
+    defs = {
+        DocumentType.ORAL_EXAM: oral_exam,
+        DocumentType.ORAL_REEXAM: oral_reexam,
+        DocumentType.WRITTEN_EXAM: written,
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def __init__(self, defs):
+            self.defs = defs
+
+        def parameter_definitions(self):
+            return self.defs
+
+    setup_document_data()
+    file_handler = DefaultFileHandler({"file-path": "."})
+    with tempdir(), override_config({
+        "files.file_handler": file_handler,
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_require_description": False,
+    }):
+        _run_cli("fill-metadata", "--document-id", str(DOCUMENT_0))
+        assert len(_get_metadata(DOCUMENT_0)) == 1
+        oral_exam[1].optional = False
+        _run_cli("fill-metadata", "--document-id", str(DOCUMENT_0))
+        metadata = _get_metadata(DOCUMENT_0)
+        assert metadata["key_a"].to_python_val() == "x"
+        assert len(metadata) == 2
+
+        _run_cli("fill-metadata", "--document-id", str(DOCUMENT_2))
+        assert len(_get_metadata(DOCUMENT_2)) == 1
+        oral_reexam[1].optional = False
+        oral_reexam[2].optional = False
+        _run_cli("fill-metadata", "-a")
+        metadata = _get_metadata(DOCUMENT_2)
+        assert metadata["key_b"].to_python_val() == 5
+        assert len(metadata) == 3
+        assert len(_get_metadata(DOCUMENT_3)) == 2
+
+
 def test_periodic():
     file_handler = DefaultFileHandler({"file-path": "."})
     with tempdir(), override_config({

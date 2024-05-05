@@ -76,6 +76,10 @@ class MetaType(ABC):
         pass
 
     @abstractmethod
+    def default_value(self) -> Metadata:
+        pass
+
+    @abstractmethod
     def gql_format(self) -> str:
         pass
 
@@ -110,6 +114,9 @@ class MetaPrimitiveType(MetaType):
         # GQL types are capitalized
         return f"{val[0].upper()}{val[1:]}"
 
+    def default_value(self) -> Metadata:
+        return self.gql_type._default_value()
+
 
 @dataclass
 class MetaListType(MetaType):
@@ -133,6 +140,9 @@ class MetaListType(MetaType):
 
     def gql_format(self) -> str:
         return f"[{self.inner_type.gql_format()}]"
+
+    def default_value(self) -> Metadata:
+        return MetadataList([], False)
 
 
 @dataclass
@@ -161,6 +171,11 @@ class MetaTupleType(MetaType):
 
     def gql_format(self) -> str:
         return f"({', '.join(t.gql_format() for t in self.inner_types)})"
+
+    def default_value(self) -> Metadata:
+        return MetadataList(
+            [t.default_value() for t in self.inner_types], True
+        )
 
 
 def parse_parameters_from_jinja_file(filename: str) -> List[MetaDefinition]:

@@ -63,7 +63,7 @@ def test_metadata_conversion():
     value = MetadataList([
         MetadataString("a'b"),
         MetadataInt(0),
-        MetadataFloat(1),
+        MetadataFloat(1.0),
         MetadataBoolean(False),
         MetadataSemester(test_semester),
         MetadataDate(test_date),

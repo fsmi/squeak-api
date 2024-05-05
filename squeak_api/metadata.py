@@ -258,12 +258,17 @@ class Metadata(ABC):
     def _from_json(value: Any) -> Metadata:
         raise NotImplementedError()
 
+    @staticmethod
+    def _default_value() -> Metadata:
+        raise NotImplementedError()
+
 
 @gql_type
 class MetadataString(Metadata):
     string: str
 
     def __init__(self, string: str):
+        assert isinstance(string, str)
         self.string = string
 
     def to_python_val(self) -> str:
@@ -278,12 +283,17 @@ class MetadataString(Metadata):
             raise ValueError(f"Expected str, got: {type(value)}")
         return MetadataString(value)
 
+    @staticmethod
+    def _default_value() -> MetadataString:
+        return MetadataString("")
+
 
 @gql_type
 class MetadataInt(Metadata):
     int_: int = gql_field("", name="int")
 
     def __init__(self, int_: int):
+        assert isinstance(int_, int)
         self.int_ = int_
 
     def to_python_val(self) -> int:
@@ -295,12 +305,17 @@ class MetadataInt(Metadata):
             raise ValueError(f"Expected int, got: {type(value)}")
         return MetadataInt(value)
 
+    @staticmethod
+    def _default_value() -> MetadataInt:
+        return MetadataInt(0)
+
 
 @gql_type
 class MetadataFloat(Metadata):
     float_: float = gql_field("", name="float")
 
     def __init__(self, float_: float):
+        assert isinstance(float_, float)
         self.float_ = float_
 
     def to_python_val(self) -> float:
@@ -312,12 +327,17 @@ class MetadataFloat(Metadata):
             raise ValueError(f"Expected float, got: {type(value)}")
         return MetadataFloat(value)
 
+    @staticmethod
+    def _default_value() -> MetadataFloat:
+        return MetadataFloat(0.0)
+
 
 @gql_type
 class MetadataBoolean(Metadata):
     boolean: bool
 
     def __init__(self, boolean: bool):
+        assert isinstance(boolean, bool)
         self.boolean = boolean
 
     def to_python_val(self) -> bool:
@@ -329,12 +349,17 @@ class MetadataBoolean(Metadata):
             raise ValueError(f"Expected bool, got: {type(value)}")
         return MetadataBoolean(value)
 
+    @staticmethod
+    def _default_value() -> MetadataBoolean:
+        return MetadataBoolean(False)
+
 
 @gql_type
 class MetadataSemester(Metadata):
     semester: Semester
 
     def __init__(self, semester: Semester):
+        assert isinstance(semester, Semester)
         self.semester = semester
 
     def to_python_val(self) -> Semester:
@@ -348,12 +373,17 @@ class MetadataSemester(Metadata):
         assert isinstance(value, str)
         return MetadataSemester(Semester.parse(value))
 
+    @staticmethod
+    def _default_value() -> MetadataSemester:
+        return MetadataSemester(Semester.parse("SS1970"))
+
 
 @gql_type
 class MetadataDate(Metadata):
     date_: date = gql_field("", name="date")
 
     def __init__(self, date_: date):
+        assert isinstance(date_, date)
         self.date_ = date_
 
     def to_python_val(self) -> date:
@@ -366,6 +396,10 @@ class MetadataDate(Metadata):
     def _from_json(value: Any) -> MetadataDate:
         assert isinstance(value, str)
         return MetadataDate(date.fromisoformat(value))
+
+    @staticmethod
+    def _default_value() -> MetadataDate:
+        return MetadataDate(date.fromisoformat("1970-01-01"))
 
 
 @gql_type
