@@ -11,7 +11,7 @@ from squeak_api.metadata import (MetadataBoolean, MetadataDate, MetadataFloat,
                                  MetaDefinition)
 from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.metadata_typing import (MetadataTypeError, MetaListType,
-                                        MetaParsingError, MetaPrimiveType,
+                                        MetaParsingError, MetaPrimitiveType,
                                         MetaTupleType, MetaTypeParsingError,
                                         _parse_parameters_from_lines,
                                         parse_meta_type,
@@ -94,7 +94,7 @@ def test_metadata_conversion():
 
 
 def test_meta_primitive_type():
-    p_type = MetaPrimiveType("str", "string", MetadataString, True)
+    p_type = MetaPrimitiveType("str", "string", MetadataString, True)
     data = p_type.parse_input(MetadataInput(string="a'b"))
     assert data.to_python_val() == "a'b"
     data = p_type._get_value_from_json("a'b")
@@ -105,7 +105,7 @@ def test_meta_primitive_type():
 
 def test_meta_list_type():
     l_type = MetaListType(
-        MetaPrimiveType("str", "string", MetadataString, True)
+        MetaPrimitiveType("str", "string", MetadataString, True)
     )
     data = l_type.parse_input(
         MetadataInput(list=[MetadataInput(string="a'b")])
@@ -123,8 +123,8 @@ def test_meta_list_type():
 def test_meta_tuple_type():
     test_date = date(2022, 4, 1)
     t_type = MetaTupleType([
-        MetaPrimiveType("str", "string", MetadataString, True),
-        MetaPrimiveType("date", "date", MetadataDate, True),
+        MetaPrimitiveType("str", "string", MetadataString, True),
+        MetaPrimitiveType("date", "date", MetadataDate, True),
     ])
     data = t_type.parse_input(
         MetadataInput(list=[

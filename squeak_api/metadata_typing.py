@@ -85,7 +85,7 @@ class MetaType(ABC):
 
 
 @dataclass
-class MetaPrimiveType(MetaType):
+class MetaPrimitiveType(MetaType):
     token: str
     gql_input_name: str
     gql_type: Type[Metadata]
@@ -259,14 +259,14 @@ class MetaTypeParser:
     """Simple recursive descent parser."""
 
     _primitive_types = [
-        MetaPrimiveType("str", "string", MetadataString, True),
-        MetaPrimiveType("int", "int", MetadataInt, True, INTEGER),
-        MetaPrimiveType(
+        MetaPrimitiveType("str", "string", MetadataString, True),
+        MetaPrimitiveType("int", "int", MetadataInt, True, INTEGER),
+        MetaPrimitiveType(
             "float", "float", MetadataFloat, True, REAL
         ),
-        MetaPrimiveType("bool", "boolean", MetadataBoolean, False),
-        MetaPrimiveType("Semester", "semester", MetadataSemester, False),
-        MetaPrimiveType("date", "date", MetadataDate, True, DATE),
+        MetaPrimitiveType("bool", "boolean", MetadataBoolean, False),
+        MetaPrimitiveType("Semester", "semester", MetadataSemester, False),
+        MetaPrimitiveType("date", "date", MetadataDate, True, DATE),
     ]
 
     def __init__(self, input: str):

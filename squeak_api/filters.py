@@ -8,7 +8,7 @@ from typing import Any, Callable, List, Optional
 from sqlalchemy import (and_, cast, func, not_, or_,  # type: ignore[import]
                         select)
 
-from squeak_api.metadata_typing import MetaPrimiveType
+from squeak_api.metadata_typing import MetaPrimitiveType
 from squeak_api.permission import Permission
 from squeak_api.utils.mask_errors import ExplicitError
 
@@ -211,14 +211,14 @@ class DocumentFilter:
             if operator != FilterOperator.EQUAL:
                 # check whether the meta type supports comparison
                 if (
-                    not isinstance(meta_type, MetaPrimiveType)
+                    not isinstance(meta_type, MetaPrimitiveType)
                     or not meta_type.supports_comparison
                 ):
                     raise ExplicitError(
                         "Metadata does not support comparison: "
                         f"key={input.key}, type={meta_type.gql_format()}"
                     )
-                p_type: MetaPrimiveType = meta_type  # make mypy happy
+                p_type: MetaPrimitiveType = meta_type  # make mypy happy
                 if p_type.sql_conversion is not None:
                     # we need a type conversion in the query such that the
                     # comparison is correct (instead of comparing the string)
