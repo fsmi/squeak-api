@@ -23,6 +23,7 @@ from squeak_api.database import (accounting_positions, all_deposits,
 from squeak_api.document import DocumentType
 from squeak_api.error import UserError
 from squeak_api.files.default_file_handler import DefaultFileHandler
+from squeak_api.metadata import metadata_from_db
 from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.printing.simple import DoNothingPrinter
@@ -631,6 +632,66 @@ def test_check_metadata():
         ), pytest.raises(RuntimeError):
             _run_cli("check", "-e")
         written[0].type = parse_meta_type("float")
+
+
+def _get_metadata(document):
+    with database.connect() as con:
+        stmt = (
+            select(
+                documents.c.document_id,
+                documents.c.document_type,
+                documents.c.data,
+            )
+            .select_from(documents)
+            .where(documents.c.document_id == document)
+        )
+        document_id, d_type, data = con.execute(stmt).one()
+        document_type = DocumentType.from_db_str(d_type)
+        return metadata_from_db(document_id, document_type, data)
+
+
+def test_remove_metadata():
+    oral_reexam = [
+        MetaDefinition("key_b", False, parse_meta_type("int")),
+        MetaDefinition("key_x", True, parse_meta_type("Semester")),
+    ]
+    written = [
+        MetaDefinition("key_c", False, parse_meta_type("float")),
+        MetaDefinition("key_d", False, parse_meta_type("str")),
+    ]
+    defs = {
+        DocumentType.ORAL_REEXAM: oral_reexam,
+        DocumentType.WRITTEN_EXAM: written,
+    }
+
+    class MetadataTestHandler(NoMetadata):
+        def __init__(self, defs):
+            self.defs = defs
+
+        def parameter_definitions(self):
+            return self.defs
+
+    setup_document_data()
+    file_handler = DefaultFileHandler({"file-path": "."})
+    with tempdir(), override_config({
+        "files.file_handler": file_handler,
+        "documents.metadata_handler": MetadataTestHandler(defs),
+        "documents.metadata_require_description": False,
+    }):
+        _run_cli("set-file", str(DOCUMENT_0), MINIMAL_PDF)
+        _run_cli("set-file", str(DOCUMENT_2), MINIMAL_PDF)
+        _run_cli("set-file", str(DOCUMENT_3), MINIMAL_PDF)
+        _run_cli("check", "-e")
+
+        assert len(_get_metadata(DOCUMENT_2)) > 0
+        _run_cli("rm-metadata", "--document-id", str(DOCUMENT_2))
+        assert len(_get_metadata(DOCUMENT_2)) == 0
+
+        _run_cli("rm-metadata", "-a")
+        assert len(_get_metadata(DOCUMENT_3)) > 0
+        written[0].type = parse_meta_type("str")
+        _run_cli("rm-metadata", "-a")
+        assert len(_get_metadata(DOCUMENT_3)) == 0
 
 
 def test_periodic():

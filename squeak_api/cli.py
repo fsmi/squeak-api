@@ -27,7 +27,7 @@ from .database import (all_deposits, deposit_lecture, document_examiner,
 from .document import DocumentType
 from .error import MetadataError
 from .files import FileInfo
-from .metadata import metadata_from_db_as_result
+from .metadata import metadata_from_db_as_result, split_data
 from .mutation_impl.common import (FileBackup, cleanup_document,
                                    delete_document_impl,
                                    update_document_file_impl)
@@ -391,6 +391,33 @@ def cleanup_files_impl(quiet: bool, days: Optional[int] = None) -> None:
             print(f"deleted {n_deleted} files")
 
 
+def remove_metadata(args: argparse.Namespace) -> None:
+    if args.all_invalid:
+        document_list = [
+            id for (id, _) in get_documents_with_invalid_metadata()
+        ]
+    else:
+        document_list = [args.document_id]
+
+    with database.connect() as con:
+        for d_id in document_list:
+            stmt = (
+                select(documents.c.data)
+                .select_from(documents)
+                .where(documents.c.document_id == d_id)
+            )
+            data = con.execute(stmt).scalar_one()
+            other_data, metadata = split_data(data)
+            con.execute(
+                documents.update()
+                .where(documents.c.document_id == d_id)
+                .values(data=other_data)
+            )
+            if not args.quiet:
+                print(f"updated {d_id}")
+        con.commit()
+
+
 def check(args: argparse.Namespace) -> None:
     all_good = check_impl(args.quiet, args.error)
     if all_good and not args.quiet:
@@ -598,6 +625,30 @@ def parse_cli_args() -> argparse.Namespace:
     )
     setup_shared_args(sub, quiet=False)
     sub.set_defaults(func=rm_file)
+
+    # remove-metadata command
+    sub = subparsers.add_parser(
+        "rm-metadata",
+        help="remove metadata of documents",
+        description="Removes all metadata of the specified document. This is "
+        "useful when updating metadata definitions, so that the document is "
+        "valid again (although without metadata).\n"
+        "Use -a to remove the metadata of all documents with invalid metadata,"
+        " as printed by the 'check' command.\n"
+        "\n"
+        "Note: This won't update the PDF file of the document.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    group = sub.add_mutually_exclusive_group()
+    group.add_argument(
+        "-a", "--all-invalid", action="store_true",
+        help="all documents with invalid metadata",
+    )
+    group.add_argument(
+        "-d", "--document-id", type=UUID, help="UUID of the document"
+    )
+    setup_shared_args(sub, quiet=True)
+    sub.set_defaults(func=remove_metadata)
 
     # check command
     sub = subparsers.add_parser(
