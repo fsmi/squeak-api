@@ -76,13 +76,12 @@ def test_create_tex_pdf():
         pytest.skip("latexmk is not installed")
 
     metadata = pytest.importorskip("squeak_api.metadata_handling.tex_metadata")
-    TexMetadata = metadata.TexMetadata
 
-    generator = TexMetadata({})
+    generator = metadata.TexMetadata({})
     assert generator.parameter_definitions() == {}
 
     path = f"{__package__}/resources/tex_template/test_transcript.tex"
-    generator = TexMetadata({"oral_exam": path})
+    generator = metadata.TexMetadata({"oral_exam": path})
     assert DocumentType.ORAL_EXAM in generator.parameter_definitions()
     defs = generator.parameter_definitions()[DocumentType.ORAL_EXAM]
     assert len(defs) == 4

@@ -110,7 +110,7 @@ class Config:
 
 
 @possible_errors(error_codes=["INVALID_ID", "DUPLICATE_ID"])
-def priceImpl(
+def price_impl(
     document_ids: List[DocumentId],
     num_oral_exam_deposits: int,
     donation: Money,
@@ -201,7 +201,7 @@ class Query:
             result = connection.execute(stmt)
             return [Examiner.from_db(row) for row in result]
 
-    @gql_field(perm=Permission.QUERY_PRICE, impl=priceImpl)
+    @gql_field(perm=Permission.QUERY_PRICE, impl=price_impl)
     def price(
         self,
         document_ids: List[DocumentId],
@@ -214,7 +214,7 @@ class Query:
 
         Returns the prices or an error, if one of the ids is invalid.
         """
-        return priceImpl(document_ids, num_oral_exam_deposits, donation)
+        return price_impl(document_ids, num_oral_exam_deposits, donation)
 
     @gql_field(perm=Permission.ACCESS_USER_DATA)
     def users(

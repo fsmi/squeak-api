@@ -181,7 +181,7 @@ def test_xsendfile():
         assert "ACCESS_INTERNAL_DOCUMENT_DATA" in creds["permissions"]
         auth_headers = {"authorization": "bearer " + creds["token"]}
 
-        def getPath(document_id, key="file"):
+        def get_path(document_id, key="file"):
             r = session.post(url, json={
                 "query": f"""{{
                     documentsById(ids: ["{document_id}"]) {{ {key} }}
@@ -191,7 +191,7 @@ def test_xsendfile():
             return path
 
         # test without auth
-        r = session.get(getPath(DOCUMENT_0))
+        r = session.get(get_path(DOCUMENT_0))
         assert r.status_code == 200
         suffix = cfg.files.file_handler.get_relative_path(DOCUMENT_0)
         assert r.headers["x-sendfile"] == "./testpath/" + suffix
@@ -199,31 +199,31 @@ def test_xsendfile():
         r = session.get(url + "files/" + str(uuid.uuid4()))
         assert r.status_code in [403, 404]
 
-        r = session.get(getPath(DOCUMENT_1))
+        r = session.get(get_path(DOCUMENT_1))
         assert r.status_code == 403
 
-        r = session.get(getPath(DOCUMENT_2))
+        r = session.get(get_path(DOCUMENT_2))
         assert r.status_code == 403
 
-        r = session.get(getPath(DOCUMENT_0, "originalFile"))
+        r = session.get(get_path(DOCUMENT_0, "originalFile"))
         assert r.status_code == 403
 
-        r = session.get(getPath(DOCUMENT_1, "originalFile"))
+        r = session.get(get_path(DOCUMENT_1, "originalFile"))
         assert r.status_code == 403
 
         # test with auth
-        r = session.get(getPath(DOCUMENT_1), headers=auth_headers)
+        r = session.get(get_path(DOCUMENT_1), headers=auth_headers)
         assert r.status_code == 200
         suffix = cfg.files.file_handler.get_relative_path(DOCUMENT_1)
         assert r.headers["x-sendfile"] == "./testpath/" + suffix
 
-        r = session.get(getPath(DOCUMENT_2), headers=auth_headers)
+        r = session.get(get_path(DOCUMENT_2), headers=auth_headers)
         assert r.status_code == 200
         suffix = cfg.files.file_handler.get_relative_path(DOCUMENT_2)
         assert r.headers["x-sendfile"] == "./testpath/" + suffix
 
         r = session.get(
-            getPath(DOCUMENT_0, "originalFile"), headers=auth_headers
+            get_path(DOCUMENT_0, "originalFile"), headers=auth_headers
         )
         assert r.status_code == 200
         suffix = cfg.files.file_handler.get_relative_path(DOCUMENT_0, ORIGINAL)

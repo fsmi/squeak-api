@@ -349,13 +349,13 @@ class RestrictedDocumentInput:
     examiner_ids: List[ExaminerId]
     metadata: Optional[List[MetadataInputPair]]
 
-    writtenExamData: Optional[WrittenExamData]
+    written_exam_data: Optional[WrittenExamData]
 
     def to_db(self) -> Dict[str, Any]:
         data = {}
-        if self.writtenExamData is not None:
+        if self.written_exam_data is not None:
             data = {
-                "solution": self.writtenExamData.solution_type.to_db_str()
+                "solution": self.written_exam_data.solution_type.to_db_str()
             }
         return {
             "exam_date": self.date,
@@ -373,7 +373,7 @@ class RestrictedDocumentInput:
         lecture_ids: List[LectureId],
         examiner_ids: List[ExaminerId],
         metadata: Optional[List[MetadataInputPair]] = None,
-        writtenExamData: Optional[WrittenExamData] = None,
+        written_exam_data: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
         self.semester = semester
@@ -381,7 +381,7 @@ class RestrictedDocumentInput:
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
         self.metadata = metadata
-        self.writtenExamData = writtenExamData
+        self.written_exam_data = written_exam_data
 
 
 @gql_input
@@ -405,7 +405,7 @@ class RestrictedDocumentUpdateInput:
         """
     )
 
-    writtenExamData: Optional[WrittenExamData]
+    written_exam_data: Optional[WrittenExamData]
 
     def to_db(self) -> Dict[str, Any]:
         result: Dict[str, Any] = {}
@@ -415,9 +415,9 @@ class RestrictedDocumentUpdateInput:
             result["semester"] = self.semester.to_db_str()
         if self.type is not None:
             result["document_type"] = self.type.to_db_str()
-        if self.writtenExamData is not None:
+        if self.written_exam_data is not None:
             result["data"] = {
-                "solution": self.writtenExamData.solution_type.to_db_str()
+                "solution": self.written_exam_data.solution_type.to_db_str()
             }
         elif self.type is not None and not self.type.is_written():
             # delete any written exam data when the type is changed
@@ -433,7 +433,7 @@ class RestrictedDocumentUpdateInput:
         examiner_ids: Optional[List[ExaminerId]] = None,
         metadata: Optional[List[MetadataInputPair]] = None,
         delete_old_metadata: Optional[bool] = None,
-        writtenExamData: Optional[WrittenExamData] = None,
+        written_exam_data: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
         self.semester = semester
@@ -442,7 +442,7 @@ class RestrictedDocumentUpdateInput:
         self.examiner_ids = examiner_ids
         self.metadata = metadata
         self.delete_old_metadata = delete_old_metadata
-        self.writtenExamData = writtenExamData
+        self.written_exam_data = written_exam_data
 
 
 @gql_input
@@ -465,16 +465,16 @@ class DocumentInput:
     examiner_ids: List[ExaminerId]
     metadata: Optional[List[MetadataInputPair]]
 
-    writtenExamData: Optional[WrittenExamData]
+    written_exam_data: Optional[WrittenExamData]
 
     def to_db(self) -> Dict[str, Any]:
         published_on = None
         if self.public:
             published_on = datetime.datetime.now()
         data = {}
-        if self.writtenExamData is not None:
+        if self.written_exam_data is not None:
             data = {
-                "solution": self.writtenExamData.solution_type.to_db_str()
+                "solution": self.written_exam_data.solution_type.to_db_str()
             }
         return {
             "exam_date": self.date,
@@ -501,7 +501,7 @@ class DocumentInput:
         public_comment: Optional[str] = None,
         internal_comment: Optional[str] = None,
         metadata: Optional[List[MetadataInputPair]] = None,
-        writtenExamData: Optional[WrittenExamData] = None,
+        written_exam_data: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
         self.semester = semester
@@ -514,7 +514,7 @@ class DocumentInput:
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
         self.metadata = metadata
-        self.writtenExamData = writtenExamData
+        self.written_exam_data = written_exam_data
 
 
 @gql_input
@@ -543,7 +543,7 @@ class DocumentUpdateInput:
         """
     )
 
-    writtenExamData: Optional[WrittenExamData]
+    written_exam_data: Optional[WrittenExamData]
 
     def to_db(self) -> Dict[str, Any]:
         """
@@ -566,9 +566,9 @@ class DocumentUpdateInput:
             result["downloadable"] = self.downloadable
         if self.rating is not None:
             result["rating"] = self.rating.to_db_str()
-        if self.writtenExamData is not None:
+        if self.written_exam_data is not None:
             result["data"] = {
-                "solution": self.writtenExamData.solution_type.to_db_str()
+                "solution": self.written_exam_data.solution_type.to_db_str()
             }
         elif self.type is not None and not self.type.is_written():
             # delete any written exam data when the type is changed
@@ -589,7 +589,7 @@ class DocumentUpdateInput:
         examiner_ids: Optional[List[ExaminerId]] = None,
         metadata: Optional[List[MetadataInputPair]] = None,
         delete_old_metadata: Optional[bool] = None,
-        writtenExamData: Optional[WrittenExamData] = None,
+        written_exam_data: Optional[WrittenExamData] = None,
     ) -> None:
         self.date = date
         self.semester = semester
@@ -603,7 +603,7 @@ class DocumentUpdateInput:
         self.examiner_ids = examiner_ids
         self.metadata = metadata
         self.delete_old_metadata = delete_old_metadata
-        self.writtenExamData = writtenExamData
+        self.written_exam_data = written_exam_data
 
 
 @gql_input

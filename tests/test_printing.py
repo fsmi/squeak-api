@@ -112,9 +112,8 @@ def test_create_frontpage():
 
 def test_available():
     cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
-    CupsPCL5 = cups_pcl5.CupsPCL5
 
-    cups_conn = CupsPCL5(
+    cups_conn = cups_pcl5.CupsPCL5(
         {
             "options-prefix-frontpage": "",
             "options-prefix-documents": "",
@@ -132,9 +131,8 @@ def test_print_to_pdf():
     # this test is only executed if the cups-pdf package is installed and
     # configured such that a printer "PDF" is available (which is the default)
     cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
-    CupsPCL5 = cups_pcl5.CupsPCL5
 
-    cups_conn = CupsPCL5(
+    cups_conn = cups_pcl5.CupsPCL5(
         {
             "options-prefix-frontpage": "",
             "options-prefix-documents": "",
@@ -149,21 +147,21 @@ def test_print_to_pdf():
             "file-path": ".", "media-base-url": ""
         })
 
-        DOC_1 = uuid.uuid4()
-        DOC_2 = uuid.uuid4()
+        doc_1 = uuid.uuid4()
+        doc_2 = uuid.uuid4()
         with open(MINIMAL_PDF, "rb") as minimal, open(
             DOCUMENT_PDF, "rb"
         ) as document:
-            file_handler.set_file(DOC_1, minimal.read())
-            file_handler.set_file(DOC_2, document.read())
+            file_handler.set_file(doc_1, minimal.read())
+            file_handler.set_file(doc_2, document.read())
 
         # we can't really check whether the output is correct, thus we only
         # ensure that there is no error
-        cups_conn.print_exams(file_handler, PRINTER_3, "A", None, [DOC_1])
+        cups_conn.print_exams(file_handler, PRINTER_3, "A", None, [doc_1])
         with open(MINIMAL_PDF, "rb") as minimal:
             cups_conn.print_exams(file_handler, PRINTER_3, "B", minimal, [])
 
-        cups_conn = CupsPCL5(
+        cups_conn = cups_pcl5.CupsPCL5(
             {
                 "options-prefix-frontpage": "",
                 "options-prefix-documents": "doc:",
@@ -171,18 +169,18 @@ def test_print_to_pdf():
             }
         )
         cups_conn.print_exams(
-            file_handler, PRINTER_3, "C", None, [DOC_1, DOC_2]
+            file_handler, PRINTER_3, "C", None, [doc_1, doc_2]
         )
 
         # test cache invalidation
-        file_handler.get_file(DOC_2, cups_pcl5.CACHED_FILE)
+        file_handler.get_file(doc_2, cups_pcl5.CACHED_FILE)
         with open(MINIMAL_PDF, "rb") as minimal:
-            file_handler.set_file(DOC_2, minimal.read())
-        cups_conn.document_updated(file_handler, DOC_2)
+            file_handler.set_file(doc_2, minimal.read())
+        cups_conn.document_updated(file_handler, doc_2)
         with pytest.raises(FileNotFoundError):
-            file_handler.get_file(DOC_2, cups_pcl5.CACHED_FILE)
+            file_handler.get_file(doc_2, cups_pcl5.CACHED_FILE)
 
-        cups_conn.print_exams(file_handler, PRINTER_3, "D", None, [DOC_2])
+        cups_conn.print_exams(file_handler, PRINTER_3, "D", None, [doc_2])
 
         with open(TEXTFILE, "rb") as txt, pytest.raises(ValueError):
             cups_conn.print_exams(file_handler, PRINTER_3, "Err", txt, [])

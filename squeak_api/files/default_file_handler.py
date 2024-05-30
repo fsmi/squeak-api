@@ -70,7 +70,7 @@ class DefaultFileHandler(FileHandler):
         return path.join(str(id)[0:2], str(id)) + suffix
 
     def iter_all_files(self) -> Iterator[FileInfo]:
-        UUID_LENGTH = 36
+        uuid_length = 36
 
         for dir in os.listdir(self.file_path):
             dir_path = os.path.join(self.file_path, dir)
@@ -80,8 +80,8 @@ class DefaultFileHandler(FileHandler):
             for basename in os.listdir(dir_path):
                 file = os.path.join(dir_path, basename)
                 assert (
-                    os.path.isfile(file) and len(basename) >= UUID_LENGTH
+                    os.path.isfile(file) and len(basename) >= uuid_length
                 ), os.path.abspath(file)
-                document_id = DocumentId(UUID(basename[0:UUID_LENGTH]))
-                suffix = basename[UUID_LENGTH:]
+                document_id = DocumentId(UUID(basename[0:uuid_length]))
+                suffix = basename[uuid_length:]
                 yield FileInfo.from_stat(document_id, suffix, os.stat(file))

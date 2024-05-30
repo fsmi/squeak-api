@@ -210,7 +210,7 @@ def test_transactions_by_id():
         }
     ), database.connect() as con:
         # establish order: transaction result is sorted by timestamp
-        TRANSACTION_0 = record_transaction(
+        transaction_0 = record_transaction(
             con,
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
@@ -224,7 +224,7 @@ def test_transactions_by_id():
             ACC_POS_1,
             user,
         ).id
-        TRANSACTION_2 = record_transaction(
+        transaction_2 = record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.REWARD,
@@ -236,9 +236,9 @@ def test_transactions_by_id():
 
     query = f"""
         {{
-            transactionsById(ids: ["{str(TRANSACTION_2)}",
+            transactionsById(ids: ["{str(transaction_2)}",
                 "{str(uuid.uuid4())}",
-                "{str(TRANSACTION_0)}"]) {{
+                "{str(transaction_0)}"]) {{
                 id
                 value
                 netValue
@@ -260,7 +260,7 @@ def test_transactions_by_id():
 
     assert result == [
         {
-            "id": to_data(TRANSACTION_2),
+            "id": to_data(transaction_2),
             "value": to_data(Money(Decimal(-1))),
             "netValue": to_data(Money(Decimal("-0.91"))),
             "transactionType": to_data(TransactionType.REWARD),
@@ -271,7 +271,7 @@ def test_transactions_by_id():
         },
         None,
         {
-            "id": to_data(TRANSACTION_0),
+            "id": to_data(transaction_0),
             "value": to_data(Money(Decimal(1))),
             "netValue": to_data(Money(Decimal("0.91"))),
             "transactionType": to_data(TransactionType.EXAM_PRINTED),
@@ -325,7 +325,7 @@ async def test_accounting_positions_and_transactions():
     ), database.connect() as con:
         # establish order: transaction result is sorted by timestamp
         time.sleep(0.01)
-        TRANSACTION_0 = record_transaction(
+        transaction_0 = record_transaction(
             con,
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
@@ -340,7 +340,7 @@ async def test_accounting_positions_and_transactions():
         bp_2 = result.data["createBillingPoint"]["id"]
 
         time.sleep(0.01)
-        TRANSACTION_1 = record_transaction(
+        transaction_1 = record_transaction(
             con,
             Money(Decimal(5)),
             TransactionType.DEPOSIT_TAKEN,
@@ -349,7 +349,7 @@ async def test_accounting_positions_and_transactions():
         ).id
         con.commit()
         time.sleep(0.01)
-        TRANSACTION_2 = record_transaction(
+        transaction_2 = record_transaction(
             con,
             Money(Decimal(-1)),
             TransactionType.REWARD,
@@ -366,8 +366,8 @@ async def test_accounting_positions_and_transactions():
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -377,8 +377,8 @@ async def test_accounting_positions_and_transactions():
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_1)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_1)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -405,7 +405,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query(f'{{billingPoint: "{bp_2}"}}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -413,7 +413,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query(f'{{billingPoint: "{bp_3}"}}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
+        {"id": to_data(transaction_2)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -425,8 +425,8 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query(f'{{billingPoint: "{bp_3}"}}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -441,7 +441,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{tag: "t"}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
+        {"id": to_data(transaction_2)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -449,8 +449,8 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{username: "user"}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_1)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_1)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -458,8 +458,8 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{types: [EXAM_PRINTED, REWARD]}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -467,9 +467,9 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{taxes: [0, 100]}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_1)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_1)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 3
@@ -477,7 +477,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{taxes: [0]}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_1)},
+        {"id": to_data(transaction_1)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -495,9 +495,9 @@ async def test_accounting_positions_and_transactions():
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_1)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_1)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 3
@@ -507,7 +507,7 @@ async def test_accounting_positions_and_transactions():
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
+        {"id": to_data(transaction_2)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -517,9 +517,9 @@ async def test_accounting_positions_and_transactions():
     )
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_1)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_1)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 3
@@ -537,7 +537,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query("", count=1)
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_2)},
+        {"id": to_data(transaction_2)},
     ]
     assert t_cursor["cursor"] is not None
     assert t_cursor["totalAvailable"] == 3
@@ -545,8 +545,8 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query("", cursor=f'"{cursor}"')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_1)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(transaction_1)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 2
@@ -558,15 +558,15 @@ async def test_accounting_positions_and_transactions():
             "accounting.full_tax": Decimal("0.2"),
         }
     ), database.connect() as con:
-        UNDO_TRANSACTION = undo_transaction(
-            con, TRANSACTION_1, user_abc
+        undo_transaction_id = undo_transaction(
+            con, transaction_1, user_abc
         ).id
         con.commit()
 
     result = _transaction_filter_query('{isUndone: true}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(TRANSACTION_1)},
+        {"id": to_data(transaction_1)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -574,9 +574,9 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{isUndone: false}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(UNDO_TRANSACTION)},
-        {"id": to_data(TRANSACTION_2)},
-        {"id": to_data(TRANSACTION_0)},
+        {"id": to_data(undo_transaction_id)},
+        {"id": to_data(transaction_2)},
+        {"id": to_data(transaction_0)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 3
@@ -584,7 +584,7 @@ async def test_accounting_positions_and_transactions():
     result = _transaction_filter_query('{isStorno: true}')
     t_cursor = result.data["transactions"]
     assert _restrict(t_cursor["results"], ["id"]) == [
-        {"id": to_data(UNDO_TRANSACTION)},
+        {"id": to_data(undo_transaction_id)},
     ]
     assert t_cursor["cursor"] is None
     assert t_cursor["totalAvailable"] == 1
@@ -695,38 +695,38 @@ def _deposit_confiscation_query(
 
 
 def test_deposit_confiscation():
-    FACULTY_0 = uuid.uuid4()
-    LECTURE_0 = uuid.uuid4()
-    DEPOSIT_0 = uuid.uuid4()
-    DEPOSIT_1 = uuid.uuid4()
-    DEPOSIT_2 = uuid.uuid4()
-    DEPOSIT_3 = uuid.uuid4()
-    DEPOSIT_4 = uuid.uuid4()
+    faculty_0 = uuid.uuid4()
+    lecture_0 = uuid.uuid4()
+    deposit_0 = uuid.uuid4()
+    deposit_1 = uuid.uuid4()
+    deposit_2 = uuid.uuid4()
+    deposit_3 = uuid.uuid4()
+    deposit_4 = uuid.uuid4()
 
     with database.connect() as con:
         con.execute(
-            faculties.insert(), [{"faculty_id": FACULTY_0, "name": "Info"}]
+            faculties.insert(), [{"faculty_id": faculty_0, "name": "Info"}]
         )
         con.execute(
-            lectures.insert(), [create_lecture(LECTURE_0, "GBI", FACULTY_0)]
+            lectures.insert(), [create_lecture(lecture_0, "GBI", faculty_0)]
         )
         con.execute(
             deposits.insert(),
             [
                 create_deposit(
-                    DEPOSIT_0, None, "a", 100, created=_future(days=-1)
+                    deposit_0, None, "a", 100, created=_future(days=-1)
                 ),
                 create_deposit(
-                    DEPOSIT_1, None, "b", 200, created=_future(days=-4)
+                    deposit_1, None, "b", 200, created=_future(days=-4)
                 ),
                 create_deposit(
-                    DEPOSIT_2, None, "c", 300, created=_future(days=-6)
+                    deposit_2, None, "c", 300, created=_future(days=-6)
                 ),
                 create_deposit(
-                    DEPOSIT_3, None, "d", 400, created=_future(days=-8)
+                    deposit_3, None, "d", 400, created=_future(days=-8)
                 ),
                 create_deposit(
-                    DEPOSIT_4,
+                    deposit_4,
                     None,
                     "e",
                     50,
@@ -738,11 +738,11 @@ def test_deposit_confiscation():
         con.execute(
             deposit_lecture.insert(),
             [
-                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
-                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
-                {"deposit_id": DEPOSIT_2, "lecture_id": LECTURE_0},
-                {"deposit_id": DEPOSIT_3, "lecture_id": LECTURE_0},
-                {"deposit_id": DEPOSIT_4, "lecture_id": LECTURE_0},
+                {"deposit_id": deposit_0, "lecture_id": lecture_0},
+                {"deposit_id": deposit_1, "lecture_id": lecture_0},
+                {"deposit_id": deposit_2, "lecture_id": lecture_0},
+                {"deposit_id": deposit_3, "lecture_id": lecture_0},
+                {"deposit_id": deposit_4, "lecture_id": lecture_0},
             ],
         )
         con.commit()
