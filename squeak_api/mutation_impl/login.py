@@ -53,7 +53,7 @@ def login(username: str, password: str) -> Credentials | GeneralError:
             creds = Credentials(str(token), user)
 
             insp = inspect(connection)
-            pk_constraint_name = insp.get_pk_constraint(users)["name"]
+            pk_constraint_name = insp.get_pk_constraint(users.name)["name"]
 
             # add user to the database or update it, if the user already exists
             stmt = (
