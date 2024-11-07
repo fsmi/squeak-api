@@ -29,7 +29,8 @@ from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
 from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, LectureId, Money,
-                      OrderId, PrinterId, RequestId, TransactionId, UploadId)
+                      OrderId, PaymentMethodId, PrinterId, RequestId,
+                      TransactionId, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,
@@ -737,6 +738,7 @@ class Mutation:
         info: Info[GQLContext, Any],
         amount: Money,
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
@@ -745,7 +747,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_donation(
-            info.context, amount, accounting_position_id
+            info.context, amount, accounting_position_id, payment_method_id
         )
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
@@ -755,6 +757,7 @@ class Mutation:
         info: Info[GQLContext, Any],
         amount: Money,
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
     ) -> TransactionResult:
         """
         Records an accounting correction, i.e. a correction of a previous
@@ -766,7 +769,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_accounting_correction(
-            info.context, amount, accounting_position_id
+            info.context, amount, accounting_position_id, payment_method_id
         )
 
     @gql_mutation(perm=Permission.CREATE_DEPOSITS,
@@ -776,6 +779,7 @@ class Mutation:
         info: Info[GQLContext, Any],
         data: DepositInput,
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
     ) -> CreateDepositResult:
         """
         Creates a new deposit. At least one associated lecture must be
@@ -789,7 +793,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.create_deposit(
-            info.context, data, accounting_position_id
+            info.context, data, accounting_position_id, payment_method_id
         )
 
     @gql_mutation(perm=Permission.UPDATE_DEPOSITS,
@@ -815,6 +819,7 @@ class Mutation:
         deposit_id: DepositId,
         upload_id: Optional[UploadId],
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -838,7 +843,12 @@ class Mutation:
         Returns the created transaction or an according error.
         """
         return transactions.return_deposit(
-            info.context, deposit_id, upload_id, accounting_position_id, force
+            info.context,
+            deposit_id,
+            upload_id,
+            accounting_position_id,
+            payment_method_id,
+            force,
         )
 
     @gql_mutation(perm=Permission.PAYOUT_REWARDS,
@@ -848,6 +858,7 @@ class Mutation:
         info: Info[GQLContext, Any],
         upload_id: UploadId,
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -863,7 +874,11 @@ class Mutation:
         Returns the created transaction or an according error.
         """
         return transactions.payout_reward(
-            info.context, upload_id, accounting_position_id, force
+            info.context,
+            upload_id,
+            accounting_position_id,
+            payment_method_id,
+            force,
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
@@ -877,6 +892,7 @@ class Mutation:
         total_price: Money,
         printer_id: PrinterId,
         accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
         donation: Money = Money(Decimal(0)),
         print_frontpage: bool = True,
     ) -> PrintResult:
@@ -913,6 +929,7 @@ class Mutation:
             total_price,
             printer_id,
             accounting_position_id,
+            payment_method_id,
             donation,
             print_frontpage,
         )

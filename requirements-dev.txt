@@ -20,6 +20,12 @@ python-multipart >= 0.0.5
 # docs
 sphinx
 
+# required for arlene tests
+arlene-core @ git+ssh://git@git.fsmi.org/arlene/arlene-core@94a6c6d15ba8375101daa25c31450ef193feccc8
+
+# docs
+sphinx
+
 # further tools
 isort
 flake8

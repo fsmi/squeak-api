@@ -6,13 +6,13 @@ from sqlalchemy import func, select  # type: ignore[import]
 from strawberry.types import Info
 
 from . import cfg, database, metadata
-from .accounting import (AccountingPosition, Transaction, TransactionCursor,
-                         TransactionSummary)
+from .accounting import (AccountingPosition, PaymentMethod, Transaction,
+                         TransactionCursor, TransactionSummary)
 from .auth import Actor, UserData
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
-                       examiners, faculties, lectures,
+                       examiners, faculties, lectures, payment_methods,
                        printer_accounting_position, printers)
 from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
                        OralExam, WrittenExam)
@@ -429,6 +429,34 @@ class Query:
 
             result = connection.execute(stmt)
             return [AccountingPosition.from_db(row) for row in result]
+
+    @gql_field
+    def payment_methods(self) -> List[PaymentMethod]:
+        """Returns a list of all available payment methods."""
+
+        with database.connect() as connection:
+            stmt = select(
+                payment_methods.c.payment_method_id,
+                payment_methods.c.name,
+            ).select_from(payment_methods)
+
+            result = connection.execute(stmt)
+            return [PaymentMethod.from_db(row) for row in result]
+
+    @gql_field
+    def default_payment_method(self) -> Optional[PaymentMethod]:
+        """Return none or the default payment method."""
+
+        with database.connect() as connection:
+
+            stmt = select(
+                payment_methods.c.payment_method_id,
+                payment_methods.c.name,
+            ).select_from(payment_methods).where(payment_methods.c.is_default)
+
+            result = connection.execute(stmt).first()
+
+            return PaymentMethod.from_db(result) if result else None
 
     @gql_field(perm=Permission.QUERY_FINANCE_DATA_BY_ID)
     def transactions_by_id(

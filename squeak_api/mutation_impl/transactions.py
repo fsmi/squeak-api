@@ -2,6 +2,7 @@
 Implementation of endpoints that involve some kind of transaction.
 Also defines the possible errors for the endpoints.
 """
+
 from __future__ import annotations
 
 import logging
@@ -13,15 +14,19 @@ from sqlalchemy import Table, func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
-from squeak_api import accounting, cfg, database
+from squeak_api import cfg, database
 from squeak_api.accounting import (Transaction, TransactionList,
-                                   TransactionType, UndoOperation,
-                                   record_transaction)
+                                   TransactionType, UndoOperation, operations)
+from squeak_api.accounting.cash_register import Invoice
+from squeak_api.accounting.operations import record_transaction
 from squeak_api.context import GQLContext
-from squeak_api.database import (deposit_lecture, deposits, document_lecture,
-                                 documents, insert_if_not_empty, lectures,
-                                 printer_accounting_position, printers,
-                                 update_if_not_empty, upload_lecture, uploads)
+from squeak_api.database import (accounting_position_payment_method,
+                                 accounting_positions, deposit_lecture,
+                                 deposits, document_lecture, documents,
+                                 insert_if_not_empty, lectures,
+                                 payment_methods, printer_accounting_position,
+                                 printers, transactions, update_if_not_empty,
+                                 upload_lecture, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               PriceError, StringTooLargeError, UserError,
@@ -31,8 +36,8 @@ from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
 from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
-                                LectureId, Money, PrinterId, TransactionId,
-                                UploadId)
+                                LectureId, Money, PaymentMethodId, PrinterId,
+                                TransactionId, UploadId)
 from squeak_api.utils.general import new_tmp_path
 
 from .common import check_id_list_is_valid, delete_by_id
@@ -70,12 +75,82 @@ def _get_associated_lectures(
     return [Lecture.from_db(row) for row in connection.execute(stmt)]
 
 
+def _check_valid_payment_method_for_accounting_position(
+    connection: Connection,
+    accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
+) -> None:
+    # Check if payment_method_id and accounting_position_id exists
+    # to fail with INVALID_ID and not ACCOUNTING_POSITION_NOT_AVAILABLE
+    stmt = (
+        select(
+            accounting_positions.c.accounting_position_id
+        ).
+        select_from(
+            accounting_positions
+        ).
+        where(
+            accounting_positions.c.accounting_position_id
+            == accounting_position_id
+        )
+    )
+    if connection.execute(stmt).scalar_one_or_none() is None:
+        raise UserError(
+            InvalidIdError(
+                DataKind.ACCOUNTING_POSITION,
+                accounting_position_id
+            )
+        )
+    stmt = (
+        select(
+            payment_methods.c.payment_method_id
+        ).
+        select_from(
+            payment_methods
+        ).
+        where(
+            payment_methods.c.payment_method_id == payment_method_id
+        )
+    )
+    if connection.execute(stmt).scalar_one_or_none() is None:
+        raise UserError(
+            InvalidIdError(
+                DataKind.PAYMENT_METHOD,
+                payment_method_id
+            )
+        )
+
+    stmt = (
+        select(
+            accounting_position_payment_method.c.accounting_position_id,
+            accounting_position_payment_method.c.payment_method_id
+        ).
+        select_from(accounting_position_payment_method)
+        .where(
+            accounting_position_payment_method.c.payment_method_id
+            == payment_method_id
+        )
+        .where(
+            accounting_position_payment_method.c.accounting_position_id
+            == accounting_position_id
+        )
+    )
+    if connection.execute(stmt).scalar_one_or_none() is None:
+        raise UserError(GeneralError("PAYMENT_METHOD_NOT_AVAILABLE"))
+
+
 def _create_deposit_impl(
     context: GQLContext,
     connection: Connection,
+    invoice: Invoice,
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
 ) -> Transaction:
+    _check_valid_payment_method_for_accounting_position(
+        connection, accounting_position_id, payment_method_id
+    )
+
     logging.debug(f"Creating deposit: data={data}")
     value = cfg.pricing.price.per_oral_exam_deposit
     stmt = (
@@ -102,9 +177,11 @@ def _create_deposit_impl(
     undo_data = {UndoOperation.DEPOSIT_DELETED: str(deposit_id)}
     return record_transaction(
         connection,
+        invoice,
         value,
         TransactionType.DEPOSIT_TAKEN,
         accounting_position_id,
+        payment_method_id,
         context.actor,
         associated_tag=data.tag,
         lectures=result_lectures,
@@ -117,82 +194,147 @@ def undo_transaction(
     context: GQLContext, transaction_id: TransactionId
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
+        invoice = None
         try:
-            result = accounting.undo_transaction(
-                connection, transaction_id, context.actor
+            stmt = (
+                select(
+                    transactions.c.accounting_position_id,
+                    transactions.c.payment_method_id,
+                )
+                .select_from(transactions)
+                .where(transactions.c.public_id == transaction_id)
             )
+            row = connection.execute(stmt).one_or_none()
+            if row is None:
+                raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+            invoice = cfg.accounting.cash_register.create_invoice(
+                row.accounting_position_id, row.payment_method_id
+            )
+            result = operations.undo_transaction(
+                connection, invoice, transaction_id, context.actor
+            )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             return map_error(e, transaction_errors)
 
 
-@possible_errors(error_codes=["INVALID_MONETARY_VALUE"])
+@possible_errors(
+    error_codes=["INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE"]
+)
 def record_donation(
     context: GQLContext,
     amount: Money,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
+        invoice = None
         try:
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
+            )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
+
             result = record_transaction(
                 connection,
+                invoice,
                 amount,
                 TransactionType.DONATION,
                 accounting_position_id,
+                payment_method_id,
                 context.actor,
             )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             return map_error(e, transaction_errors)
 
 
-@possible_errors(error_codes=["INVALID_MONETARY_VALUE"])
+@possible_errors(
+    error_codes=["INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE"]
+)
 def record_accounting_correction(
     context: GQLContext,
     amount: Money,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
+        invoice = None
         try:
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
+            )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
             result = record_transaction(
                 connection,
+                invoice,
                 amount,
                 TransactionType.ACCOUNTING_CORRECTION,
                 accounting_position_id,
+                payment_method_id,
                 context.actor,
             )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             return map_error(e, transaction_errors)
 
 
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
-    "STRING_TOO_LARGE"
+    "STRING_TOO_LARGE", "PAYMENT_METHOD_NOT_AVAILABLE",
 ])
 def create_deposit(
     context: GQLContext,
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
 ) -> Transaction | InvalidIdError | StringTooLargeError | GeneralError:
+    invoice = None
     with database.connect() as connection:
         try:
-            result = _create_deposit_impl(
-                context, connection, data, accounting_position_id
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
             )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
+            result = _create_deposit_impl(
+                context,
+                connection,
+                invoice,
+                data,
+                accounting_position_id,
+                payment_method_id,
+            )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             return map_error(e, create_deposit_errors)
 
@@ -246,17 +388,27 @@ def update_deposit(
 
 
 @possible_errors(error_codes=[
-    "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH"
+    "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
+    "PAYMENT_METHOD_NOT_AVAILABLE"
 ])
 def return_deposit(
     context: GQLContext,
     deposit_id: DepositId,
     upload_id: Optional[UploadId],
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
     force: bool,
 ) -> Transaction | InvalidIdError | GeneralError:
     with database.connect() as connection:
+        invoice = None
         try:
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
+            )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
+
             # if no upload is specified, we require that "force" is true
             return_is_valid = force
             undo_data = {UndoOperation.DEPOSIT_RESTORED: str(deposit_id)}
@@ -323,18 +475,23 @@ def return_deposit(
             )
             result = record_transaction(
                 connection,
+                invoice,
                 value,
                 TransactionType.DEPOSIT_RETURNED,
                 accounting_position_id,
+                payment_method_id,
                 context.actor,
                 row.user_identifier,
                 lecture_list,
                 undo_data,
             )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.DEPOSIT, deposit_id)
             return map_error(
@@ -342,15 +499,25 @@ def return_deposit(
             )
 
 
-@possible_errors(error_codes=["INVALID_ID", "REWARD_INVALID"])
+@possible_errors(error_codes=[
+    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE"
+])
 def payout_reward(
     context: GQLContext,
     upload_id: UploadId,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
     force: bool,
 ) -> Transaction | InvalidIdError | GeneralError:
+    invoice = None
     with database.connect() as connection:
         try:
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
+            )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
             stmt = (
                 select(
                     uploads.c.reward_available,
@@ -397,18 +564,23 @@ def payout_reward(
             )
             result = record_transaction(
                 connection,
+                invoice,
                 value,
                 TransactionType.REWARD,
                 accounting_position_id,
+                payment_method_id,
                 context.actor,
                 row.user_identifier,
                 lecture_list,
                 {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
             )
+            invoice.commit()
             connection.commit()
             return result
 
         except Exception as e:
+            if invoice is not None:
+                invoice.revert()
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
             return map_error(
@@ -419,7 +591,8 @@ def payout_reward(
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_DOCUMENT_PROVIDED", "NO_LECTURE_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "STRING_TOO_LARGE", "ACCOUNTING_POSITION_NOT_AVAILABLE",
-    "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE"
+    "PAYMENT_METHOD_NOT_AVAILABLE", "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST",
+    "PRINTER_UNAVAILABLE"
 ])
 def print_documents(
     context: GQLContext,
@@ -429,6 +602,7 @@ def print_documents(
     total_price: Money,
     printer_id: PrinterId,
     accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
     donation: Money,
     print_frontpage: bool,
 ) -> (TransactionList | InvalidIdError
@@ -437,7 +611,14 @@ def print_documents(
 
     with database.connect() as connection, new_tmp_path() as fp_path:
         done_transactions = []
+        invoice = None
         try:
+            _check_valid_payment_method_for_accounting_position(
+                connection, accounting_position_id, payment_method_id
+            )
+            invoice = cfg.accounting.cash_register.create_invoice(
+                accounting_position_id, payment_method_id
+            )
             # check that the accounting position is available for the printer
             stmt = (
                 select(printers.c.display_name)
@@ -447,10 +628,18 @@ def print_documents(
                     printers.c.printer_id
                     == printer_accounting_position.c.printer_id,
                 )
+                .join(
+                    accounting_position_payment_method,
+                    printer_accounting_position.c.accounting_position_id
+                    == accounting_position_payment_method
+                    .c.accounting_position_id,
+                )
                 .where(
                     printer_accounting_position.c.printer_id == printer_id,
                     printer_accounting_position.c.accounting_position_id
                     == accounting_position_id,
+                    accounting_position_payment_method.c.payment_method_id
+                    == payment_method_id,
                 )
             )
             printer_name = connection.execute(stmt).scalar_one_or_none()
@@ -511,9 +700,11 @@ def print_documents(
             )
             exam_transaction = record_transaction(
                 connection,
+                invoice,
                 exam_price,
                 TransactionType.EXAM_PRINTED,
                 accounting_position_id,
+                payment_method_id,
                 context.actor,
                 tag,
                 associated_lectures,
@@ -527,8 +718,10 @@ def print_documents(
                 _create_deposit_impl(
                     context,
                     connection,
+                    invoice,
                     DepositInput(tag, lecture_list),
                     accounting_position_id,
+                    payment_method_id,
                 )
                 for lecture_list in deposits
             ]
@@ -537,9 +730,11 @@ def print_documents(
             if donation.value > 0:
                 donation_transaction = record_transaction(
                     connection,
+                    invoice,
                     donation,
                     TransactionType.DONATION,
                     accounting_position_id,
+                    payment_method_id,
                     context.actor,
                     tag,
                 )
@@ -584,6 +779,7 @@ def print_documents(
                 if cfg.printing.reverse_frontpage_orientation:
                     reverse_pages(fp_path)
 
+            invoice.commit()
             connection.commit()
 
             # set done transactions to allow undoing them if the printing fails
@@ -615,7 +811,12 @@ def print_documents(
         except Exception as e:
             if len(done_transactions) == 0:
                 connection.rollback()
+                if invoice is not None:
+                    invoice.revert()
             else:
+                # This is best effort only!!
+                # There is really not much we can do if the connection
+                # or invoice commits fail
                 logging.error(
                     "Printing failed after database commit - undoing "
                     f"""transactions: {[
@@ -623,9 +824,13 @@ def print_documents(
                         for t in done_transactions
                     ]}"""
                 )
+                undo_invoice = cfg.accounting.cash_register.create_invoice(
+                    accounting_position_id, payment_method_id
+                )
                 for transaction in done_transactions:
-                    accounting.undo_transaction(
-                        connection, transaction.id, context.actor
+                    operations.undo_transaction(
+                        connection, undo_invoice, transaction.id, context.actor
                     )
                 connection.commit()
+                undo_invoice.commit()
             return map_error(e, print_errors)

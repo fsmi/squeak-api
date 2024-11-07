@@ -1,0 +1,18 @@
+---
+database_use_unix_socket: True
+database_user: ~
+database_password: ~
+database: squeak_test
+
+jwt_secret: change_me_super_quickly
+jwt_algorithm: HS256
+
+write_file_log: False
+
+file_cash_register_file_location: /tmp/arlene_file_cash_register.json
+
+test_mode: True
+
+cash_register_provider: arlene_core.cashregister.file_cash_register.FileCashRegister
+
+authentication_provider: arlene_core.auth_provider.dummy_auth_provider.DummyAuthProvider

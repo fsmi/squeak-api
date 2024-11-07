@@ -9,14 +9,17 @@ import pytest
 from sqlalchemy import select
 
 from squeak_api import database, files
-from squeak_api.accounting import TransactionType, record_transaction
+from squeak_api.accounting import TransactionType
+from squeak_api.accounting.cash_register.dummy import DummyProvider
+from squeak_api.accounting.operations import record_transaction
 from squeak_api.auth import Actor, User
 from squeak_api.cli import parse_cli_args
 from squeak_api.database import (accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lectures,
-                                 order_document, orders, printers, users)
+                                 order_document, orders, payment_methods,
+                                 printers, users)
 from squeak_api.error import UserError
 from squeak_api.files.default_file_handler import DefaultFileHandler
 from squeak_api.printing.simple import DoNothingPrinter
@@ -47,15 +50,32 @@ DEPOSIT_0 = uuid.uuid4()
 DEPOSIT_1 = uuid.uuid4()
 REQUEST_0 = uuid.uuid4()
 ACC_POS_0 = uuid.uuid4()
+PAY_MET_0 = uuid.uuid4()
+
+cash_register = DummyProvider(None)
 
 
 @pytest.fixture(scope="module", autouse=True)
 @setup_db(dbname="test_cli")
 def setup_data():
+    invoice = cash_register.create_invoice(None, None)
     with database.connect() as con:
         con.execute(
             accounting_positions.insert(),
-            [{"accounting_position_id": ACC_POS_0, "name": "pos0"}],
+            [{
+                "accounting_position_id": ACC_POS_0,
+                "name": "pos0",
+                "data": {}
+            }],
+        )
+        con.execute(
+            payment_methods.insert(),
+            [{
+                "payment_method_id": PAY_MET_0,
+                "name": "pay0",
+                "is_default": False,
+                "data": {}
+            }],
         )
         con.execute(
             faculties.insert(),
@@ -69,9 +89,11 @@ def setup_data():
         actor = Actor(User("transaction_user", "T"))
         record_transaction(
             con,
+            invoice,
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
+            PAY_MET_0,
             actor,
         )
         con.commit()

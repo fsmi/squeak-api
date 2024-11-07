@@ -62,6 +62,10 @@ billing_points = Table("billing_points", _metadata)
 printers = Table("printers", _metadata)
 accounting_positions = Table("accounting_positions", _metadata)
 printer_accounting_position = Table("printer_accounting_position", _metadata)
+payment_methods = Table("payment_methods", _metadata)
+accounting_position_payment_method = Table(
+    "accounting_position_payment_method", _metadata)
+
 
 # other tables
 users = Table("users", _metadata)

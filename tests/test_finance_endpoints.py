@@ -8,11 +8,14 @@ from uuid import UUID
 import pytest
 
 from squeak_api import database
-from squeak_api.accounting import (TransactionType, _taxes_to_db,
-                                   record_transaction, undo_transaction)
+from squeak_api.accounting import TransactionType, _taxes_to_db
+from squeak_api.accounting.cash_register.dummy import DummyProvider
+from squeak_api.accounting.operations import (record_transaction,
+                                              undo_transaction)
 from squeak_api.auth import Actor, User
 from squeak_api.database import (accounting_positions, deposit_lecture,
-                                 deposits, faculties, lectures, users)
+                                 deposits, faculties, lectures,
+                                 payment_methods, users)
 from squeak_api.permission import Permission
 from squeak_api.scalars import Money
 from tests.utils.config import override_config
@@ -24,8 +27,11 @@ from .utils.auth import context_with_permissions
 
 ACC_POS_0 = uuid.uuid4()
 ACC_POS_1 = uuid.uuid4()
+PAY_MET_0 = uuid.uuid4()
+PAY_MET_1 = uuid.uuid4()
 user = Actor(User("user", "Display User"))
 user_abc = Actor(User("abc", "Display ABC"))
+cash_register = DummyProvider(None)
 
 
 def _future(**kwargs: int) -> datetime.datetime:
@@ -54,8 +60,35 @@ def setup_data():
         con.execute(
             accounting_positions.insert(),
             [
-                {"accounting_position_id": ACC_POS_0, "name": "pos0"},
-                {"accounting_position_id": ACC_POS_1, "name": "pos1"}
+                {
+                    "accounting_position_id": ACC_POS_0,
+                    "name": "pos0",
+                    "is_default": True,
+                    "data": {}
+                },
+                {
+                    "accounting_position_id": ACC_POS_1,
+                    "name": "pos1",
+                    "is_default": False,
+                    "data": {}
+                }
+            ],
+        )
+        con.execute(
+            payment_methods.insert(),
+            [
+                {
+                    "payment_method_id": PAY_MET_0,
+                    "name": "pos0",
+                    "is_default": True,
+                    "data": {}
+                },
+                {
+                    "payment_method_id": PAY_MET_1,
+                    "name": "pos1",
+                    "is_default": False,
+                    "data": {}
+                },
             ],
         )
         con.execute(
@@ -80,6 +113,21 @@ async def _accounting_positions_query():
             }
         }
         """
+    return await schema.execute(
+        query,
+        context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
+    )
+
+
+async def _payment_method_query():
+    query = """
+        {
+            paymentMethods {
+                id
+                name
+            }
+        }
+    """
     return await schema.execute(
         query,
         context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
@@ -202,6 +250,7 @@ def _money_val(input: str | int) -> int:
 
 
 def test_transactions_by_id():
+    invoice = cash_register.create_invoice(None, None)
     # test transaction query
     with override_config(
         {
@@ -212,23 +261,29 @@ def test_transactions_by_id():
         # establish order: transaction result is sorted by timestamp
         transaction_0 = record_transaction(
             con,
+            invoice,
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
+            PAY_MET_0,
             user,
         ).id
         record_transaction(  # not used
             con,
+            invoice,
             Money(Decimal(5)),
             TransactionType.DEPOSIT_TAKEN,
             ACC_POS_1,
+            PAY_MET_0,
             user,
         ).id
         transaction_2 = record_transaction(
             con,
+            invoice,
             Money(Decimal(-1)),
             TransactionType.REWARD,
             ACC_POS_0,
+            PAY_MET_0,
             user_abc,
             associated_tag="tag",
         ).id
@@ -284,6 +339,7 @@ def test_transactions_by_id():
 
 
 async def test_accounting_positions_and_transactions():
+    invoice = cash_register.create_invoice(None, None)
     # create some billing points
     result = _create_billing_point_query(ACC_POS_1)
     assert result.errors is None
@@ -327,9 +383,11 @@ async def test_accounting_positions_and_transactions():
         time.sleep(0.01)
         transaction_0 = record_transaction(
             con,
+            invoice,
             Money(Decimal(1)),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
+            PAY_MET_0,
             user,
         ).id
         con.commit()
@@ -342,18 +400,22 @@ async def test_accounting_positions_and_transactions():
         time.sleep(0.01)
         transaction_1 = record_transaction(
             con,
+            invoice,
             Money(Decimal(5)),
             TransactionType.DEPOSIT_TAKEN,
             ACC_POS_1,
+            PAY_MET_0,
             user,
         ).id
         con.commit()
         time.sleep(0.01)
         transaction_2 = record_transaction(
             con,
+            invoice,
             Money(Decimal(-1)),
             TransactionType.REWARD,
             ACC_POS_0,
+            PAY_MET_0,
             user_abc,
             associated_tag="tag",
         ).id
@@ -559,7 +621,7 @@ async def test_accounting_positions_and_transactions():
         }
     ), database.connect() as con:
         undo_transaction_id = undo_transaction(
-            con, transaction_1, user_abc
+            con, invoice, transaction_1, user_abc
         ).id
         con.commit()
 
@@ -591,6 +653,7 @@ async def test_accounting_positions_and_transactions():
 
 
 def test_transaction_summary_query():
+    invoice = cash_register.create_invoice(None, None)
     with override_config(
         {
             "accounting.reduced_tax": Decimal("0.1"),
@@ -599,9 +662,11 @@ def test_transaction_summary_query():
     ), database.connect() as con:
         record_transaction(
             con,
+            invoice,
             Money(Decimal("1.50")),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
+            PAY_MET_0,
             user,
         ).id
         con.commit()
@@ -614,18 +679,22 @@ def test_transaction_summary_query():
         time.sleep(0.01)
         record_transaction(
             con,
+            invoice,
             Money(Decimal(5)),
             TransactionType.DEPOSIT_TAKEN,
             ACC_POS_0,
+            PAY_MET_0,
             user,
         ).id
         con.commit()
         time.sleep(0.01)
         record_transaction(
             con,
+            invoice,
             Money(Decimal(-1)),
             TransactionType.REWARD,
             ACC_POS_0,
+            PAY_MET_0,
             user_abc,
             associated_tag="tag",
         ).id
@@ -653,9 +722,11 @@ def test_transaction_summary_query():
     ), database.connect() as con:
         record_transaction(
             con,
+            invoice,
             Money(Decimal("2.50")),
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
+            PAY_MET_0,
             user,
         ).id
         con.commit()
@@ -785,3 +856,42 @@ def test_deposit_confiscation():
         assert result["value"] == _money_val("3.00")
         assert result["netValue"] == _money_val("2.73")
         assert result["taxes"] == _taxes_to_db(Decimal("0.1"))
+
+
+async def test_payment_methods():
+    result = await _payment_method_query()
+    pay_methods = result.data["paymentMethods"]
+    expected = [
+        {"id": str(PAY_MET_0), "name": "pos0"},
+        {
+            "id": str(PAY_MET_1),
+            "name": "pos1"
+        },
+    ]
+    assert (
+        pay_methods == expected
+        or pay_methods == [expected[1], expected[0]]
+    )
+
+
+async def _default_payment_method_query():
+    query = """
+        {
+            defaultPaymentMethod {
+                id
+            }
+        }
+    """
+    return await schema.execute(
+        query,
+        context_value=context_with_permissions(Permission.QUERY_FINANCE_DATA)
+    )
+
+
+async def test_default_payment_method():
+    result = await _default_payment_method_query()
+    pay_methods = result.data["defaultPaymentMethod"]
+    expected = {"id": str(PAY_MET_0)}
+    assert (
+        pay_methods == expected
+    )

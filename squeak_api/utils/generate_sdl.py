@@ -44,6 +44,11 @@ def generate_sdl(
             outfile_to_result[out_path] = _assemble_type_definitions(
                 in_path, types
             )
+        elif os.path.isdir(in_path) \
+                and os.path.isfile(os.path.join(in_path, "__init__.py")):
+            outfile_to_result[out_path] = _assemble_type_definitions(
+                os.path.join(in_path, "__init__.py"), types
+            )
 
     # raise error if some definition was not found
     if types != {}:

@@ -166,6 +166,7 @@ class DataKind(Enum):
     DEPOSIT = "DEPOSIT"
     PRINTER = "PRINTER"
     ACCOUNTING_POSITION = "ACCOUNTING_POSITION"
+    PAYMENT_METHOD = "PAYMENT_METHOD"
     BILLING_POINT = "BILLING_POINT"
 
 
@@ -331,6 +332,12 @@ define_error(
     "(or either the accounting position or printer does not exist).",
 )
 define_error(
+    "PAYMENT_METHOD_NOT_AVAILABLE",
+    GeneralError,
+    "The payment method is not available for the accounting position"
+    "(or either the accounting position or payment method does not exist).",
+)
+define_error(
     "FILE_DOES_NOT_EXIST",
     GeneralError,
     "Attempted to print a document that has no file."
@@ -435,6 +442,12 @@ define_error(
     GeneralError,
     "This endpoint is only usable by an authenticated user.",
 )
+define_error(
+    "CASH_REGISTER_UNAVAILABLE",
+    GeneralError,
+    "Connecting to cash register provider failed."
+)
+
 
 define_error(
     "METADATA_MISSING_KEY",
@@ -497,6 +510,10 @@ _mapper.foreign_key_mapping_by_column_and_id(
 _mapper.foreign_key_mapping_by_column_and_id(
     "accounting_position_id",
     lambda id: InvalidIdError(DataKind.ACCOUNTING_POSITION, id),
+)
+_mapper.foreign_key_mapping_by_column_and_id(
+    "payment_method_id",
+    lambda id: InvalidIdError(DataKind.PAYMENT_METHOD, id),
 )
 
 _mapper.foreign_key_mapping_by_column(

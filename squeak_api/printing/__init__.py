@@ -5,13 +5,11 @@ Providers for printing functionality.
 from abc import ABC, abstractmethod
 from typing import IO, Dict, List, Optional
 
-from sqlalchemy import select  # type: ignore[import]
-
-from squeak_api import database
 from squeak_api.database import printers
-from squeak_api.error import DataKind, InvalidIdError, UserError
+from squeak_api.error import DataKind
 from squeak_api.files import FileHandler
 from squeak_api.scalars import DocumentId, PrinterId
+from squeak_api.utils.query import uuid_to_data
 
 
 class PrinterConnection(ABC):
@@ -59,14 +57,4 @@ class PrinterConnection(ABC):
 
 
 def _printer_id_to_data(id: PrinterId) -> Dict[str, str]:
-    with database.connect() as connection:
-        stmt = (
-            select(printers.c.data)
-            .select_from(printers)
-            .where(printers.c.printer_id == id)
-        )
-        result = connection.execute(stmt).one_or_none()
-        if result is None:
-            raise UserError(InvalidIdError(DataKind.PRINTER, id))
-        assert isinstance(result[0], dict)  # make mypy happy
-        return result[0]
+    return uuid_to_data(printers, id, "printer_id", DataKind.PRINTER)

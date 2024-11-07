@@ -13,6 +13,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
 from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
 
+from .accounting.cash_register import AbstractCashRegisterProvider
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import ORIGINAL, PREVIEW, PROCESSED, FileHandler
@@ -562,6 +563,7 @@ class AccountingConfig:
     reduced_tax: Decimal
     full_tax: Decimal
     deposit_confiscation_threshold: int
+    cash_register: AbstractCashRegisterProvider
 
     def __init__(
         self,
@@ -569,20 +571,27 @@ class AccountingConfig:
         reduced_tax: Decimal,
         full_tax: Decimal,
         deposit_confiscation_threshold: int,
+        cash_register: AbstractCashRegisterProvider,
     ):
         self.reduced_tax = reduced_tax
         self.full_tax = full_tax
         self.deposit_confiscation_threshold = deposit_confiscation_threshold
+        self.cash_register = cash_register
 
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> AccountingConfig:
         s = cfg["accounting"]
+        s_cr = get_config_sections("accounting::cash_register", cfg)
+        cash_register = load_class_from_path(
+            s_cr["provider"], AbstractCashRegisterProvider, s)
+
         return cls(
             reduced_tax=Decimal(s["reduced-tax"]),
             full_tax=Decimal(s["full-tax"]),
             deposit_confiscation_threshold=int(
                 s["deposit-confiscation-threshold"]
             ),
+            cash_register=cash_register,
         )
 
 

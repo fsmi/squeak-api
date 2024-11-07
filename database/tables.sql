@@ -466,9 +466,24 @@ CREATE TABLE IF NOT EXISTS printers (
 
 CREATE TABLE IF NOT EXISTS accounting_positions (
 	accounting_position_id uuid PRIMARY KEY,
-	name varchar(255) NOT NULL UNIQUE
+	name varchar(255) NOT NULL UNIQUE,
+	data hstore NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS payment_methods (
+	payment_method_id uuid PRIMARY KEY,
+	name varchar(255) NOT NULL UNIQUE,
+	is_default boolean NOT NULL,
+	data hstore NOT NULL
+);
+CREATE UNIQUE INDEX unique_default_payment_method on payment_methods(is_default) WHERE is_default;
+
+
+CREATE TABLE IF NOT EXISTS accounting_position_payment_method (
+	accounting_position_id uuid REFERENCES accounting_positions,
+	payment_method_id uuid REFERENCES payment_methods,
+	PRIMARY KEY(accounting_position_id, payment_method_id)
+);
 
 CREATE TABLE IF NOT EXISTS printer_accounting_position(
 	printer_id uuid REFERENCES printers,
@@ -487,6 +502,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 	taxes integer NOT NULL,
 	transaction_type transaction_type NOT NULL,
 	accounting_position_id uuid REFERENCES accounting_positions NOT NULL,
+	payment_method_id uuid REFERENCES payment_methods,
 	-- identifier of the associated order/deposit
 	user_identifier varchar(255),
 	-- username of the person that performed the transaction (not the customer!)

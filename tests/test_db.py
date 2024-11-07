@@ -229,6 +229,7 @@ def create_order(
 
 def create_transaction(
     accounting_position_id: UUID,
+    payment_method_id: UUID,
     value: Money = Money(Decimal(5)),
     taxes: int = 70,
     transaction_type: TransactionType = TransactionType.EXAM_PRINTED,
@@ -240,6 +241,7 @@ def create_transaction(
         "taxes": taxes,
         "transaction_type": transaction_type.to_db_str(),
         "accounting_position_id": accounting_position_id,
+        "payment_method_id": payment_method_id,
         "user_identifier": user_identifier,
         "undo_data": undo_data,
     }

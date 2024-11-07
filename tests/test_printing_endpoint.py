@@ -11,9 +11,10 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg, database
 from squeak_api.auth import User
-from squeak_api.database import (accounting_positions, document_examiner,
+from squeak_api.database import (accounting_position_payment_method,
+                                 accounting_positions, document_examiner,
                                  document_lecture, documents, examiners,
-                                 faculties, lectures,
+                                 faculties, lectures, payment_methods,
                                  printer_accounting_position, printers,
                                  transactions, users)
 from squeak_api.error import DataKind
@@ -21,7 +22,7 @@ from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
 from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.scalars import (AccountingPositionId, DocumentId, LectureId,
-                                Money, PrinterId)
+                                Money, PaymentMethodId, PrinterId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
@@ -34,6 +35,7 @@ MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 PRINTER_0 = uuid.uuid4()
 PRINTER_1 = uuid.uuid4()
 ACCOUNTING_POSITION = uuid.uuid4()
+PAYMENT_METHOD = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
@@ -113,7 +115,27 @@ def setup_data():
         )
         con.execute(
             accounting_positions.insert(),
-            [{"accounting_position_id": ACCOUNTING_POSITION, "name": "POS"}],
+            [{
+                "accounting_position_id": ACCOUNTING_POSITION,
+                "name": "POS",
+                "data": {},
+            }],
+        )
+        con.execute(
+            payment_methods.insert(),
+            [{
+                "payment_method_id": PAYMENT_METHOD,
+                "name": "PAY",
+                "is_default": True,
+                "data": {},
+            }],
+        )
+        con.execute(
+            accounting_position_payment_method.insert(),
+            [{
+                "accounting_position_id": ACCOUNTING_POSITION,
+                "payment_method_id": PAYMENT_METHOD,
+            }],
         )
         con.execute(
             printer_accounting_position.insert(),
@@ -216,6 +238,7 @@ async def print_query(
     tag="abc",
     printer_id: PrinterId = PRINTER_0,
     accounting_position_id: AccountingPositionId = ACCOUNTING_POSITION,
+    paymend_method_id: PaymentMethodId = PAYMENT_METHOD,
     donation: Money = Money(Decimal(0)),
     print_frontpage: bool = True,
 ):
@@ -234,6 +257,7 @@ async def print_query(
                 totalPrice: "{total_price.serialize()}",
                 printerId: "{printer_id}",
                 accountingPositionId: "{accounting_position_id}",
+                paymentMethodId: "{paymend_method_id}",
                 donation: "{donation.serialize()}",
                 printFrontpage: {str(print_frontpage).lower()},
             ) {{

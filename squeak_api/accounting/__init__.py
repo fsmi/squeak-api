@@ -11,26 +11,32 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy import func  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
-from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
-from . import cfg
-from .auth import Actor, UserData
-from .database import all_deposits, transactions, uploads
-from .document import Lecture
-from .error import GeneralError, UserError
-from .permission import Permission
-from .scalars import (AccountingPositionId, BillingPointId, Cursor, Money,
-                      TransactionId)
-from .utils.gql_annotations import gql_enum, gql_field, gql_type
+from squeak_api.auth import UserData
+from squeak_api.database import (accounting_positions, all_deposits,
+                                 payment_methods, uploads)
+from squeak_api.document import Lecture
+from squeak_api.error import DataKind
+from squeak_api.permission import Permission
+from squeak_api.scalars import (AccountingPositionId, BillingPointId, Cursor,
+                                Money, PaymentMethodId, TransactionId)
+from squeak_api.utils.gql_annotations import gql_enum, gql_field, gql_type
+from squeak_api.utils.query import uuid_to_data
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
-    from .context import GQLContext
+    from squeak_api.context import GQLContext
 else:
     GQLContext = Any
+
+
+class TaxRate(Enum):
+    FULL = "full"
+    REDUCED = "reduced"
+    NONE = "none"
 
 
 @gql_enum
@@ -47,12 +53,20 @@ class TransactionType(Enum):
     ACCOUNTING_CORRECTION = "ACCOUNTING_CORRECTION"
     DONATION = "DONATION"
 
-    def applies_taxes(self) -> bool:
-        return self in [
-            TransactionType.EXAM_PRINTED,
-            TransactionType.REWARD,
-            TransactionType.ACCOUNTING_CORRECTION,
-        ]
+    def tax_rate(self) -> TaxRate:
+        match self:
+            case (
+                TransactionType.EXAM_PRINTED
+                | TransactionType.REWARD
+                | TransactionType.ACCOUNTING_CORRECTION
+            ):
+                return TaxRate.REDUCED
+            case (
+                TransactionType.DONATION
+                | TransactionType.DEPOSIT_TAKEN
+                | TransactionType.DEPOSIT_RETURNED
+            ):
+                return TaxRate.NONE
 
     def check_sign(self, money: Money) -> None:
         if (
@@ -90,7 +104,7 @@ class TransactionType(Enum):
             return "donation"
 
     @staticmethod
-    def from_db_str(val: str) -> TransactionType:
+    def from_db_str(val: str) -> "TransactionType":
         if val == "exam_printed":
             return TransactionType.EXAM_PRINTED
         elif val == "deposit_taken":
@@ -131,6 +145,24 @@ class AccountingPosition:
         return AccountingPosition(
             AccountingPositionId(row.accounting_position_id), row.name
         )
+
+
+@gql_type
+class PaymentMethod:
+    """
+    Represents the payment method which is used in a transaction.
+    """
+
+    id: PaymentMethodId
+    name: str
+
+    def __init__(self, id: PaymentMethodId, name: str):
+        self.id = id
+        self.name = name
+
+    @staticmethod
+    def from_db(row: Any) -> PaymentMethod:
+        return PaymentMethod(PaymentMethodId(row.payment_method_id), row.name)
 
 
 @gql_type
@@ -531,137 +563,18 @@ def _taxes_to_db(taxes: Decimal) -> int:
     return int((taxes * 1000).to_integral_exact())
 
 
-def _record_transaction_impl(
-    connection: Connection,
-    value: Money,
-    transaction_type: TransactionType,
-    accounting_position: AccountingPositionId,
-    actor: Actor,
-    associated_tag: Optional[str] = None,
-    lectures: Optional[List[Lecture]] = None,
-    undo_data: Dict[UndoOperation, str] = {},
-    storno_transaction: Optional[int] = None,
-    override_taxes: Optional[int] = None,
-) -> Transaction:
-    taxes = 0
-    if override_taxes is not None:
-        taxes = override_taxes
-    elif transaction_type.applies_taxes():
-        taxes = _taxes_to_db(cfg.accounting.reduced_tax)
-    stmt = transactions.insert().values(
-        {
-            "value": value.to_db(),
-            "taxes": taxes,
-            "transaction_type": transaction_type.to_db_str(),
-            "accounting_position_id": accounting_position,
-            "user_identifier": associated_tag,
-            "username": actor.user and actor.user.username,
-            "storno_id": storno_transaction,
-            "undo_data": {
-                op.to_db_str(): val for op, val in undo_data.items()
-            },
-        }
-    ).returning(
-        transactions.c.transaction_id,
-        transactions.c.public_id,
-        transactions.c.value,
-        transactions.c.net_value,
-        transactions.c.taxes,
-        transactions.c.transaction_type,
-        transactions.c.user_identifier,
-        transactions.c.timestamp,
-        transactions.c.undone,
-        transactions.c.storno_id,
-        transactions.c.username,
-    )
-    result = Transaction.from_db(connection.execute(stmt).one())
-    result.lectures = lectures
-    return result
-
-
-def record_transaction(
-    connection: Connection,
-    value: Money,
-    transaction_type: TransactionType,
-    accounting_position: AccountingPositionId,
-    actor: Actor,
-    associated_tag: Optional[str] = None,
-    lectures: Optional[List[Lecture]] = None,
-    undo_data: Dict[UndoOperation, str] = {},
-) -> Transaction:
-    """
-    Writes a new monetary transaction to the database. A positive value is
-    considered a revenue, a negative value is considered an expenditure.
-    The appropriate taxes are added depending on the transaction type.
-
-    Optionally, the tag of the associated order/deposit can be specified for
-    traceability. The result can also be linked to specified lectures, which
-    allows e.g. to differentiate between deposit entries. Note that these are
-    not written to the database.
-    """
-    transaction_type.check_sign(value)
-
-    return _record_transaction_impl(
-        connection,
-        value,
-        transaction_type,
-        accounting_position,
-        actor,
-        associated_tag,
-        lectures,
-        undo_data,
+def _accounting_position_id_to_data(
+        id: AccountingPositionId
+) -> Dict[str, str]:
+    return uuid_to_data(
+        accounting_positions,
+        id,
+        "accounting_position_id",
+        DataKind.ACCOUNTING_POSITION,
     )
 
 
-def undo_transaction(
-    connection: Connection,
-    transaction_id: TransactionId,
-    actor: Actor,
-) -> Transaction:
-    # read the data of the transaction
-    stmt = (
-        select(
-            transactions.c.transaction_id,
-            transactions.c.value,
-            transactions.c.net_value,
-            transactions.c.taxes,
-            transactions.c.transaction_type,
-            transactions.c.accounting_position_id,
-            transactions.c.user_identifier,
-            transactions.c.undo_data,
-        )
-        .select_from(transactions)
-        .where(transactions.c.public_id == transaction_id)
-    )
-    row = connection.execute(stmt).one_or_none()
-    if row is None:
-        raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
-
-    # undo any state changes related to this transaction by applying the undo
-    # operations stored in "undo_data", while simultaneously calculating the
-    # inverse operations (which would be needed to undo the new transaction)
-    new_undo_data = {}
-    try:
-        for undo_op_name, value in row.undo_data.items():
-            op = UndoOperation.from_db_str(undo_op_name)
-            inverse_op_data = op.undo_and_get_inverse(connection, value)
-            if inverse_op_data is not None:  # pragma: no cover
-                new_op, new_val = inverse_op_data
-                new_undo_data[new_op] = new_val
-
-    except NoResultFound:
-        raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
-
-    # The storno transaction is represented by the same transaction type
-    # but inversed value.
-    return _record_transaction_impl(
-        connection,
-        Money.from_db(row.value).inversed(),
-        TransactionType.from_db_str(row.transaction_type),
-        row.accounting_position_id,
-        actor,
-        row.user_identifier,
-        undo_data=new_undo_data,
-        storno_transaction=row.transaction_id,
-        override_taxes=row.taxes,
+def _payment_method_id_to_data(id: PaymentMethodId) -> Dict[str, str]:
+    return uuid_to_data(
+        payment_methods, id, "payment_method_id", DataKind.PAYMENT_METHOD
     )

@@ -10,7 +10,9 @@ from strawberry.types import Info
 
 from squeak_api import Money, database
 from squeak_api.accounting import (AccountingPosition, Transaction,
-                                   TransactionType, record_transaction)
+                                   TransactionType)
+from squeak_api.accounting.cash_register.dummy import DummyProvider
+from squeak_api.accounting.operations import record_transaction
 from squeak_api.auth import Actor, UserData
 from squeak_api.config import RoundingMode
 from squeak_api.context import GQLContext
@@ -18,8 +20,8 @@ from squeak_api.database import (accounting_positions, billing_points,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
                                  examiners, faculties, lecture_alias, lectures,
-                                 order_document, orders, transactions, uploads,
-                                 users)
+                                 order_document, orders, payment_methods,
+                                 transactions, uploads, users)
 from squeak_api.document import (Document, DocumentType, Examiner, Faculty,
                                  Lecture, OralExam, WrittenExam)
 from squeak_api.error import UserError
@@ -74,6 +76,8 @@ REQUEST_0 = uuid.uuid4()
 REQUEST_1 = uuid.uuid4()
 ACC_POS_0 = uuid.uuid4()
 ACC_POS_1 = uuid.uuid4()
+PAY_METH_0 = uuid.uuid4()
+PAY_METH_1 = uuid.uuid4()
 BP_0 = uuid.uuid4()
 BP_1 = uuid.uuid4()
 ORDER_X = uuid.uuid4()
@@ -158,15 +162,40 @@ def setup_data():
         con.execute(
             accounting_positions.insert(),
             [
-                {"accounting_position_id": ACC_POS_0, "name": "A0"},
-                {"accounting_position_id": ACC_POS_1, "name": "A1"},
+                {
+                    "accounting_position_id": ACC_POS_0,
+                    "name": "A0",
+                    "data": {}
+                },
+                {
+                    "accounting_position_id": ACC_POS_1,
+                    "name": "A1",
+                    "data": {}
+                },
+            ],
+        )
+        con.execute(
+            payment_methods.insert(),
+            [
+                {
+                    "payment_method_id": PAY_METH_0,
+                    "name": "PAY0",
+                    "is_default": True,
+                    "data": {}
+                },
+                {
+                    "payment_method_id": PAY_METH_1,
+                    "name": "PAY1",
+                    "is_default": False,
+                    "data": {}
+                }
             ],
         )
         con.execute(
             transactions.insert(),
             [
-                create_transaction(ACC_POS_0),
-                create_transaction(ACC_POS_1),
+                create_transaction(ACC_POS_0, PAY_METH_0),
+                create_transaction(ACC_POS_1, PAY_METH_1),
             ],
         )
         con.execute(
@@ -553,9 +582,11 @@ async def test_gql_query():
             with database.connect() as con:
                 transaction = record_transaction(
                     con,
+                    DummyProvider({}).create_invoice(ACC_POS_1, PAY_METH_1),
                     Money(Decimal(1)),
                     TransactionType.EXAM_PRINTED,
                     ACC_POS_1,
+                    PAY_METH_1,
                     Actor(None),
                 )
                 con.commit()
