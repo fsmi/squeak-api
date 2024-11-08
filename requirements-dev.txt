@@ -17,6 +17,9 @@ urllib3==1.26.16
 httpx >= 0.23
 python-multipart >= 0.0.5
 
+# docs
+sphinx
+
 # further tools
 isort
 flake8
