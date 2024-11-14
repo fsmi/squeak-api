@@ -6,12 +6,10 @@ from contextlib import contextmanager
 import pikepdf
 import pytest
 from starlette.testclient import TestClient
-from strawberry.asgi import GraphQL
 from strawberry.asgi.test import GraphQLTestClient
-from strawberry.schema import Schema
 
 from squeak_api import cfg, database
-from squeak_api.context import GQLContext
+from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lecture_alias, lectures,
@@ -228,17 +226,14 @@ def _context() -> GQLContext:
     return context_with_permissions(all_permissions)
 
 
-class GraphQLWithContext(GraphQL):
-    def __init__(self, schema: Schema):
-        super().__init__(schema, graphql_ide=None)
-
-    async def get_context(self, request, response=None) -> GQLContext:
+class GQLTestApplication(GraphQLWithContext):
+    async def get_context(self, request, response) -> GQLContext:
         return _context()
 
 
 @pytest.fixture()
 def graphql_client():
-    application = GraphQLWithContext(schema)
+    application = GQLTestApplication(schema)
     yield GraphQLTestClient(TestClient(application))
 
 

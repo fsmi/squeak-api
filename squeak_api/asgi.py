@@ -11,12 +11,8 @@ from .schema import schema
 from .xsendfile import xsendfile_route
 
 initialize()
-gql = GraphQLWithContext(
-    schema,
-    # Strawberrys GraphiQL is implemented through an html file
-    # that loads external resources
-    graphql_ide=None,
-)
+
+gql = GraphQLWithContext(schema)
 
 # set up GraphQL at / and XSendfile at the configured routes
 routes = [Route('/', endpoint=gql)]

@@ -10,9 +10,9 @@ from typing import (TYPE_CHECKING, Any, Callable, Dict, List, Optional,
                     TypeVar, Union, overload)
 
 import strawberry
-from strawberry.field import StrawberryField
 from strawberry.permission import BasePermission, PermissionExtension
 from strawberry.types import Info
+from strawberry.types.field import StrawberryField
 
 from squeak_api.permission import Access, Permission
 
@@ -222,7 +222,7 @@ def _field_or_mutation(
 ) -> Any:
     """Provides the implementation for gql_field and gql_mutation."""
 
-    strawberry_decorator = strawberry.field
+    strawberry_decorator: VariadicCallable = strawberry.field
     if is_mutation:
         strawberry_decorator = strawberry.mutation
 

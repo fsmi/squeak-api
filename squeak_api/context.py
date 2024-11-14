@@ -8,6 +8,7 @@ from starlette.responses import Response
 from starlette.websockets import WebSocket
 from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
+from strawberry.schema import Schema
 
 from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint
@@ -174,9 +175,16 @@ class GraphQLWithContext(GraphQL[GQLContext, Any]):
     initialize our custom context for requests.
     """
 
+    def __init__(self, schema: Schema):
+        # Strawberrys GraphiQL is implemented through an html file
+        # that loads external resources
+        super().__init__(
+            schema=schema, graphql_ide=None, multipart_uploads_enabled=True
+        )
+
     async def get_context(
         self,
         request: Union[Request, WebSocket],
-        response: Optional[Response] = None,
+        response: Union[Response, WebSocket],
     ) -> GQLContext:
         return get_context_for_request(request)

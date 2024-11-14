@@ -9,12 +9,10 @@ from uuid import UUID
 import pikepdf
 import pytest
 from starlette.testclient import TestClient
-from strawberry.asgi import GraphQL
 from strawberry.asgi.test import GraphQLTestClient
-from strawberry.schema import Schema
 
 from squeak_api import cfg, database
-from squeak_api.context import GQLContext
+from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
                                  faculties, lectures, order_document, orders,
@@ -108,16 +106,13 @@ _upload_fields = """
 """
 
 
-class GraphQLWithContext(GraphQL):
-    def __init__(self, schema: Schema):
-        super().__init__(schema, graphql_ide=None)
-
-    async def get_context(self, request, response=None) -> GQLContext:
+class GQLTestApplication(GraphQLWithContext):
+    async def get_context(self, request, response) -> GQLContext:
         all_permissions = [p for p in Permission.__members__.values()]
         return context_with_permissions(all_permissions)
 
 
-application = GraphQLWithContext(schema)
+application = GQLTestApplication(schema)
 
 
 class UploadTestFileHandler(DefaultFileHandler):
