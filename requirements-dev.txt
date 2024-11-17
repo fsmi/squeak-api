@@ -23,5 +23,5 @@ sphinx
 # further tools
 isort
 flake8
-mypy
+mypy >= 1.4
 codespell
