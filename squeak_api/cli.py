@@ -530,7 +530,7 @@ def parse_cli_args() -> argparse.Namespace:
     sub = subparsers.add_parser(
         "check",
         help="perform integrity check",
-        description="Peforms different integrity checks, printing warnings "
+        description="Performs different integrity checks, printing warnings "
         "for non-critical issues and raising an error if a critical issue is "
         "found.\n"
         " - files where no associated document exists (warning)\n"
@@ -619,7 +619,7 @@ def parse_cli_args() -> argparse.Namespace:
         "periodic",
         help="combines actions that should be permformed periodically (check, "
         "cleanup)",
-        description="Intended for cronjobs. Prints a timestamp and peforms "
+        description="Intended for cronjobs. Prints a timestamp and performs "
         "'check' and 'cleanup-db'. If -f is used, 'cleanup-files' is also "
         "performed.",
     )

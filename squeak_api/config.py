@@ -301,7 +301,7 @@ class PricingConfig:
         currency = CurrencyConfig(
             s["currency-code"],
             s["currency-symbol"],
-            s.getint("currency-minor-digits"),
+            int(s["currency-minor-digits"]),
         )
         return cls(
             currency=currency,

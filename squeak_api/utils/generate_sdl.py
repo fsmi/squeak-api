@@ -143,7 +143,7 @@ def _assemble_type_definitions(in_filename: str, types: Dict[str, str]) -> str:
     is_gql_type = False
     with open(in_filename, "r") as in_file:
         for line in in_file:
-            # this is a bit wonky: it assumes the decorater uses only one line
+            # this is a bit wonky: it assumes the decorator uses only one line
             if line.strip().startswith("@gql") or line.strip().startswith(
                 "@strawberry"
             ):

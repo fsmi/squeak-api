@@ -107,7 +107,7 @@ class MetaPrimiveType(MetaType):
 
     def gql_format(self) -> str:
         val = self.gql_input_name
-        # GQL types are capitalzed
+        # GQL types are capitalized
         return f"{val[0].upper()}{val[1:]}"
 
 

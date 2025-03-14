@@ -760,7 +760,7 @@ class Mutation:
         Records an accounting correction, i.e. a correction of a previous
         incorrect transaction. Accounting corrections only relate to printing
         (not deposits or exams). Note that it should generally be preferred to
-        undo a transaction; accounting corections should only be used if this
+        undo a transaction; accounting corrections should only be used if this
         is not possible.
 
         Returns the new transaction or an according error.
