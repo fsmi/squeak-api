@@ -10,6 +10,7 @@ from typing import Any, Callable
 from urllib.parse import quote_plus
 
 import pytest
+import sqlalchemy
 
 from squeak_api import cfg, database
 from squeak_api.auth import User
@@ -151,7 +152,10 @@ def asgi_test_run(
             server.should_exit = True
             thread.join()
             if db_initialized:
-                test_db.drop_test_db(db_name)
+                try:
+                    test_db.drop_test_db(db_name)
+                except sqlalchemy.exc.OperationalError:
+                    pass
 
 
 def asgi_basic_test(session, url):
