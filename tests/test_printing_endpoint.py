@@ -575,11 +575,11 @@ async def test_undo_printing():
         "printing.printer_connection": printer,
     }), setup_tmpdir(), database.connect() as con:
         response = await print_query(
-                [DOCUMENT_0],
-                [[LECTURE_0]],
-                Money(Decimal("6")),
-                donation=Money(Decimal("0.9")),
-            )
+            [DOCUMENT_0],
+            [[LECTURE_0]],
+            Money(Decimal("6")),
+            donation=Money(Decimal("0.9")),
+        )
         transactions1 = response.data["printDocuments"]["transactions"]
         _check_transactions(
             con, Money(Decimal(6)), n_prints=1, n_deposits=1, n_donations=1

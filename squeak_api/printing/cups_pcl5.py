@@ -53,7 +53,7 @@ def _get_options(prefix: str, data: Dict[str, str]) -> Dict[str, str]:
 @contextmanager
 def _convert_pdf_to_pcl5(
     input: IO[bytes], duplex: bool
- ) -> Iterator[IO[bytes]]:
+) -> Iterator[IO[bytes]]:
     """
     Uses ghostscript to convert PDF input to PCL5. This is done via streams,
     using contextmanager so that we can check for errors afterwards.

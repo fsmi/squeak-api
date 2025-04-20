@@ -52,7 +52,7 @@ def setup_data():
             [
                 {"username": "user", "display_name": "Display User"},
                 {"username": "admin", "display_name": "Display Admin"},
-            ]
+            ],
         )
         con.commit()
 
@@ -228,13 +228,12 @@ def test_undo_basic():
             TransactionType.EXAM_PRINTED,
             ACC_POS_0,
             user,
-            "xyz"
+            "xyz",
         )
         result = undo_transaction(con, transaction.id, admin)
         assert (
             result.value == Money(Decimal(-1))
-            and result.transaction_type
-            == TransactionType.EXAM_PRINTED
+            and result.transaction_type == TransactionType.EXAM_PRINTED
             and result.associated_tag == "xyz"
             and result.is_undone is False
         )

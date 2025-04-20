@@ -570,7 +570,8 @@ def print_documents(
                     deposit_entries = [
                         BillingEntry.deposit(
                             price_per_deposit, lecture.display_name
-                        ) for lecture in lectures
+                        )
+                        for lecture in lectures
                     ]
                     entries = [exam_entry] + deposit_entries
                     if donation.value > 0:
