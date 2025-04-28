@@ -594,7 +594,7 @@ class AccountingConfig:
         s = cfg["accounting"]
         s_cr = get_config_sections("accounting::cash_register", cfg)
         cash_register = load_class_from_path(
-            s_cr["provider"], AbstractCashRegisterProvider, s)
+            s_cr["provider"], AbstractCashRegisterProvider, s_cr)
 
         return cls(
             reduced_tax=Decimal(s["reduced-tax"]),
