@@ -189,7 +189,9 @@ def _create_deposit_impl(
     )
 
 
-@possible_errors(error_codes=["DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"])
+@possible_errors(error_codes=[
+    "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED", "CASH_REGISTER_UNAVAILABLE"
+])
 def undo_transaction(
     context: GQLContext, transaction_id: TransactionId
 ) -> Transaction | GeneralError:
@@ -224,9 +226,10 @@ def undo_transaction(
             return map_error(e, transaction_errors)
 
 
-@possible_errors(
-    error_codes=["INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE"]
-)
+@possible_errors(error_codes=[
+    "INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "CASH_REGISTER_UNAVAILABLE"
+])
 def record_donation(
     context: GQLContext,
     amount: Money,
@@ -263,9 +266,10 @@ def record_donation(
             return map_error(e, transaction_errors)
 
 
-@possible_errors(
-    error_codes=["INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE"]
-)
+@possible_errors(error_codes=[
+    "INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "CASH_REGISTER_UNAVAILABLE"
+])
 def record_accounting_correction(
     context: GQLContext,
     amount: Money,
@@ -304,6 +308,7 @@ def record_accounting_correction(
 @possible_errors(error_codes=[
     "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
     "STRING_TOO_LARGE", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "CASH_REGISTER_UNAVAILABLE"
 ])
 def create_deposit(
     context: GQLContext,
@@ -389,7 +394,7 @@ def update_deposit(
 
 @possible_errors(error_codes=[
     "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
-    "PAYMENT_METHOD_NOT_AVAILABLE"
+    "PAYMENT_METHOD_NOT_AVAILABLE", "CASH_REGISTER_UNAVAILABLE"
 ])
 def return_deposit(
     context: GQLContext,
@@ -500,7 +505,8 @@ def return_deposit(
 
 
 @possible_errors(error_codes=[
-    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE"
+    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "CASH_REGISTER_UNAVAILABLE"
 ])
 def payout_reward(
     context: GQLContext,
@@ -592,7 +598,7 @@ def payout_reward(
     "EMPTY_TAG", "NO_DOCUMENT_PROVIDED", "NO_LECTURE_PROVIDED", "INVALID_ID",
     "DUPLICATE_ID", "STRING_TOO_LARGE", "ACCOUNTING_POSITION_NOT_AVAILABLE",
     "PAYMENT_METHOD_NOT_AVAILABLE", "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST",
-    "PRINTER_UNAVAILABLE"
+    "PRINTER_UNAVAILABLE", "CASH_REGISTER_UNAVAILABLE"
 ])
 def print_documents(
     context: GQLContext,
