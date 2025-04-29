@@ -76,7 +76,9 @@ def matching_clause(
 ) -> Optional[FilterClause]:
     """Takes care of correctly escaping the provided pattern."""
 
-    if pattern is not None:
+    if pattern == "":
+        return FilterClause(column != None)
+    elif pattern is not None:
         # use ~ as escape character
         escaped = (
             pattern.replace("~", "~~").replace("_", "~_").replace("%", "~%")
