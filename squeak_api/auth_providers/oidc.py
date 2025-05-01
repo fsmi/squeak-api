@@ -2,7 +2,7 @@ import logging
 from typing import Dict
 
 import jwt
-import requests
+import requests  # type: ignore[import]
 
 from squeak_api.auth import User
 from squeak_api.error import GeneralError, UserError
@@ -58,7 +58,8 @@ class OIDCAuthProvider(AuthProvider):
         try:
             resp = requests.post(url, data=data)
         except Exception as e:
-            logging.exception(f"OIDC: server error: {e}")  # log error with stack trace
+            # log error with stack trace
+            logging.exception(f"OIDC: server error: {e}")
             raise UserError(GeneralError("INTERNAL_AUTHENTICATION"))
 
         if resp.status_code != requests.codes.ok:

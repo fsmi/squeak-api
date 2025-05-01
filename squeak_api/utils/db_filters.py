@@ -77,7 +77,7 @@ def matching_clause(
     """Takes care of correctly escaping the provided pattern."""
 
     if pattern == "":
-        return FilterClause(column != None)
+        return FilterClause(column != None)  # noqa: E711
     elif pattern is not None:
         # use ~ as escape character
         escaped = (
