@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import logging
 from typing import Any, List, Optional
+from uuid import UUID
 
 from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
-from sqlalchemy import not_, select  # type: ignore[import]
+from sqlalchemy import Table, not_, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.file_uploads import Upload
@@ -17,9 +18,10 @@ from strawberry.types import Info
 
 from squeak_api import cfg, database
 from squeak_api.context import GQLContext
-from squeak_api.database import (examiners, insert_if_not_empty, lecture_alias,
-                                 lectures, order_document, orders,
-                                 update_if_not_empty)
+from squeak_api.database import (deposit_lecture, document_examiner,
+                                 document_lecture, examiners,
+                                 insert_if_not_empty, lecture_alias, lectures,
+                                 order_document, orders, update_if_not_empty)
 from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
                                  Examiner, ExaminerInput, ExaminerUpdateInput,
                                  Lecture, LectureInput, LectureUpdateInput)
@@ -45,6 +47,7 @@ update_examiner_errors = (
 )
 delete_examiner_errors = (InvalidIdError, GeneralError)
 validate_errors = (InvalidIdError,)
+merge_errors = (InvalidIdError, GeneralError)
 create_document_errors = (
     InvalidIdError,
     FileTooLargeError,
@@ -202,6 +205,63 @@ async def delete_lecture(
             })
 
 
+@possible_errors(error_codes=[
+    "INVALID_ID", "REVERSED_MERGE_PREFERABLE", "LECTURE_NOT_VALIDATED"
+])
+def merge_lectures(
+    primary_lecture_id: LectureId, secondary_lecture_id: LectureId, force: bool
+) -> Lecture | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            current_id = primary_lecture_id
+            primary = _read_lecture_from_db(connection, primary_lecture_id)
+            current_id = secondary_lecture_id
+            secondary = _read_lecture_from_db(connection, secondary_lecture_id)
+
+            if not force and not primary.validated and secondary.validated:
+                return GeneralError("REVERSED_MERGE_PREFERABLE")
+
+            # update documents
+            _merge_relation(
+                connection,
+                document_lecture,
+                updated_col="lecture_id",
+                referenced_col="document_id",
+                primary_id=primary_lecture_id,
+                secondary_id=secondary_lecture_id,
+            )
+            # update deposits
+            _merge_relation(
+                connection,
+                deposit_lecture,
+                updated_col="lecture_id",
+                referenced_col="deposit_id",
+                primary_id=primary_lecture_id,
+                secondary_id=secondary_lecture_id,
+            )
+            # update aliases
+            connection.execute(lecture_alias.insert().values(
+                lecture_id=primary_lecture_id, alias=secondary.display_name
+            ))
+            connection.execute(
+                lecture_alias.update()
+                .where(lecture_alias.c.lecture_id == secondary_lecture_id)
+                .values(lecture_id=primary_lecture_id)
+            )
+            # finally, delete the secondary lecture
+            connection.execute(lectures.delete().where(
+                lectures.c.lecture_id == secondary_lecture_id
+            ))
+
+            connection.commit()
+            return primary
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.LECTURE, current_id)
+            return map_error(e, merge_errors, {NoResultFound: invalid_id})
+
+
 @possible_errors(
     error_codes=["EMPTY_NAME", "STRING_TOO_LARGE", "DUPLICATE_NAME"]
 )
@@ -304,6 +364,59 @@ async def delete_examiner(
                 NoResultFound: invalid_id,
                 ForeignKeyViolation: GeneralError("EXAMINER_STILL_REFERENCED"),
             })
+
+
+@possible_errors(error_codes=[
+    "INVALID_ID", "REVERSED_MERGE_PREFERABLE", "EXAMINER_NOT_VALIDATED"
+])
+def merge_examiners(
+    primary_examiner_id: ExaminerId,
+    secondary_examiner_id: ExaminerId,
+    force: bool,
+) -> Examiner | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        try:
+            current_id = primary_examiner_id
+            primary = _read_examiner_from_db(connection, primary_examiner_id)
+            current_id = secondary_examiner_id
+            secondary = _read_examiner_from_db(
+                connection, secondary_examiner_id
+            )
+
+            has_primary_prename = primary.prename is not None
+            has_primary_institute = primary.institute is not None
+            has_secondary_prename = secondary.prename is not None
+            has_secondary_institute = secondary.institute is not None
+            if not force and (
+                (not primary.validated and secondary.validated) or
+                (not has_primary_prename and has_secondary_prename) or (
+                    has_primary_prename == has_secondary_prename and
+                    not has_primary_institute and has_secondary_institute
+                )
+            ):
+                return GeneralError("REVERSED_MERGE_PREFERABLE")
+
+            # update documents
+            _merge_relation(
+                connection,
+                document_examiner,
+                updated_col="examiner_id",
+                referenced_col="document_id",
+                primary_id=primary_examiner_id,
+                secondary_id=secondary_examiner_id,
+            )
+            # delete the secondary examiner
+            connection.execute(examiners.delete().where(
+                examiners.c.examiner_id == secondary_examiner_id
+            ))
+
+            connection.commit()
+            return primary
+
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAMINER, current_id)
+            return map_error(e, merge_errors, {NoResultFound: invalid_id})
 
 
 @possible_errors(error_codes=[
@@ -472,3 +585,28 @@ def _read_examiner_from_db(
         .where(examiners.c.examiner_id == examiner_id)
     )
     return Examiner.from_db(connection.execute(stmt).one())
+
+
+def _merge_relation(
+    connection: Connection,
+    table: Table,
+    updated_col: str,
+    referenced_col: str,
+    primary_id: UUID,
+    secondary_id: UUID,
+) -> None:
+    # first we need to delete duplicates
+    connection.execute(table.delete().where(
+        table.c[updated_col] == secondary_id,
+        table.c[referenced_col].in_(
+            select(table.c[referenced_col])
+            .select_from(table)
+            .where(table.c[updated_col] == primary_id)
+        )
+    ))
+    # then update the remaining entries
+    connection.execute(
+        table.update()
+        .where(table.c[updated_col] == secondary_id)
+        .values({updated_col: primary_id})
+    )

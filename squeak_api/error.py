@@ -367,6 +367,14 @@ define_error(
     "Tried to make a document public which has an unvalidated lecture.",
 )
 define_error(
+    "REVERSED_MERGE_PREFERABLE",
+    GeneralError,
+    "Tried to merge lectures/examiners, but merging in the reverse direction "
+    "seems preferable. Probably because the target is not validated or "
+    "because it has less data (e.g. examiner prename).",
+    client_notes='Use the "force" option to perform the merge despite this.'
+)
+define_error(
     "INVALID_DOCUMENT_DATA",
     GeneralError,
     "The data for the document does not match the document type ",

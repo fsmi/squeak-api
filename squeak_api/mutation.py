@@ -47,6 +47,10 @@ DeleteLectureResult: Any = Annotated[
     Union[Lecture, *core_data.delete_lecture_errors],
     strawberry.union("DeleteLectureResult"),
 ]
+MergeLecturesResult: Any = Annotated[
+    Union[Lecture, *core_data.merge_errors],
+    strawberry.union("MergeLecturesResult"),
+]
 CreateExaminerResult: Any = Annotated[
     Union[Examiner, *core_data.create_examiner_errors],
     strawberry.union("CreateExaminerResult"),
@@ -62,6 +66,10 @@ ValidateExaminer: Any = Annotated[
 DeleteExaminerResult: Any = Annotated[
     Union[Examiner, *core_data.delete_examiner_errors],
     strawberry.union("DeleteExaminerResult"),
+]
+MergeExaminersResult: Any = Annotated[
+    Union[Examiner, *core_data.merge_errors],
+    strawberry.union("MergeExaminersResult"),
 ]
 CreateDocumentResult: Any = Annotated[
     Union[WrittenExam, OralExam, *core_data.create_document_errors],
@@ -279,6 +287,29 @@ class Mutation:
         """
         return await core_data.delete_lecture(info, lecture_id)
 
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.merge_lectures)
+    def merge_lectures(
+        self,
+        primary_lecture_id: LectureId,
+        secondary_lecture_id: LectureId,
+        force: bool = False,
+    ) -> MergeLecturesResult:
+        """
+        Merges two existing lectures with the specified ids (including
+        aliases). This deletes the secondary lecture and adds all related
+        aliases, documents and deposits to the primary lecture.
+
+        Returns REVERSED_MERGE_PREFERABLE if merging in reverse direction
+        seems clearly preferable, as only the primary lecture is validated.
+        The `force` option  can be used to ignore this.
+
+        Returns the merged lecture or an according error.
+        """
+        return core_data.merge_lectures(
+            primary_lecture_id, secondary_lecture_id, force
+        )
+
     @gql_mutation(perm=Permission.CREATE_UNVALIDATED_DATA,
                   impl=core_data.create_examiner)
     def create_unvalidated_examiner(
@@ -354,6 +385,30 @@ class Mutation:
         Returns the deleted examiner or an according error.
         """
         return await core_data.delete_examiner(info, examiner_id)
+
+    @gql_mutation(perm=Permission.UPDATE_DATA,
+                  impl=core_data.merge_examiners)
+    def merge_examiners(
+        self,
+        primary_examiner_id: ExaminerId,
+        secondary_examiner_id: ExaminerId,
+        force: bool = False,
+    ) -> MergeExaminersResult:
+        """
+        Merges two existing examiners with the specified ids. This deletes the
+        secondary examiner and adds all related documents to the primary
+        examiner.
+
+        Returns REVERSED_MERGE_PREFERABLE if merging in reverse direction
+        seems clearly preferable (if only the primary examiner is validated,
+        or if the primary examiner has additional data such as a prename).
+        The `force` option  can be used to ignore this.
+
+        Returns the merged examiner or an according error.
+        """
+        return core_data.merge_examiners(
+            primary_examiner_id, secondary_examiner_id, force
+        )
 
     @gql_mutation(perm=Permission.CREATE_DATA,
                   impl=core_data.create_document)
