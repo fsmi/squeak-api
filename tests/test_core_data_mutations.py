@@ -157,6 +157,7 @@ def _document_fields(resolve_lecture_fields=False):
                 ... on MetadataList {{ values {{ json }} }}
                 json
             }}
+            type
         }}
     """
 
@@ -1140,6 +1141,7 @@ async def test_create_document_metadata(graphql_client):
         assert result["metadata"][0] == {
             "key": "key1",
             "value": {"string": "testval", "json": '"testval"'},
+            "type": "String",
         }
         assert not _file_exists(result["id"])
 
@@ -1155,10 +1157,12 @@ async def test_create_document_metadata(graphql_client):
         assert {
             "key": "key1",
             "value": {"string": "testval", "json": '"testval"'},
+            "type": "String",
         } in result["metadata"]
         assert {
             "key": "key2",
             "value": {"semester": "WS 2022", "json": '"WS 2022"'},
+            "type": "Semester",
         } in result["metadata"]
         assert _file_exists(result["id"], ORIGINAL, pages=1)
         assert _file_exists(result["id"], pages=2)
@@ -1247,6 +1251,7 @@ async def test_create_document_metadata(graphql_client):
             assert result["metadata"][0] == {
                 "key": "key1",
                 "value": {"int": 0, "json": "0"},
+                "type": "Int",
             }
             assert _file_exists(result["id"], pages=2)
 
@@ -1503,13 +1508,17 @@ async def test_update_document_data_metadata():
         result = response.data["updateDocumentData"]
         assert result["type"] == "ORAL_EXAM"
         assert result["metadata"][0] == {
-            "key": "key1", "value": {"string": "x", "json": '"x"'}
+            "key": "key1",
+            "value": {"string": "x", "json": '"x"'},
+            "type": "String",
         }
 
         response = await _update_document_data_query(DOCUMENT_1)
         result = response.data["updateDocumentData"]
         assert result["metadata"][0] == {
-            "key": "key1", "value": {"string": "x", "json": '"x"'}
+            "key": "key1",
+            "value": {"string": "x", "json": '"x"'},
+            "type": "String",
         }
 
         response = await _update_document_data_query(
@@ -1517,27 +1526,16 @@ async def test_update_document_data_metadata():
         )
         result = response.data["updateDocumentData"]
         assert result["type"] == "ORAL_EXAM"
-        assert len(result["metadata"][0]) == 2
+        assert len(result["metadata"]) == 2
         assert {
-            "key": "key1", "value": {"string": "x", "json": '"x"'}
+            "key": "key1",
+            "value": {"string": "x", "json": '"x"'},
+            "type": "String",
         } in result["metadata"]
         assert {
-            "key": "key2", "value": {"int": 0, "json": "0"}
-        } in result["metadata"]
-
-        response = await _update_document_data_query(
-            DOCUMENT_1, type="WRITTEN_EXAM",
-            metadata='[{key: "key0", value: {boolean: true} }]',
-            written_exam_data="{solutionType: NONE}",
-        )
-        result = response.data["updateDocumentData"]
-        assert result["type"] == "WRITTEN_EXAM"
-        assert len(result["metadata"][0]) == 2
-        assert {
-            "key": "key0", "value": {"boolean": True, "json": "true"}
-        } in result["metadata"]
-        assert {
-            "key": "key2", "value": {"int": 0, "json": "0"}
+            "key": "key2",
+            "value": {"int": 0, "json": "0"},
+            "type": "Int",
         } in result["metadata"]
 
         response = await _update_document_data_query(
@@ -1547,12 +1545,35 @@ async def test_update_document_data_metadata():
         )
         result = response.data["updateDocumentData"]
         assert result["type"] == "WRITTEN_EXAM"
-        assert len(result["metadata"][0]) == 2
+        assert len(result["metadata"]) == 2
         assert {
-            "key": "key0", "value": {"boolean": True, "json": "true"}
+            "key": "key0",
+            "value": {"boolean": True, "json": "true"},
+            "type": "Boolean",
         } in result["metadata"]
         assert {
-            "key": "key2", "value": {"int": 0, "json": "0"}
+            "key": "key2",
+            "value": {"int": 0, "json": "0"},
+            "type": "Int",
+        } in result["metadata"]
+
+        response = await _update_document_data_query(
+            DOCUMENT_1, type="WRITTEN_EXAM",
+            metadata='[{key: "key0", value: {boolean: true} }]',
+            written_exam_data="{solutionType: NONE}",
+        )
+        result = response.data["updateDocumentData"]
+        assert result["type"] == "WRITTEN_EXAM"
+        assert len(result["metadata"]) == 2
+        assert {
+            "key": "key0",
+            "value": {"boolean": True, "json": "true"},
+            "type": "Boolean",
+        } in result["metadata"]
+        assert {
+            "key": "key2",
+            "value": {"int": 0, "json": "0"},
+            "type": "Int",
         } in result["metadata"]
 
         response = await _update_document_data_query(
@@ -1561,7 +1582,9 @@ async def test_update_document_data_metadata():
         )
         result = response.data["updateDocumentData"]
         assert result["metadata"][0] == {
-            "key": "key0", "value": {"boolean": False, "json": "false"}
+            "key": "key0",
+            "value": {"boolean": False, "json": "false"},
+            "type": "Boolean",
         }
 
         response = await _update_document_data_query(
@@ -1571,7 +1594,9 @@ async def test_update_document_data_metadata():
         result = response.data["updateDocumentData"]
         assert result["type"] == "ORAL_EXAM"
         assert result["metadata"][0] == {
-            "key": "key1", "value": {"string": "x", "json": '"x"'}
+            "key": "key1",
+            "value": {"string": "x", "json": '"x"'},
+            "type": "String",
         }
 
         # preserve metadata when changing the type
@@ -1581,7 +1606,9 @@ async def test_update_document_data_metadata():
         )
         result = response.data["updateDocumentData"]
         assert result["metadata"][0] == {
-            "key": "key0", "value": {"boolean": False, "json": "false"}
+            "key": "key0",
+            "value": {"boolean": False, "json": "false"},
+            "type": "Boolean",
         }
 
         with override_config("documents.metadata_opt_out_allowed", True):
@@ -1846,6 +1873,7 @@ def test_update_document_file(graphql_client):
             assert result["metadata"][0] == {
                 "key": "key1",
                 "value": {"string": "testval", "json": '"testval"'},
+                "type": "String",
             }
             assert _file_exists(doc_id, pages=2)
 
@@ -1855,6 +1883,7 @@ def test_update_document_file(graphql_client):
             assert result["metadata"][0] == {
                 "key": "key1",
                 "value": {"string": "testval", "json": '"testval"'},
+                "type": "String",
             }
             assert _file_exists(result["id"], pages=3)
 
@@ -1864,6 +1893,7 @@ def test_update_document_file(graphql_client):
             assert result["metadata"][0] == {
                 "key": "key1",
                 "value": {"string": "testval", "json": '"testval"'},
+                "type": "String",
             }
             assert not _file_exists(result["id"])
 

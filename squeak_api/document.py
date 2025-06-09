@@ -62,7 +62,10 @@ class Document:
 
     id: DocumentId
 
-    @gql_field
+    @gql_field(name="type")
+    def type_gql(self) -> DocumentType:
+        return self.type()
+
     @abstractmethod
     def type(self) -> DocumentType:
         pass
@@ -155,7 +158,13 @@ class Document:
 
         Note: It is possible that legacy documents have no metadata at all.
         """
-        return [MetadataPair(key, val) for key, val in self.metadata.items()]
+        from . import cfg
+
+        metadata_def = cfg.documents.metadata_definition(self.type())
+        return [
+            MetadataPair(key, val, metadata_def[key].type.gql_format())
+            for key, val in self.metadata.items()
+        ]
 
     @gql_field
     async def validated(self, info: Info[GQLContext, Any]) -> bool:
@@ -1006,7 +1015,6 @@ class WrittenExam(Document):
     written_type: WrittenExamType
     solution: SolutionType
 
-    @gql_field
     def type(self) -> DocumentType:
         return DocumentType.from_written_type(self.written_type)
 
@@ -1124,7 +1132,6 @@ class OralExam(Document):
     Usually, this is a transcript written from memory by a student.
     """
 
-    @gql_field
     def type(self) -> DocumentType:
         return DocumentType.from_oral_type(self.oral_type)
 

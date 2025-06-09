@@ -219,10 +219,12 @@ class MetaDefinition:
 class MetadataPair:
     key: str
     value: Metadata
+    type: str
 
-    def __init__(self, key: str, value: Metadata) -> None:
+    def __init__(self, key: str, value: Metadata, type: str) -> None:
         self.key = key
         self.value = value
+        self.type = type
 
 
 @gql_interface
