@@ -864,7 +864,7 @@ class RewardTestPolicy(NoRewards):
     def reward_available(self, connection, upload_ids):
         return [u_id != UPLOAD_2 for u_id in upload_ids]
 
-    def reward_value(self, connection, upload_id):
+    def reward_value(self, upload_id):
         if upload_id == UPLOAD_0:
             return Money(Decimal(1))
         return Money(Decimal(2))

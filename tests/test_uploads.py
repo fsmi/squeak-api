@@ -3,6 +3,7 @@ import os
 import shutil
 import uuid
 from contextlib import contextmanager
+from decimal import Decimal
 from importlib import resources
 from uuid import UUID
 
@@ -26,6 +27,7 @@ from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import UploadState, UploadStateInput
 from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
+from squeak_api.scalars import Money
 from tests.test_asgi import tempdir
 from tests.test_db import (create_deposit, create_document, create_examiner,
                            create_lecture, create_order, create_upload,
@@ -71,6 +73,7 @@ _upload_fields = """
     state
     depositAvailable
     rewardAvailable
+    rewardValue
     assignedUser {
         username
         displayName
@@ -145,6 +148,9 @@ def _file_exists(document_id=None, suffix=PROCESSED, pages=None) -> bool:
 class RewardAvailablePolicy(NoRewards):
     def reward_available(self, connection, upload_ids):
         return [True for _ in upload_ids]
+
+    def reward_value(self, upload_id):
+        return Money(Decimal(1))
 
 
 class MetadataTestHandler(MetadataHandler):
@@ -1226,6 +1232,7 @@ def test_update_upload_state(graphql_client):
         assert result["state"] == "APPROVED"
         assert result["depositAvailable"]
         assert result["rewardAvailable"]
+        assert result["rewardValue"] == Money(Decimal(1)).serialize()
         assert result["document"]["public"]
 
         response = update_state_query(

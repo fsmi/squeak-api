@@ -31,7 +31,5 @@ class NoRewards(UploadRewardPolicy):
             uploads_unified.c.upload_id
         ).select_from(uploads_unified).where(False)
 
-    def reward_value(
-        self, connection: Connection, upload_id: UploadId
-    ) -> Money:
+    def reward_value(self, upload_id: UploadId) -> Money:
         raise ValueError("There are no rewards available!")  # pragma: no cover

@@ -390,6 +390,11 @@ class DocumentUpload(Task):
             return False
 
     @gql_field
+    def reward_value(self) -> Money:
+        from . import cfg
+        return cfg.rewards.reward_policy.reward_value(self.id)
+
+    @gql_field
     async def deposit(self, info: Info[GQLContext, Any]) -> Optional[Deposit]:
         """
         The associated deposit, or null if none is specified.

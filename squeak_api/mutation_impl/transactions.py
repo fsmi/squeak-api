@@ -563,7 +563,7 @@ def payout_reward(
             connection.execute(stmt)
 
             value = cfg.rewards.reward_policy.reward_value(
-                connection, upload_id
+                upload_id
             ).inversed()
             lecture_list = _get_associated_lectures(
                 connection, upload_lecture, "upload_id", [upload_id]

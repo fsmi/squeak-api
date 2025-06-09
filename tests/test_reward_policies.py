@@ -277,6 +277,6 @@ async def test_reward_filter():
 
 @pytest.mark.asyncio
 async def test_reward_value():
-    with setup_config(1), database.connect() as conn:
-        value = cfg.rewards.reward_policy.reward_value(conn, UPLOAD_0)
+    with setup_config(1):
+        value = cfg.rewards.reward_policy.reward_value(UPLOAD_0)
         assert value == Money(Decimal(1))

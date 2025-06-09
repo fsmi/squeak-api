@@ -69,12 +69,11 @@ class UploadRewardPolicy(ABC):
         return select()
 
     @abstractmethod
-    def reward_value(
-        self, connection: Connection, upload_id: UploadId
-    ) -> Money:
+    def reward_value(self, upload_id: UploadId) -> Money:
         """
         The value of the reward for a specific upload. Should remain
         consistent from the creation of the upload until the payout of the
         reward.
         """
+        # Note: more complex policies for reward values are not yet supported
         pass

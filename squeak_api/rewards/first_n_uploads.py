@@ -189,7 +189,5 @@ class FirstNUploads(UploadRewardPolicy):
         )
         return stmt
 
-    def reward_value(
-        self, connection: Connection, upload_id: UploadId
-    ) -> Money:
+    def reward_value(self, upload_id: UploadId) -> Money:
         return self.value
