@@ -287,6 +287,10 @@ def test_document_type_conversion():
         == DocumentType.WRITTEN_EXAM
     )
     assert (
+        DocumentType.from_written_type(WrittenExamType.TRANSCRIPT)
+        == DocumentType.WRITTEN_TRANSCRIPT
+    )
+    assert (
         DocumentType.from_written_type(WrittenExamType.MOCK)
         == DocumentType.WRITTEN_MOCK
     )

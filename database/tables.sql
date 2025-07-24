@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	CONSTRAINT semester_format CHECK (semester SIMILAR TO '[0-9]{4}(W|S)S'),
 	CONSTRAINT public_requires_file CHECK ((num_pages > 0) OR published_on IS NULL),
 	CONSTRAINT valid_document CHECK (
-		(document_type IN ('written', 'written_mock') AND
+		(document_type IN ('written', 'written_transcript', 'written_mock') AND
 			(data ? 'solution' AND data->'solution' IN ('official', 'unofficial', 'none'))
 		) OR
 		(document_type IN ('oral', 'oral_reexam') AND NOT data ? 'solution')

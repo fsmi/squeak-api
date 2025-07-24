@@ -1003,13 +1003,14 @@ def test_create_document_basic(graphql_client):
 
         response = _create_document_query(
             graphql_client, [LECTURE_0], [EXAMINER_0],
-            type="WRITTEN_EXAM",
+            type="WRITTEN_TRANSCRIPT",
             public=True, downloadable=True,
             public_comment="public", internal_comment="internal",
             written_exam_data="{solutionType: NONE}"
         )
+        print(response)
         result = response.data["createDocument"]
-        assert result["type"] == "WRITTEN_EXAM"
+        assert result["type"] == "WRITTEN_TRANSCRIPT"
         assert result["public"] is True
         assert result["downloadable"] is True
         assert result["numPages"] == 1

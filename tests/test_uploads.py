@@ -429,12 +429,12 @@ def test_upload_basic(graphql_client):
             graphql_client,
             [LECTURE_1],
             [EXAMINER_1],
-            type="WRITTEN_EXAM",
+            type="WRITTEN_TRANSCRIPT",
             written_exam_data="{solutionType: OFFICIAL}",
         )
         result = response.data["createUploadForTag"]
         assert result["tag"] == "abc"
-        assert result["document"]["type"] == "WRITTEN_EXAM"
+        assert result["document"]["type"] == "WRITTEN_TRANSCRIPT"
         assert _file_exists(result["document"]["id"])
         assert _file_exists(result["document"]["id"], ORIGINAL)
 

@@ -291,13 +291,17 @@ def test_rating_values():
 def test_document_type_values():
     db_string_to_enum = {
         "written": WrittenExamType.EXAM,
+        "written_transcript": WrittenExamType.TRANSCRIPT,
         "written_mock": WrittenExamType.MOCK,
         "oral": OralExamType.EXAM,
         "oral_reexam": OralExamType.REEXAM,
     }
-    written = ["written", "written_mock"]
+    written = ["written", "written_transcript", "written_mock"]
 
-    for (val,) in _possible_enum_vals("document_type"):
+    values = {val for (val,) in _possible_enum_vals("document_type")}
+    assert values == set(db_string_to_enum.keys())
+
+    for val in values:
         if val in written:
             assert WrittenExamType.from_db_str(val) == db_string_to_enum[val]
         else:
@@ -375,6 +379,7 @@ def test_order_state_values():
 def test_document_type_combined_values():
     db_string_to_enum = {
         "written": DocumentType.WRITTEN_EXAM,
+        "written_transcript": DocumentType.WRITTEN_TRANSCRIPT,
         "written_mock": DocumentType.WRITTEN_MOCK,
         "oral": DocumentType.ORAL_EXAM,
         "oral_reexam": DocumentType.ORAL_REEXAM,

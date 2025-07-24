@@ -283,11 +283,10 @@ def document_from_db_values(
     if published_on:
         published_on_val = published_on.date()
     rating_val = Rating.from_db_str(rating)
-    metadata = metadata_from_db(
-        id, DocumentType.from_db_str(document_type), data
-    )
+    type = DocumentType.from_db_str(document_type)
+    metadata = metadata_from_db(id, type, data)
 
-    if document_type in ["written", "written_mock"]:
+    if type.is_written():
         return WrittenExam(
             DocumentId(id),
             date,
@@ -305,7 +304,7 @@ def document_from_db_values(
             SolutionType.from_db_str(data["solution"]),
         )
     else:
-        assert document_type in ["oral", "oral_reexam"]
+        assert type in [DocumentType.ORAL_EXAM, DocumentType.ORAL_REEXAM]
         return OralExam(
             DocumentId(id),
             date,
@@ -633,6 +632,7 @@ class DocumentType(Enum):
     """Union of possible values of WrittenExamType and OralExamType."""
 
     WRITTEN_EXAM = "WRITTEN_EXAM"
+    WRITTEN_TRANSCRIPT = "WRITTEN_TRANSCRIPT"
     WRITTEN_MOCK = "WRITTEN_MOCK"
     ORAL_EXAM = "ORAL_EXAM"
     ORAL_REEXAM = "ORAL_REEXAM"
@@ -640,6 +640,7 @@ class DocumentType(Enum):
     def is_written(self) -> bool:
         return (
             self == DocumentType.WRITTEN_EXAM
+            or self == DocumentType.WRITTEN_TRANSCRIPT
             or self == DocumentType.WRITTEN_MOCK
         )
 
@@ -647,6 +648,8 @@ class DocumentType(Enum):
     def from_written_type(type: WrittenExamType) -> DocumentType:
         if type == WrittenExamType.EXAM:
             return DocumentType.WRITTEN_EXAM
+        elif type == WrittenExamType.TRANSCRIPT:
+            return DocumentType.WRITTEN_TRANSCRIPT
         else:
             assert type == WrittenExamType.MOCK
             return DocumentType.WRITTEN_MOCK
@@ -663,6 +666,8 @@ class DocumentType(Enum):
     def from_db_str(val: str) -> DocumentType:
         if val == "written":
             return DocumentType.WRITTEN_EXAM
+        elif val == "written_transcript":
+            return DocumentType.WRITTEN_TRANSCRIPT
         elif val == "written_mock":
             return DocumentType.WRITTEN_MOCK
         elif val == "oral":
@@ -675,6 +680,8 @@ class DocumentType(Enum):
     def to_db_str(self) -> str:
         if self == DocumentType.WRITTEN_EXAM:
             return "written"
+        elif self == DocumentType.WRITTEN_TRANSCRIPT:
+            return "written_transcript"
         elif self == DocumentType.WRITTEN_MOCK:
             return "written_mock"
         elif self == DocumentType.ORAL_EXAM:
@@ -1076,12 +1083,15 @@ class WrittenExam(Document):
 @gql_enum
 class WrittenExamType(Enum):
     EXAM = "EXAM"
+    TRANSCRIPT = "TRANSCRIPT"
     MOCK = "MOCK"
 
     @staticmethod
     def from_db_str(val: str) -> WrittenExamType:
         if val == "written":
             return WrittenExamType.EXAM
+        elif val == "written_transcript":
+            return WrittenExamType.TRANSCRIPT
         elif val == "written_mock":
             return WrittenExamType.MOCK
         else:
@@ -1090,6 +1100,8 @@ class WrittenExamType(Enum):
     def to_db_str(self) -> str:
         if self == WrittenExamType.EXAM:
             return "written"
+        elif self == WrittenExamType.TRANSCRIPT:
+            return "written_transcript"
         else:
             assert self == WrittenExamType.MOCK
             return "written_mock"
