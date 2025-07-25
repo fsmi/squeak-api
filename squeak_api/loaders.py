@@ -177,6 +177,7 @@ async def _load_associated_document(
                 documents.c.document_id,
                 documents.c.exam_date,
                 documents.c.semester,
+                documents.c.language,
                 documents.c.public_comment,
                 documents.c.internal_comment,
                 documents.c.document_type,
@@ -200,12 +201,12 @@ async def _load_associated_document(
 
         mapping = {}
         for (
-            u_id, d_id, date, semester, p_comm, i_comm, d_type, f_exists,
-            n_pages, p_on, downloadable, rating, l_updated, data
+            u_id, d_id, date, semester, language, p_comm, i_comm, d_type,
+            f_exists, n_pages, p_on, downloadable, rating, l_updated, data
         ) in result:
             mapping[u_id] = document_from_db_values(
-                d_id, date, semester, p_comm, i_comm, d_type, f_exists,
-                n_pages, p_on, downloadable, rating, l_updated, data
+                d_id, date, semester, language, p_comm, i_comm, d_type,
+                f_exists, n_pages, p_on, downloadable, rating, l_updated, data
             )
 
     return [mapping[id] for id in keys]
@@ -277,6 +278,7 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
                 func.array_agg(documents.c.document_id),
                 func.array_agg(documents.c.exam_date),
                 func.array_agg(documents.c.semester),
+                func.array_agg(documents.c.language),
                 func.array_agg(documents.c.public_comment),
                 func.array_agg(documents.c.internal_comment),
                 func.array_agg(documents.c.document_type),
@@ -303,23 +305,26 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
 
         mapping = {}
         for (
-            o_id, id_list, date_list, semester_list, public_comment_list,
-            internal_comment_list, document_type_list, file_list,
-            num_pages_list, published_on_list, downloadable_list,
+            o_id, id_list, date_list, semester_list, language_list,
+            public_comment_list, internal_comment_list, document_type_list,
+            file_list, num_pages_list, published_on_list, downloadable_list,
             rating_list, last_updated_list, data_list
         ) in result:
             mapping[o_id] = [
                 document_from_db_values(
-                    id, date, semester, p_comm, i_comm, d_type, f_exists,
-                    n_pages, p_on, downloadable, rating, l_updated, data
+                    id, date, semester, language, p_comm, i_comm, d_type,
+                    f_exists, n_pages, p_on, downloadable, rating, l_updated,
+                    data
                 )
-                for id, (date, semester, p_comm, i_comm, d_type, f_exists,
-                         n_pages, p_on, downloadable, rating, l_updated, data)
+                for id, (date, semester, language, p_comm, i_comm, d_type,
+                         f_exists, n_pages, p_on, downloadable, rating,
+                         l_updated, data)
                 in _into_tuples(
-                    id_list, date_list, semester_list, public_comment_list,
-                    internal_comment_list, document_type_list, file_list,
-                    num_pages_list, published_on_list, downloadable_list,
-                    rating_list, last_updated_list, data_list
+                    id_list, date_list, semester_list, language_list,
+                    public_comment_list, internal_comment_list,
+                    document_type_list, file_list, num_pages_list,
+                    published_on_list, downloadable_list, rating_list,
+                    last_updated_list, data_list
                 )
             ]
 

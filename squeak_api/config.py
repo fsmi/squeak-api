@@ -21,9 +21,9 @@ from .frontpage import FrontpageGenerator
 from .permission import Permission
 from .printing import PrinterConnection
 from .rewards import UploadRewardPolicy
-from .scalars import Money
+from .scalars import Language, Money
 from .utils.general import (bool_from_str, check_value_non_empty,
-                            str_to_enum_list)
+                            str_to_enum_list, str_to_list)
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 from .utils.typing import AnyPath
 
@@ -421,6 +421,9 @@ class PriceConfig:
 
 @gql_type
 class DocumentsConfig:
+    allowed_languages: List[Language] = gql_field(
+        """Languages that are allowed for documents."""
+    )
     allowed_upload_types: List[DocumentType] = gql_field(
         """Document types that are allowed for uploads."""
     )
@@ -458,6 +461,7 @@ class DocumentsConfig:
 
     def __init__(
         self,
+        allowed_languages: List[Language],
         allowed_upload_types: List[DocumentType],
         allowed_exam_request_types: List[DocumentType],
         metadata_opt_out_allowed: bool,
@@ -467,6 +471,7 @@ class DocumentsConfig:
         metadata_value_max_size: int,
     ):
         check_value_non_empty(metadata_prefix, "documents", "metadata-prefix")
+        self.allowed_languages = allowed_languages
         self.allowed_upload_types = allowed_upload_types
         self.allowed_exam_request_types = allowed_exam_request_types
         self.metadata_opt_out_allowed = metadata_opt_out_allowed
@@ -517,6 +522,19 @@ class DocumentsConfig:
     @staticmethod
     def _parse(cfg: ConfigParser) -> DocumentsConfig:
         s = cfg["documents"]
+        allowed_languages = str_to_list(
+            s["allowed-languages"],
+            error_msg='[documents] allowed-languagess must have the format '
+            '["en", "de", ...]'
+        )
+        for lang in allowed_languages:
+            normalized = Language.normalize(lang)
+            if normalized != lang:
+                raise ValueError(
+                    f"Language tag \"{lang}\" is not normalized, "
+                    f"please use \"{normalized}\" instead"
+                )
+
         allowed_upload_types = str_to_enum_list(
             s["allowed-upload-types"], DocumentType,
             error_msg='[documents] allowed-upload-types must have the format '
@@ -531,6 +549,7 @@ class DocumentsConfig:
             s["metadata-handler"], MetadataHandler, s
         )
         return DocumentsConfig(
+            [Language(lang) for lang in allowed_languages],
             allowed_upload_types,
             allowed_exam_request_types,
             bool_from_str(

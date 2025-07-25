@@ -242,6 +242,7 @@ def _create_upload(
     lectures,
     type="ORAL_EXAM",
     written_exam_data=None,
+    language="de",
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     written_exam_data_str = ""
@@ -256,7 +257,8 @@ def _create_upload(
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: ["{EXAMINER_0}"],
-                {written_exam_data_str}
+                {written_exam_data_str},
+                language: "{language}"
             }}, file: $file) {{
                 ... on DocumentUpload {{ rewardAvailable }}
                 ... on Error {{ errorCode }}

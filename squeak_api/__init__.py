@@ -18,16 +18,16 @@ from .document import (Document, Examiner, Faculty, Lecture, OralExam,
 from .order import (Deposit, DepositCursor, DocumentUpload, Order, OrderCursor,
                     OrderState, RequestState, UploadCursor, UploadState)
 from .scalars import (Cursor, CursorKind, DepositId, DocumentId, ExaminerId,
-                      FacultyId, LectureId, Money, OrderId, RequestId,
-                      Semester, SemesterKind, UploadId, Url)
+                      FacultyId, Language, LectureId, Money, OrderId,
+                      RequestId, Semester, SemesterKind, UploadId, Url)
 
 __version__ = "0.0"
 
 # Reexports
 __all__ = [
     "CursorKind", "Cursor", "DocumentId", "ExaminerId", "FacultyId",
-    "LectureId", "Money", "OrderId", "SemesterKind", "Semester", "Url",
-    "DepositId", "UploadId", "RequestId",
+    "LectureId", "Money", "Language", "OrderId", "SemesterKind", "Semester",
+    "Url", "DepositId", "UploadId", "RequestId",
     "Document", "Examiner", "Faculty", "Lecture", "OralExam",
     "UploadState", "OralExamType",
     "Rating", "SolutionType", "WrittenExam",

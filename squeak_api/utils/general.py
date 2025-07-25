@@ -98,6 +98,24 @@ def break_line_to_list(
     return result
 
 
+def str_to_list(str_list: str, error_msg: str) -> List[str]:
+    """
+    Parses a string of format
+      ["ELEMENT1", "ELEMENT2", ...]
+    into a list of strings.
+    Raises a ValueError with the specified message if the input is invalid.
+
+    This is helpful for lists defined in the config file, as ConfigParser
+    doesn't natively support lists.
+    """
+
+    try:
+        parsed = json.loads(str_list)
+        return [str(val) for val in parsed]
+    except Exception:
+        raise ValueError(error_msg)
+
+
 E1 = TypeVar("E1", bound=Enum)
 
 

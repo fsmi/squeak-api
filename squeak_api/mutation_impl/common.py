@@ -21,7 +21,7 @@ from squeak_api.files.pdf import process_pdf, process_pdf_trusted_input
 from squeak_api.metadata import (metadata_from_db, metadata_from_input,
                                  metadata_to_db, split_data)
 from squeak_api.metadata_handling import DocumentBasicData
-from squeak_api.scalars import DocumentId, ExaminerId, LectureId
+from squeak_api.scalars import DocumentId, ExaminerId, Language, LectureId
 from squeak_api.utils.general import new_tmp_path
 
 
@@ -84,6 +84,11 @@ def check_id_list_is_valid(
         raise UserError(GeneralError("DUPLICATE_ID"))
 
 
+def check_language_is_valid(language: Language) -> None:
+    if language not in cfg.documents.allowed_languages:
+        raise UserError(GeneralError("INVALID_LANGUAGE"))
+
+
 def delete_by_id(
     connection: Connection,
     id: UUID,
@@ -101,6 +106,7 @@ def insert_document_with_file(
     max_file_size: int,
 ) -> DocumentId:
     with new_tmp_path() as result, new_tmp_path() as original:
+        check_language_is_valid(input.language)
         metadata = metadata_from_input(input.type, input.metadata or [])
         num_pages = 0
         if file:
@@ -158,6 +164,9 @@ def update_document_data_impl(
         document_id, type, metadata,
         allow_empty=cfg.documents.metadata_opt_out_allowed,
     )
+    # check that the language is valid
+    if update.language is not None:
+        check_language_is_valid(update.language)
 
     # construct the row
     new_row = update.to_db()
@@ -332,6 +341,7 @@ def _read_document_row(
             documents.c.document_id,
             documents.c.exam_date,
             documents.c.semester,
+            documents.c.language,
             documents.c.public_comment,
             documents.c.internal_comment,
             documents.c.document_type,

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS documents (
 	-- for some exams it might be useful to create the document beforehand.
 	exam_date date NOT NULL,
 	semester varchar(6) NOT NULL,
+	language varchar(16) NOT NULL,
 	public_comment text DEFAULT '' NOT NULL,
 	internal_comment text DEFAULT '' NOT NULL,
 	document_type document_type NOT NULL,

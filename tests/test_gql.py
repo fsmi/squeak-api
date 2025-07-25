@@ -8,10 +8,11 @@ import pytest
 import strawberry
 
 from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
-                        DocumentUpload, Lecture, LectureId, Money, OralExam,
-                        OralExamType, Order, OrderCursor, OrderState, Rating,
-                        Semester, SemesterKind, SolutionType, UploadCursor,
-                        UploadState, WrittenExam, WrittenExamType)
+                        DocumentUpload, Language, Lecture, LectureId, Money,
+                        OralExam, OralExamType, Order, OrderCursor, OrderState,
+                        Rating, Semester, SemesterKind, SolutionType,
+                        UploadCursor, UploadState, WrittenExam,
+                        WrittenExamType)
 from squeak_api.auth import User
 from squeak_api.document import DocumentCursor, DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
@@ -87,6 +88,19 @@ def test_semester_repr():
         repr(Semester(SemesterKind.WS, 2020))
         == "Semester(SemesterKind.WS, 2020)"
     )
+
+
+def test_compare_language():
+    assert Language("en") == Language("en")
+    assert Language("en") != Language("de")
+
+
+def test_hash_language():
+    assert hash(Language("en"))
+
+
+def test_language_repr():
+    assert repr(Language("en")) == "Language(\"en\")"
 
 
 def test_lecture_repr():
@@ -330,6 +344,7 @@ def test_written_exam_response(
         id=id,
         date=doc_date,
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=p_comment,
         internal_comment=i_comment,
         file_exists=file_exists,
@@ -446,6 +461,7 @@ def test_oral_exam_response(
         id=id,
         date=doc_date,
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=p_comment,
         internal_comment=i_comment,
         file_exists=file_exists,
@@ -540,6 +556,7 @@ def test_oral_exam_eq():
         id=id,
         date=date.fromisoformat("2000-01-01"),
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=None,
         internal_comment=None,
         file_exists=False,
@@ -569,6 +586,7 @@ def test_written_exam_eq():
         id=id,
         date=date.fromisoformat("2000-01-01"),
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=None,
         internal_comment=None,
         file_exists=False,
@@ -598,6 +616,7 @@ def test_oral_exam_repr():
         id=id,
         date=date.fromisoformat("2000-01-01"),
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=None,
         internal_comment=None,
         file_exists=False,
@@ -621,6 +640,7 @@ def test_written_exam_repr():
         id=id,
         date=date.fromisoformat("2000-01-01"),
         semester=Semester(SemesterKind.SS, 2021),
+        language=Language("de"),
         public_comment=None,
         internal_comment=None,
         file_exists=False,

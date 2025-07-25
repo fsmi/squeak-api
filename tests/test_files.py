@@ -16,7 +16,7 @@ from squeak_api.files.pdf import (process_pdf, process_pdf_trusted_input,
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.metadata_handling.no_metadata import NoMetadata
 from squeak_api.mutation_impl.common import FileBackup
-from squeak_api.scalars import Semester
+from squeak_api.scalars import Language, Semester
 from squeak_api.utils.general import new_tmp_path
 
 from .utils.config import override_config
@@ -118,6 +118,7 @@ def test_process_pdf():
         data = RestrictedDocumentInput(
             date.today(),
             Semester.parse("SS2023"),
+            Language("de"),
             DocumentType.ORAL_EXAM,
             [uuid.uuid4()],
             [uuid.uuid4()],

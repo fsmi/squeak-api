@@ -11,6 +11,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, List, NewType, Optional, Tuple
 from uuid import UUID
 
+import langcodes
 import strawberry
 
 from squeak_api.utils.gql_annotations import gql_scalar
@@ -141,6 +142,39 @@ class Semester:
 
     def to_db_str(self) -> str:
         return f"{self.year:04}{self.kind.name}"
+
+
+@gql_scalar(
+    serialize=lambda v: str(v),
+    parse_value=lambda v: Language(v),
+    description="format: normalized language tag",
+)
+class Language:
+    def __init__(self, language_tag: str):
+        self.tag = language_tag
+
+    def __str__(self) -> str:
+        return self.tag
+
+    def __repr__(self) -> str:
+        return f"Language(\"{self.tag}\")"
+
+    def __eq__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(self.tag == other.tag)
+        return False
+
+    def __hash__(self) -> int:
+        return hash(self.tag)
+
+    @staticmethod
+    def normalize(language: str) -> str:
+        try:
+            # hacky way to check whether this is a generally known language
+            langcodes.Language.get(language).to_alpha3()
+        except Exception:
+            raise ValueError(f"Invalid or unknown language tag: {language}")
+        return langcodes.standardize_tag(language, macro=True)
 
 
 @gql_scalar(

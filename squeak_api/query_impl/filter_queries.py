@@ -144,6 +144,7 @@ def documents_query(
                 documents.c.document_id,
                 documents.c.exam_date,
                 documents.c.semester,
+                documents.c.language,
                 documents.c.public_comment,
                 documents.c.internal_comment,
                 documents.c.document_type,

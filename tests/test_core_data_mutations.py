@@ -127,6 +127,7 @@ def _document_fields(resolve_lecture_fields=False):
         id
         date
         semester
+        language
         rating
         publicComment
         internalComment
@@ -909,6 +910,7 @@ def _create_document_query(
     graphql_client,
     lectures,
     examiners,
+    language="de",
     public_comment=None,
     internal_comment=None,
     type="ORAL_EXAM",
@@ -941,6 +943,7 @@ def _create_document_query(
             createDocument(data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
+                language: "{language}",
                 {public_comment_str}
                 {internal_comment_str}
                 type: {type},
@@ -1072,6 +1075,18 @@ def test_create_document_invalid_data(graphql_client):
     with setup_config(), override_config({
         "files.max_size": 100000
     }):
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], language="xy"
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "INVALID_LANGUAGE"
+
+        response = _create_document_query(
+            graphql_client, [LECTURE_0], [EXAMINER_0], language="@!?"
+        )
+        error = response.data["createDocument"]
+        assert error["errorCode"] == "INVALID_LANGUAGE"
+
         response = _create_document_query(
             graphql_client, [LECTURE_0], [EXAMINER_0], type="WRITTEN_EXAM"
         )
@@ -1287,6 +1302,7 @@ async def _update_document_data_query(
     examiners=None,
     date=None,
     semester=None,
+    language=None,
     public_comment=None,
     internal_comment=None,
     type=None,
@@ -1307,6 +1323,7 @@ async def _update_document_data_query(
                 data: {{
                     date: {_optional_str(date)},
                     semester: {_optional_str(semester)},
+                    language: {_optional_str(language)},
                     publicComment: {_update_str(public_comment)},
                     internalComment: {_update_str(internal_comment)},
                     type: {_optional_str(type, quote=False)},
@@ -1392,10 +1409,11 @@ async def test_update_document_data_basic():
     assert result["type"] == "WRITTEN_EXAM"
 
     response = await _update_document_data_query(
-        DOCUMENT_0, type="WRITTEN_MOCK"
+        DOCUMENT_0, type="WRITTEN_MOCK", language="en"
     )
     result = response.data["updateDocumentData"]
     assert result["type"] == "WRITTEN_MOCK"
+    assert result["language"] == "en"
 
 
 @pytest.mark.asyncio
@@ -1440,6 +1458,10 @@ async def test_update_document_data_ids():
 
 @pytest.mark.asyncio
 async def test_update_document_data_invalid_data():
+    response = await _update_document_data_query(DOCUMENT_0, language="xz")
+    error = response.data["updateDocumentData"]
+    assert error["errorCode"] == "INVALID_LANGUAGE"
+
     response = await _update_document_data_query(
         DOCUMENT_0, type="ORAL_EXAM", written_exam_data='{solutionType: NONE}'
     )

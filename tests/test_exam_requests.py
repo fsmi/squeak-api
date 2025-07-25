@@ -162,6 +162,7 @@ def _create_request_query(
     state,
     lectures,
     examiners,
+    language="de",
     public_comment=None,
     internal_comment=None,
     type="ORAL_EXAM",
@@ -192,6 +193,7 @@ def _create_request_query(
                 data: {{
                     date: "2022-01-01",
                     semester: "WS 2021",
+                    language: "{language}",
                     publicComment: {public_comment_str},
                     internalComment: {internal_comment_str},
                     type: {type},
@@ -329,6 +331,12 @@ def test_create_request_invalid_ids(graphql_client):
 
 def test_create_request_invalid_data(graphql_client):
     with setup_config(), override_config({"files.max_size": 100000}):
+        response = _create_request_query(
+            graphql_client, "DONE", [LECTURE_0], [EXAMINER_0], language="fr"
+        )
+        error = response.data["createExamRequest"]
+        assert error["errorCode"] == "INVALID_LANGUAGE"
+
         response = _create_request_query(
             graphql_client, "DONE", [LECTURE_0], [EXAMINER_0],
             type="ORAL_EXAM", written_exam_data="{solutionType: NONE}",

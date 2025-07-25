@@ -343,6 +343,13 @@ define_error(
     "Attempted to print a document that has no file."
 )
 define_error(
+    "INVALID_LANGUAGE",
+    GeneralError,
+    "The provided document language is not allowed.",
+    client_notes="Which languages are allowed can be read from "
+    "config -> documents -> allowedLanguages."
+)
+define_error(
     "INVALID_TYPE_FOR_UPLOAD",
     GeneralError,
     "The provided document type is not allowed for uploads.",

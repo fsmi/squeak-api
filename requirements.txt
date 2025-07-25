@@ -5,6 +5,7 @@ pikepdf >= 4.2
 psycopg2
 pyjwt >= 2.0
 requests
+langcodes >= 3.5
 
 # when using arlene plugin
 # arlene-client-lib @ git+ssh://git@git.fsmi.org/arlene/arlene-client-lib@5a0e8b9f73c1c4825e35a9596c24d12e8c6df6ba

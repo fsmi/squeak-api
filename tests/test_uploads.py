@@ -85,6 +85,7 @@ _upload_fields = """
         id
         date
         semester
+        language
         public
         publishedOn
         downloadable
@@ -337,6 +338,7 @@ def upload_query_by_tag(
     graphql_client,
     lectures,
     examiners,
+    language="de",
     tag="abc",
     type="ORAL_EXAM",
     written_exam_data=None,
@@ -358,6 +360,7 @@ def upload_query_by_tag(
             createUploadForTag(tag: "{tag}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
+                language: "{language}",
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
@@ -496,10 +499,21 @@ def test_invalid_or_duplicate_id(graphql_client):
         assert not _file_exists()
 
 
-def test_invalid_type(graphql_client):
+def test_invalid_language_or_type(graphql_client):
     with setup_config(), override_config({
         "documents.allowed_upload_types": [DocumentType.ORAL_REEXAM],
     }):
+        response = upload_query_by_tag(
+            graphql_client,
+            [LECTURE_0],
+            [EXAMINER_0],
+            language="fr",
+            type="ORAL_REEXAM",
+        )
+        error = response.data["createUploadForTag"]
+        assert error["errorCode"] == "INVALID_LANGUAGE"
+        assert not _file_exists()
+
         response = upload_query_by_tag(
             graphql_client, [LECTURE_0], [EXAMINER_0], type="ORAL_EXAM"
         )
@@ -620,6 +634,7 @@ def upload_query_by_deposit(
             createUploadForDeposit(depositId: "{deposit}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
+                language: "de",
                 type: ORAL_EXAM,
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}]
@@ -723,6 +738,7 @@ def update_data_query(
     filepath=None,
     date=None,
     semester=None,
+    language=None,
     type=None,
     written_exam_data="null",
     metadata=None,
@@ -740,6 +756,9 @@ def update_data_query(
     semester_str = "null"
     if semester:
         semester_str = f'"{semester}"'
+    language_str = "null"
+    if language:
+        language_str = f'"{language}"'
     metadata_str = "null"
     if metadata:
         metadata_str = metadata
@@ -747,6 +766,7 @@ def update_data_query(
     {{
         date: {date_str},
         semester: {semester_str},
+        language: {language_str},
         type: {type or "null"},
         lectureIds: {lecture_str},
         examinerIds: {examiner_str},
@@ -827,12 +847,14 @@ def test_update_data_basic(graphql_client):
             graphql_client,
             UPLOAD_0,
             [LECTURE_0],
+            language="en",
             type="ORAL_EXAM",
             filepath=MEDIUM_PDF,
         )
         result = response.data["updateUploadData"]
         document = result["document"]
         assert result["tag"] == "u0"
+        assert document["language"] == "en"
         assert document["id"] == str(DOCUMENT_0)
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
@@ -866,6 +888,10 @@ def test_update_data_basic(graphql_client):
             and _file_exists(document["id"], ORIGINAL)
             and not _file_is_min_pdf(DOCUMENT_1)
         )
+
+        response = update_data_query(graphql_client, UPLOAD_0, language="fr")
+        error = response.data["updateUploadData"]
+        assert error["errorCode"] == "INVALID_LANGUAGE"
 
         response = update_data_query(
             graphql_client,
@@ -1408,6 +1434,7 @@ def _preview_query(
     graphql_client,
     lectures,
     examiners,
+    language="de",
     type="ORAL_EXAM",
     written_exam_data="null",
     filepath=MINIMAL_PDF,
@@ -1425,6 +1452,7 @@ def _preview_query(
             createPreview(data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
+                language: {language},
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
