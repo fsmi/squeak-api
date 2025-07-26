@@ -169,6 +169,7 @@ def setup_data():
                     DOCUMENT_4,
                     exam_date=_future(days=-1),
                     semester="2020SS",
+                    language="en",
                     downloadable=True,
                     num_pages=1,
                     data={"solution": "unofficial"},
@@ -717,6 +718,13 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_5)},
+    ]
+    assert d_cursor["cursor"] is None
+
+    result = _document_filter_query('{language: ["en"]}')
+    d_cursor = result.data["documents"]
+    assert _restrict(d_cursor["results"], ["id"]) == [
+        {"id": to_data(DOCUMENT_4)},
     ]
     assert d_cursor["cursor"] is None
 

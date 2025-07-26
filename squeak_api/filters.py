@@ -22,7 +22,8 @@ from .document import DocumentType, Rating, SolutionType
 from .metadata import MetadataInputPair, MetadataTypeError
 from .order import OrderState, RequestState, TaskType, UploadState
 from .scalars import (AccountingPositionId, BillingPointId, DocumentId,
-                      ExaminerId, FacultyId, LectureId, Money, Semester)
+                      ExaminerId, FacultyId, Language, LectureId, Money,
+                      Semester)
 from .utils.db_filters import (FilterClause, FilterOperator, comparison_clause,
                                create_filter, from_optional, in_list_clause,
                                matching_clause, possibly_negated,
@@ -46,6 +47,7 @@ class DocumentFilter:
     exam_after: Optional[datetime.date]
     semester_before: Optional[Semester]
     semester_after: Optional[Semester]
+    language: Optional[List[Language]]
     published_before: Optional[datetime.date]
     published_after: Optional[datetime.date]
     rating: Optional[List[Rating]]
@@ -132,6 +134,7 @@ class DocumentFilter:
         exam_after: Optional[datetime.date] = None,
         semester_before: Optional[Semester] = None,
         semester_after: Optional[Semester] = None,
+        language: Optional[List[Language]] = None,
         published_before: Optional[datetime.date] = None,
         published_after: Optional[datetime.date] = None,
         rating: Optional[List[Rating]] = None,
@@ -156,6 +159,7 @@ class DocumentFilter:
         self.exam_after = exam_after
         self.semester_before = semester_before
         self.semester_after = semester_after
+        self.language = language
         self.published_before = published_before
         self.published_after = published_after
         self.rating = rating
@@ -308,6 +312,11 @@ class DocumentFilter:
                 self.semester_after,
                 FilterOperator.GREATER_EQUAL,
                 Semester.to_db_str,
+            ),
+            in_list_clause(
+                documents.c.language,
+                self.language,
+                str,
             ),
             comparison_clause(
                 documents.c.published_on,
