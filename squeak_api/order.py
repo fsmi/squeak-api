@@ -382,12 +382,9 @@ class DocumentUpload(Task):
     )
 
     @gql_field
-    async def reward_available(self, info: Info[GQLContext, Any]) -> bool:
+    def reward_available(self) -> bool:
         """True if a reward may be paid out for this upload."""
-        if self._reward_available:
-            return await info.context.reward_available_for_upload.load(self.id)
-        else:
-            return False
+        return self._reward_available
 
     @gql_field
     def reward_value(self) -> Money:
@@ -452,10 +449,9 @@ class DocumentUpload(Task):
         the upload even if it was deleted from the database.
         Returns the contained document.
         """
-        document, _, _ = await asyncio.gather(
+        document, _ = await asyncio.gather(
             context.document_of_upload.load(self.id),
             context.deposit_of_upload.load(self.id),
-            context.reward_available_for_upload.load(self.id),
         )
         await document.load_eagerly(context)
         return document
@@ -502,13 +498,7 @@ class UploadStateInput:
 
     state: Optional[UploadState]
     deposit_available: Optional[bool]
-    reward_available: Optional[bool] = gql_field(
-        """
-        Warning: Setting rewardAvailable to true might be ignored (i.e., the
-        reward might still not be available) depending on the reward policy of
-        the server.
-        """
-    )
+    reward_available: Optional[bool]
 
     def to_db(self) -> Dict[str, Any]:
         data: Dict[str, Any] = {}

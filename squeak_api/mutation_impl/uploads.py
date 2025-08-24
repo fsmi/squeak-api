@@ -126,6 +126,16 @@ def _create_upload(
                 reward_available=True,
             ).returning(uploads.c.upload_id)
             upload_id = connection.execute(stmt).scalar_one()
+
+            [reward_available] = cfg.rewards.reward_policy.reward_available(
+                connection, [upload_id]
+            )
+            if not reward_available:
+                stmt = uploads.update().where(
+                    uploads.c.upload_id == upload_id
+                ).values(reward_available=False)
+                connection.execute(stmt)
+
             result = _read_upload_from_db(connection, upload_id)
             connection.commit()
             return result

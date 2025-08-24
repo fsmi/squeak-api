@@ -931,14 +931,6 @@ async def test_payout_reward():
         error = response.data["payoutReward"]
         assert error["errorCode"] == "REWARD_INVALID"
 
-        response = await reward_query(UPLOAD_2)
-        error = response.data["payoutReward"]
-        assert error["errorCode"] == "REWARD_INVALID"
-
-        response = await reward_query(UPLOAD_2, True)
-        error = response.data["payoutReward"]
-        assert error["errorCode"] == "REWARD_INVALID"
-
 
 @pytest.mark.asyncio
 async def test_undo_reward():

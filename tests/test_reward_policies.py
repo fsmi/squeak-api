@@ -1,11 +1,15 @@
 import datetime
+import os
 import uuid
 from contextlib import contextmanager
 from decimal import Decimal
 
 import pytest
+from starlette.testclient import TestClient
+from strawberry.asgi.test import GraphQLTestClient
 
 from squeak_api import cfg, database
+from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures,
                                  uploads)
@@ -13,12 +17,15 @@ from squeak_api.document import DocumentType
 from squeak_api.permission import Permission
 from squeak_api.rewards.first_n_uploads import FirstNUploads
 from squeak_api.scalars import Money
+from tests.test_asgi import tempdir
 from tests.utils.config import override_config
 
 from .schematest import schema
 from .test_db import (create_document, create_examiner, create_lecture,
                       create_upload, setup_db)
 from .utils.auth import context_with_permissions
+
+MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 
 FACULTY_0 = uuid.uuid4()
 EXAMINER_0 = uuid.uuid4()
@@ -46,8 +53,15 @@ def setup_config(num_rewarded, only_published=True):
         "applicable-document-types": '["WRITTEN_EXAM", "ORAL_EXAM"]',
         "only-count-published": str(only_published),
     })
-    with override_config({"rewards.reward_policy": first_n_policy}) as config:
-        yield config
+    with override_config({
+        "rewards.reward_policy": first_n_policy,
+        "documents.allowed_upload_types": [
+            DocumentType.WRITTEN_EXAM,
+            DocumentType.ORAL_EXAM,
+            DocumentType.ORAL_REEXAM,
+        ]
+    }) as config,  tempdir() as tmpdir:
+        yield config, tmpdir
 
 
 def _future(**kwargs: int) -> datetime.datetime:
@@ -208,71 +222,117 @@ def test_reward_available():
         assert reward_available == [True, True, True, True]
 
 
-def _upload_filter_query(
-    filter: str,
-    permission=Permission.QUERY_UPLOADS,
+# setup for upload queries
+class GQLTestApplication(GraphQLWithContext):
+    async def get_context(self, request, response) -> GQLContext:
+        all_permissions = [p for p in Permission.__members__.values()]
+        return context_with_permissions(all_permissions)
+
+
+application = GQLTestApplication(schema)
+
+
+@pytest.fixture()
+def graphql_client():
+    yield GraphQLTestClient(TestClient(application))
+
+
+def _create_upload(
+    graphql_client,
+    lectures,
+    type="ORAL_EXAM",
+    written_exam_data=None,
 ):
+    lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
+    written_exam_data_str = ""
+    if written_exam_data:
+        written_exam_data_str = f"writtenExamData: {written_exam_data},"
+
     query = f"""
-        {{
-            uploads(filters: [{filter}]) {{
-                results {{ id }}
+        mutation($file: Upload!) {{
+            createUploadForTag(tag: "abc", data: {{
+                date: "2022-01-01",
+                semester: "WS 2021",
+                type: {type},
+                lectureIds: [{lecture_str}],
+                examinerIds: ["{EXAMINER_0}"],
+                {written_exam_data_str}
+            }}, file: $file) {{
+                ... on DocumentUpload {{ rewardAvailable }}
+                ... on Error {{ errorCode }}
             }}
         }}
-        """
-    return schema.execute_sync(
-        query,
-        context_value=context_with_permissions(permission),
-    ).data["uploads"]["results"]
+    """
+    response = graphql_client.query(
+        query=query,
+        variables={"file": None},
+        files={"file": open(MINIMAL_PDF, "rb")},
+        asserts_errors=True,
+    )
+    print(response)
+    return response.data["createUploadForTag"]
 
 
-@pytest.mark.asyncio
-async def test_reward_filter():
+def test_create_upload(graphql_client):
     with setup_config(1, False):
-        result = _upload_filter_query("{rewardAvailable: true}")
-        assert result == [{"id": str(UPLOAD_3)}]
-        result = _upload_filter_query("{rewardAvailable: false}")
-        assert result == [
-            {"id": str(UPLOAD_0)},
-            {"id": str(UPLOAD_1)},
-            {"id": str(UPLOAD_2)},
-        ]
-        # check that document filter does not interfere with the results
-        result = _upload_filter_query(
-            "{rewardAvailable: true}, {document: {public: false}}"
+        result = _create_upload(graphql_client, [LECTURE_0])
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(graphql_client, [LECTURE_1])
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(graphql_client, [LECTURE_0, LECTURE_1])
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(
+            graphql_client, [LECTURE_0], "WRITTEN_EXAM", "{solutionType: NONE}"
         )
-        assert result == []
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(
+            graphql_client, [LECTURE_1], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": True}
+
     with setup_config(1):
-        result = _upload_filter_query("{rewardAvailable: true}")
-        assert result == [
-            {"id": str(UPLOAD_1)},
-            {"id": str(UPLOAD_3)},
-        ]
-        result = _upload_filter_query("{rewardAvailable: false}")
-        assert result == [
-            {"id": str(UPLOAD_0)},
-            {"id": str(UPLOAD_2)},
-        ]
+        result = _create_upload(graphql_client, [LECTURE_0])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(graphql_client, [LECTURE_1])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(
+            graphql_client, [LECTURE_0], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(
+            graphql_client, [LECTURE_1], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": True}
+
     with setup_config(2, False):
-        result = _upload_filter_query("{rewardAvailable: true}")
-        assert result == [
-            {"id": str(UPLOAD_2)},
-            {"id": str(UPLOAD_3)},
-        ]
-        result = _upload_filter_query("{rewardAvailable: false}")
-        assert result == [
-            {"id": str(UPLOAD_0)},
-            {"id": str(UPLOAD_1)},
-        ]
+        result = _create_upload(graphql_client, [LECTURE_0])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(graphql_client, [LECTURE_1])
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(graphql_client, [LECTURE_0, LECTURE_1])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(
+            graphql_client, [LECTURE_0], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(
+            graphql_client, [LECTURE_1], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": True}
+
     with setup_config(2):
-        result = _upload_filter_query("{rewardAvailable: true}")
-        assert result == [
-            {"id": str(UPLOAD_0)},
-            {"id": str(UPLOAD_1)},
-            {"id": str(UPLOAD_2)},
-            {"id": str(UPLOAD_3)},
-        ]
-        result = _upload_filter_query("{rewardAvailable: false}")
-        assert result == []
+        result = _create_upload(graphql_client, [LECTURE_0])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(graphql_client, [LECTURE_1])
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(
+            graphql_client, [LECTURE_0], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": True}
+        result = _create_upload(
+            graphql_client, [LECTURE_1], "WRITTEN_EXAM", "{solutionType: NONE}"
+        )
+        assert result == {"rewardAvailable": True}
 
 
 @pytest.mark.asyncio

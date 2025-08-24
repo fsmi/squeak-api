@@ -570,22 +570,7 @@ class UploadFilter:
         self.document = document
         self.assigned_user = assigned_user
 
-    def applies_only_to_upload(self) -> bool:
-        """Returns true if the filter requires only `uploads_unified`"""
-
-        return self.document is None and self.reward_available is None
-
-    def transform(
-        self, reward_available_clause: Optional[FilterClause]
-    ) -> Any:
-        # Note: the query for determining whether a reward is available is
-        # externally provided. This allows already applying filters to the
-        # subquery to make it less expensive (see `uploads_query`)
-        assert (
-            self.reward_available is None or
-            reward_available_clause is not None
-        )
-
+    def transform(self) -> Any:
         document_filter = None
         if self.document is not None:
             document_filter = FilterClause(self.document.transform())
@@ -617,8 +602,10 @@ class UploadFilter:
                 self.deposit_available,
                 FilterOperator.EQUAL,
             ),
-            possibly_negated(
-                self.reward_available, reward_available_clause
+            comparison_clause(
+                uploads_unified.c.reward_available,
+                self.reward_available,
+                FilterOperator.EQUAL,
             ),
             document_filter,
             in_list_clause(

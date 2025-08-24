@@ -28,7 +28,7 @@ from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               OrderCursor, Task, TaskCursor, UploadCursor)
 from squeak_api.permission import Permission
 from squeak_api.scalars import Cursor, CursorKind, Money
-from squeak_api.utils.db_filters import FilterClause, conjunction
+from squeak_api.utils.db_filters import conjunction
 from squeak_api.utils.mask_errors import ExplicitError
 
 
@@ -335,8 +335,6 @@ def uploads_query(
     cursor: Optional[Cursor] = None,
     count: int = 100,
 ) -> UploadCursor:
-    from squeak_api import cfg
-
     # check permissions
     if any(f.assigned_user is not None for f in filters):
         perm = Permission.ACCESS_USER_DATA
@@ -345,32 +343,8 @@ def uploads_query(
                 f"Access denied. Required permission: {perm.value}"
             )
 
-    reward_available_clause = None
-    if any(f.reward_available is not None for f in filters):
-        # At this point, things get complicated.
-        # It is not enough to check the `reward_available` column since the
-        # result must also be correct with regards to the reward policy.
-        # To get a sub-query with reasonable performance, we need to input
-        # all available clauses. We can do this only here since all filters
-        # are needed.
-        pre_filter = conjunction(
-            # restrict to filters that affect only the upload, so that they
-            # don't interfere with the query used by the reward policy
-            [f.transform(None) for f in filters if f.applies_only_to_upload()]
-            + [uploads_unified.c.reward_available]
-        )
-        uploads_with_reward_available = (
-            cfg.rewards.reward_policy.uploads_with_reward_available_stmt(
-                # input available clauses to avoid scanning the whole table
-                pre_filter
-            )
-        )
-        reward_available_clause = FilterClause(
-            uploads_unified.c.upload_id.in_(uploads_with_reward_available)
-        )
-
     limit = _restrict_pagination_count(count)
-    clauses = [f.transform(reward_available_clause) for f in filters]
+    clauses = [f.transform() for f in filters]
 
     with database.connect() as connection:
         tables = uploads_unified.join(

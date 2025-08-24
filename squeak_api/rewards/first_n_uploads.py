@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, Dict, List
+from typing import Dict, List
 
 from sqlalchemy import (and_, func, not_, or_, select,  # type: ignore[import]
                         tuple_)
@@ -8,7 +8,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.orm import aliased  # type: ignore[import]
 
 from squeak_api.database import (document_lecture, documents, upload_lecture,
-                                 uploads_unified)
+                                 uploads)
 from squeak_api.document import DocumentType
 from squeak_api.scalars import LectureId, Money, UploadId
 from squeak_api.utils.general import bool_from_str, str_to_enum_list
@@ -49,6 +49,10 @@ class FirstNUploads(UploadRewardPolicy):
             "[rewards]",
             "only-count-published",
         )
+        if self.num_rewarded < 1:
+            raise ValueError(
+                "[rewards] num-rewarded-documents must be at least 1"
+            )
 
     def rewards_for_lectures(
         self, connection: Connection, lecture_ids: List[LectureId]
@@ -104,14 +108,14 @@ class FirstNUploads(UploadRewardPolicy):
             mapping[l_id] = complement
         return [mapping.get(id, self.applicable_types) for id in lecture_ids]
 
-    def uploads_with_reward_available_stmt(
-        self, restriction_clause: Any
-    ) -> Any:
+    def reward_available(
+        self, connection: Connection, upload_ids: List[UploadId]
+    ) -> List[bool]:
         end_of_considered_timespan = datetime.now() - self.grace_period
         # Similar to `rewards_for_lectures`, we first calculate the the
         # upload/lecture pairs without reward
         document_of_upload = aliased(documents)
-        upload_inner = aliased(uploads_unified)
+        upload_inner = aliased(uploads)
         if self.only_count_published:
             timestamp_filter = and_(
                 # mind the grace period
@@ -129,16 +133,16 @@ class FirstNUploads(UploadRewardPolicy):
             )
 
         inner_stmt = (
-            select(uploads_unified.c.upload_id, upload_lecture.c.lecture_id)
+            select(uploads.c.upload_id, upload_lecture.c.lecture_id)
             .select_from(
-                uploads_unified.join(
+                uploads.join(
                     document_of_upload,
-                    uploads_unified.c.document_id
+                    uploads.c.document_id
                     == document_of_upload.c.document_id,
                 )
                 .join(
                     upload_lecture,
-                    uploads_unified.c.upload_id == upload_lecture.c.upload_id,
+                    uploads.c.upload_id == upload_lecture.c.upload_id,
                 )
                 # for each lecture of the upload, get all documents
                 # of the lecture
@@ -157,7 +161,7 @@ class FirstNUploads(UploadRewardPolicy):
                 )
             )
             .where(
-                restriction_clause,
+                uploads.c.upload_id.in_(upload_ids),
                 # we are only interested in the type of the requested upload
                 document_of_upload.c.document_type
                 == documents.c.document_type,
@@ -165,7 +169,7 @@ class FirstNUploads(UploadRewardPolicy):
                 document_of_upload.c.document_id != documents.c.document_id,
                 timestamp_filter,
             )
-            .group_by(uploads_unified.c.upload_id, upload_lecture.c.lecture_id)
+            .group_by(uploads.c.upload_id, upload_lecture.c.lecture_id)
             .having(func.count() >= self.num_rewarded)
         )
 
@@ -173,21 +177,22 @@ class FirstNUploads(UploadRewardPolicy):
         # of the join results in the desired or-semantics (i.e., an upload has
         # a reward if any of its lectures permits a reward)
         stmt = (
-            select(uploads_unified.c.upload_id)
+            select(uploads.c.upload_id)
             .distinct()
-            .select_from(uploads_unified)
+            .select_from(uploads)
             .join(
                 upload_lecture,
-                uploads_unified.c.upload_id == upload_lecture.c.upload_id,
+                uploads.c.upload_id == upload_lecture.c.upload_id,
             )
             .where(
-                restriction_clause,
+                uploads.c.upload_id.in_(upload_ids),
                 not_(tuple_(
                     upload_lecture.c.upload_id, upload_lecture.c.lecture_id
                 ).in_(inner_stmt)),
             )
         )
-        return stmt
+        available = set(connection.execute(stmt).scalars())
+        return [(u_id in available) for u_id in upload_ids]
 
     def reward_value(self, upload_id: UploadId) -> Money:
         return self.value

@@ -536,11 +536,8 @@ def payout_reward(
             row = connection.execute(stmt).one()
 
             # determine whether reward is valid
-            [available_by_policy] = cfg.rewards.reward_policy.reward_available(
-                connection, [upload_id]
-            )
             reward_is_valid = (
-                row.reward_available and available_by_policy and (
+                row.reward_available and (
                     force
                     or UploadState.from_db_str(row.state)
                     != UploadState.REJECTED
@@ -548,8 +545,7 @@ def payout_reward(
             )
             logging.debug(
                 f"Payout reward for upload {upload_id}: reward_available="
-                f"{row.reward_available}, available_by_policy="
-                f"{available_by_policy}, force={force}, state={row.state}"
+                f"{row.reward_available}, force={force}, state={row.state}"
             )
             if not reward_is_valid:
                 raise UserError(GeneralError("REWARD_INVALID"))

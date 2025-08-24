@@ -1837,27 +1837,27 @@ def test_uploads():
 
     result = _upload_filter_query("{rewardAvailable: false}")
     u_cursor = result.data["uploads"]
-    # note: using the no_rewards policy
     assert _restrict(u_cursor["results"], ["id"]) == [
-        {"id": to_data(UPLOAD_0)},
         {"id": to_data(UPLOAD_1)},
-        {"id": to_data(UPLOAD_2)},
     ]
     assert u_cursor["cursor"] is None
 
     result = _upload_filter_query("{rewardAvailable: true}")
     u_cursor = result.data["uploads"]
-    # note: using the no_rewards policy
-    assert u_cursor["results"] == []
+    assert _restrict(u_cursor["results"], ["id"]) == [
+        {"id": to_data(UPLOAD_0)},
+        {"id": to_data(UPLOAD_2)},
+    ]
     assert u_cursor["cursor"] is None
 
     # check OR semantics
     result = _upload_filter_query(
-        "{rewardAvailable: true, depositAvailable: false}"
+        "{rewardAvailable: false, depositAvailable: false}"
     )
     u_cursor = result.data["uploads"]
     assert _restrict(u_cursor["results"], ["id"]) == [
-        {"id": to_data(UPLOAD_2)}
+        {"id": to_data(UPLOAD_1)},
+        {"id": to_data(UPLOAD_2)},
     ]
     assert u_cursor["cursor"] is None
 

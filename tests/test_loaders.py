@@ -45,7 +45,6 @@ from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
 from squeak_api.permission import Permission
-from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import DocumentId
 
 from .test_db import (create_billing_point, create_deposit, create_document,
@@ -664,7 +663,6 @@ async def test_gql_query():
         """
 
     with override_config({
-        "rewards.reward_policy": NoRewards({}),
         "pricing.price.per_order": Money(Decimal(1)),
         "pricing.price.per_document": Money(Decimal("0.2")),
         "pricing.price.per_page": Money(Decimal("0.02")),
@@ -703,7 +701,7 @@ async def test_gql_query():
         assert result["upload"] == {
             "document": {"id": str(DOCUMENT_2)},
             "deposit": {"id": str(DEPOSIT_0)},
-            "rewardAvailable": False,
+            "rewardAvailable": True,
             "assignedUser": None,
         }
         assert result["request"] == {

@@ -51,7 +51,6 @@ class GQLContext:
     document_of_upload: DataLoader[UploadId, Document]
     document_of_request: DataLoader[RequestId, Document]
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
-    reward_available_for_upload: DataLoader[UploadId, bool]
     accounting_position_of_transaction: DataLoader[int, AccountingPosition]
     billing_points_of_accounting_position: DataLoader[
         AccountingPositionId, List[BillingPoint]
@@ -95,16 +94,6 @@ def create_context(actor: Actor) -> GQLContext:
         ]
 
     # available rewards are determined by the according plugin
-    async def load_reward_for_upload(
-        keys: List[UploadId]
-    ) -> List[bool]:
-        with database.connect() as connection:
-            result = cfg.rewards.reward_policy.reward_available(
-                connection, keys
-            )
-            assert len(keys) == len(result)
-            return result
-
     async def load_rewards_of_lecture(
         keys: List[LectureId]
     ) -> List[List[DocumentType]]:
@@ -116,7 +105,6 @@ def create_context(actor: Actor) -> GQLContext:
             return result
 
     faculty_of_document = DataLoader(load_fn=load_faculty_of_document)
-    reward_available_for_upload = DataLoader(load_fn=load_reward_for_upload)
     rewards_of_lecture = DataLoader(load_fn=load_rewards_of_lecture)
 
     return GQLContext(
@@ -135,7 +123,6 @@ def create_context(actor: Actor) -> GQLContext:
         document_of_upload,
         document_of_request,
         deposit_of_upload,
-        reward_available_for_upload,
         accounting_position_of_transaction,
         billing_points_of_accounting_position,
         user_data,
