@@ -7,7 +7,7 @@ from typing import Dict, List
 
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
-from squeak_api.document import DocumentType
+from squeak_api.document import RewardCategory
 from squeak_api.scalars import LectureId, Money, UploadId
 
 
@@ -26,7 +26,7 @@ class UploadRewardPolicy(ABC):
     @abstractmethod
     def rewards_for_lectures(
         self, connection: Connection, lecture_ids: List[LectureId]
-    ) -> List[List[DocumentType]]:
+    ) -> List[List[RewardCategory]]:
         """
         Given a list of lecture ids, returns for which of the lectures and
         which types of documents a reward is available.

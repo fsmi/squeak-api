@@ -725,6 +725,42 @@ class Preview:
 
 
 @gql_type
+class RewardCategory:
+    """
+    Specifies a category of exams (for a specific lecture)
+    where rewards for uploads are available.
+    """
+
+    def __init__(
+        self,
+        document_type: Optional[DocumentType],
+        language: Optional[Language],
+    ):
+        assert not document_type or isinstance(document_type, DocumentType)
+        assert not language or isinstance(language, Language)
+        self.document_type = document_type
+        self.language = language
+
+    def type(self) -> DocumentType:
+        assert self.document_type is not None
+        return self.document_type
+
+    def __eq__(self, other: Any) -> bool:
+        if type(other) is type(self):
+            return bool(
+                self.document_type == other.document_type
+                and self.language == other.language
+            )
+        return False
+
+    def __hash__(self) -> int:
+        return hash((self.document_type, self.language))
+
+    document_type: Optional[DocumentType]
+    language: Optional[Language]
+
+
+@gql_type
 class Faculty:
     """Represents the faculty where a lecture is located."""
 
@@ -770,7 +806,7 @@ class Lecture:
     @gql_field
     async def available_rewards(
         self, info: Info[GQLContext, Any]
-    ) -> List[DocumentType]:
+    ) -> List[RewardCategory]:
         """
         Returns all document types for which a reward is currently available
         for this lecture.

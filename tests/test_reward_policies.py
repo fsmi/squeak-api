@@ -13,10 +13,10 @@ from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures,
                                  uploads)
-from squeak_api.document import DocumentType
+from squeak_api.document import DocumentType, RewardCategory
 from squeak_api.permission import Permission
 from squeak_api.rewards.first_n_uploads import FirstNUploads
-from squeak_api.scalars import Money
+from squeak_api.scalars import Language, Money
 from tests.test_asgi import tempdir
 from tests.utils.config import override_config
 
@@ -45,13 +45,14 @@ UPLOAD_3 = uuid.uuid4()
 
 
 @contextmanager
-def setup_config(num_rewarded, only_published=True):
+def setup_config(num_rewarded, only_published=True, per_language=False):
     first_n_policy = FirstNUploads({
         "num-rewarded-documents": str(num_rewarded),
         "reward-value": '1.00',
         "grace-period-days": '2',
         "applicable-document-types": '["WRITTEN_EXAM", "ORAL_EXAM"]',
         "only-count-published": str(only_published),
+        "reward-per-language": str(per_language),
     })
     with override_config({
         "rewards.reward_policy": first_n_policy,
@@ -143,50 +144,58 @@ def setup_data():
 
 
 def test_rewards_for_lectures():
+    oral = RewardCategory(DocumentType.ORAL_EXAM, None)
+    written = RewardCategory(DocumentType.WRITTEN_EXAM, None)
+    oral_de = RewardCategory(DocumentType.ORAL_EXAM, Language("de"))
+    written_de = RewardCategory(DocumentType.WRITTEN_EXAM, Language("de"))
+    oral_en = RewardCategory(DocumentType.ORAL_EXAM, Language("en"))
+    written_en = RewardCategory(DocumentType.WRITTEN_EXAM, Language("en"))
+
     with setup_config(1), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert reward_lists == [
-            [], [DocumentType.WRITTEN_EXAM]
-        ]
+        assert reward_lists == [[], [written]]
+    with setup_config(1, True, True), database.connect() as conn:
+        [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
+            conn, [LECTURE_0, LECTURE_1]
+        )
+        assert set(list_0) == {oral_en, written_en}
+        assert set(list_1) == {written_de, oral_en, written_en}
+        assert reward_lists == [[], [written]]
     with setup_config(2, False), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert reward_lists == [
-            [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
-        ]
+        assert reward_lists == [[oral], [written]]
     with setup_config(2), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert reward_lists == [
-            [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
-        ]
+        assert reward_lists == [[oral], [written]]
     with setup_config(3, False), database.connect() as conn:
         reward_lists = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert reward_lists == [
-            [DocumentType.ORAL_EXAM], [DocumentType.WRITTEN_EXAM]
-        ]
+        assert reward_lists == [[oral], [written]]
+    with setup_config(3, False, True), database.connect() as conn:
+        [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
+            conn, [LECTURE_0, LECTURE_1]
+        )
+        assert set(list_0) == {oral_de, oral_en, written_en}
+        assert set(list_1) == {written_de, oral_en, written_en}
     with setup_config(3), database.connect() as conn:
         [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert set(list_0) == {
-            DocumentType.ORAL_EXAM, DocumentType.WRITTEN_EXAM
-        }
-        assert set(list_1) == {DocumentType.WRITTEN_EXAM}
+        assert set(list_0) == {oral, written}
+        assert set(list_1) == {written}
     with setup_config(4), database.connect() as conn:
         [list_0, list_1] = cfg.rewards.reward_policy.rewards_for_lectures(
             conn, [LECTURE_0, LECTURE_1]
         )
-        assert set(list_0) == {
-            DocumentType.ORAL_EXAM, DocumentType.WRITTEN_EXAM
-        }
-        assert set(list_1) == {DocumentType.WRITTEN_EXAM}
+        assert set(list_0) == {oral, written}
+        assert set(list_1) == {written}
 
 
 def test_reward_available():
@@ -279,6 +288,8 @@ def test_create_upload(graphql_client):
     with setup_config(1, False):
         result = _create_upload(graphql_client, [LECTURE_0])
         assert result == {"rewardAvailable": False}
+        result = _create_upload(graphql_client, [LECTURE_0], language="en")
+        assert result == {"rewardAvailable": False}
         result = _create_upload(graphql_client, [LECTURE_1])
         assert result == {"rewardAvailable": False}
         result = _create_upload(graphql_client, [LECTURE_0, LECTURE_1])
@@ -290,6 +301,12 @@ def test_create_upload(graphql_client):
         result = _create_upload(
             graphql_client, [LECTURE_1], "WRITTEN_EXAM", "{solutionType: NONE}"
         )
+        assert result == {"rewardAvailable": True}
+
+    with setup_config(1, False, True):
+        result = _create_upload(graphql_client, [LECTURE_0], language="de")
+        assert result == {"rewardAvailable": False}
+        result = _create_upload(graphql_client, [LECTURE_0], language="en")
         assert result == {"rewardAvailable": True}
 
     with setup_config(1):

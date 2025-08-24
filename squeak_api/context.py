@@ -13,7 +13,7 @@ from strawberry.schema import Schema
 from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint
 from .auth import Actor, User, UserData
-from .document import Document, DocumentType, Examiner, Faculty, Lecture
+from .document import Document, Examiner, Faculty, Lecture, RewardCategory
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_accounting_position_of_transaction,
                       load_aliases_of_lecture,
@@ -42,7 +42,7 @@ class GQLContext:
     faculty_of_document: DataLoader[DocumentId, Faculty]
     aliases_of_lecture: DataLoader[LectureId, List[str]]
     faculty_of_lecture: DataLoader[LectureId, Faculty]
-    rewards_of_lecture: DataLoader[LectureId, List[DocumentType]]
+    rewards_of_lecture: DataLoader[LectureId, List[RewardCategory]]
     documents_of_order: DataLoader[OrderId, List[Document]]
     lectures_of_order: DataLoader[OrderId, List[Lecture]]
     examiners_of_order: DataLoader[OrderId, List[Examiner]]
@@ -96,7 +96,7 @@ def create_context(actor: Actor) -> GQLContext:
     # available rewards are determined by the according plugin
     async def load_rewards_of_lecture(
         keys: List[LectureId]
-    ) -> List[List[DocumentType]]:
+    ) -> List[List[RewardCategory]]:
         with database.connect() as connection:
             result = cfg.rewards.reward_policy.rewards_for_lectures(
                 connection, keys

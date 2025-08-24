@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased  # type: ignore[import]
 
 from squeak_api.database import (document_lecture, documents, upload_lecture,
                                  uploads)
-from squeak_api.document import DocumentType
+from squeak_api.document import DocumentType, RewardCategory
 from squeak_api.scalars import LectureId, Money, UploadId
 from squeak_api.utils.general import bool_from_str, str_to_enum_list
 
@@ -32,6 +32,8 @@ class FirstNUploads(UploadRewardPolicy):
     applicable_types: List[DocumentType]
     #: whether only published documents are counted
     only_count_published: bool
+    #: whether there are separate rewards per language
+    reward_per_language: bool
 
     def __init__(self, config: Dict[str, str]):
         self.num_rewarded = int(config["num-rewarded-documents"])
@@ -49,6 +51,11 @@ class FirstNUploads(UploadRewardPolicy):
             "[rewards]",
             "only-count-published",
         )
+        self.reward_per_language = bool_from_str(
+            config["reward-per-language"],
+            "[rewards]",
+            "reward-per-language",
+        )
         if self.num_rewarded < 1:
             raise ValueError(
                 "[rewards] num-rewarded-documents must be at least 1"
@@ -56,7 +63,11 @@ class FirstNUploads(UploadRewardPolicy):
 
     def rewards_for_lectures(
         self, connection: Connection, lecture_ids: List[LectureId]
-    ) -> List[List[DocumentType]]:
+    ) -> List[List[RewardCategory]]:
+        from squeak_api import cfg
+
+        allowed_languages = cfg.documents.allowed_languages
+
         # We first use an inversed SQL query to get all lectures without
         # reward. Then, we calculate the complement in python.
         # The reason is that with this approach, we don't need to handle the
@@ -71,10 +82,15 @@ class FirstNUploads(UploadRewardPolicy):
         if self.only_count_published:
             filters.append(documents.c.published_on != None)  # noqa: E711
 
+        # we want to group by lecture and document category
+        columns = [document_lecture.c.lecture_id, documents.c.document_type]
+        if self.reward_per_language:
+            columns.append(documents.c.language)
+
         # inner query selects all lecture/document type pairs where no reward
         # is applicable
         inner_stmt = (
-            select(document_lecture.c.lecture_id, documents.c.document_type)
+            select(*columns)
             .select_from(
                 documents.join(
                     document_lecture,
@@ -82,31 +98,55 @@ class FirstNUploads(UploadRewardPolicy):
                 )
             )
             .where(*filters)
-            # group by lecture/document type, than we can count the number of
+            # group by lecture and category, than we can count the number of
             # already available documents for each combination
-            .group_by(document_lecture.c.lecture_id, documents.c.document_type)
+            .group_by(*columns)
             .having(func.count() >= self.num_rewarded)
         ).subquery()
+
         # now we can pack the result into arrays with the outer statement
+        columns_agg = [
+            inner_stmt.c.lecture_id,
+            func.array_agg(inner_stmt.c.document_type)
+        ]
+        if self.reward_per_language:
+            columns_agg.append(func.array_agg(inner_stmt.c.language))
         stmt = (
-            select(
-                inner_stmt.c.lecture_id,
-                func.array_agg(inner_stmt.c.document_type),
-            )
+            select(*columns_agg)
             .select_from(inner_stmt)
             .group_by(inner_stmt.c.lecture_id)
         )
         result = connection.execute(stmt)
 
-        mapping = {}
-        for l_id, document_types in result:
-            complement = [
-                type
+        # full lists from which we can compute the complement
+        if self.reward_per_language:
+            all_categories = [
+                RewardCategory(type, language)
                 for type in self.applicable_types
-                if type.to_db_str() not in document_types
+                for language in allowed_languages
             ]
-            mapping[l_id] = complement
-        return [mapping.get(id, self.applicable_types) for id in lecture_ids]
+        else:
+            all_categories = [
+                RewardCategory(type, None)
+                for type in self.applicable_types
+            ]
+
+        mapping = {}
+        for row in result:
+            if self.reward_per_language:
+                assert len(row[1]) == len(row[2])
+                pairs = list(zip(row[1], row[2]))
+                complement = [
+                    c for c in all_categories
+                    if (c.type().to_db_str(), str(c.language)) not in pairs
+                ]
+            else:
+                complement = [
+                    c for c in all_categories
+                    if c.type().to_db_str() not in row[1]
+                ]
+            mapping[row[0]] = complement
+        return [mapping.get(id, all_categories) for id in lecture_ids]
 
     def reward_available(
         self, connection: Connection, upload_ids: List[UploadId]
@@ -130,6 +170,15 @@ class FirstNUploads(UploadRewardPolicy):
                 # => probably shouldn't appear in practice, but ensures
                 # the behavior is consistent to `rewards_for_lectures`
                 upload_inner.c.created == None,  # noqa: E711
+            )
+
+        # create condition to filter for documents in the same category
+        category_clauses = [
+            document_of_upload.c.document_type == documents.c.document_type
+        ]
+        if self.reward_per_language:
+            category_clauses.append(
+                document_of_upload.c.language == documents.c.language
             )
 
         inner_stmt = (
@@ -162,9 +211,8 @@ class FirstNUploads(UploadRewardPolicy):
             )
             .where(
                 uploads.c.upload_id.in_(upload_ids),
-                # we are only interested in the type of the requested upload
-                document_of_upload.c.document_type
-                == documents.c.document_type,
+                # we only want the category of the requested upload
+                *category_clauses,
                 # don't count yourself
                 document_of_upload.c.document_id != documents.c.document_id,
                 timestamp_filter,

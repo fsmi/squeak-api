@@ -63,7 +63,10 @@ _lecture_result = """
         aliases
         comment
         validated
-        availableRewards
+        availableRewards {
+            documentType
+            language
+        }
         faculty {
             id
         }
@@ -117,7 +120,10 @@ def _document_fields(resolve_lecture_fields=False):
     if resolve_lecture_fields:
         lecture_fields = """
             aliases
-            availableRewards
+            availableRewards {
+                documentType
+                language
+            }
             faculty {
                 id
             }

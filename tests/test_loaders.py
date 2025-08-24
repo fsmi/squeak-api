@@ -604,7 +604,10 @@ async def test_gql_query():
                     faculty {
                         id
                     }
-                    availableRewards
+                    availableRewards {
+                        documentType
+                        language
+                    }
                 }
                 examiners {
                     id
