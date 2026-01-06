@@ -32,7 +32,7 @@ from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               PriceError, StringTooLargeError, UserError,
                               map_error, possible_errors)
 from squeak_api.files.pdf import reverse_pages
-from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
+from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
 from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
@@ -815,23 +815,23 @@ def print_documents(
                     exam_entry = BillingEntry.print(
                         exam_price,
                         exam_transaction.net_value,
-                        TaxType.REDUCED,
+                        exam_transaction.transaction_type.tax_rate(),
                         len(document_ids),
                         num_pages,
                     )
-                    lectures = [
+                    entries = [exam_entry]
+                    for t in deposit_transactions:
                         # t.lectures can not be None as guaranteed by
                         # _create_deposit_impl (but we need to convince mypy)
-                        (t.lectures or [])[0] for t in deposit_transactions
-                    ]
-                    price_per_deposit = cfg.pricing.price.per_oral_exam_deposit
-                    deposit_entries = [
-                        BillingEntry.deposit(
-                            price_per_deposit, lecture.display_name
+                        lecture = (t.lectures or [])[0]
+                        entry = BillingEntry.general(
+                            EntryType.DEPOSIT,
+                            t.value,
+                            t.net_value,
+                            t.transaction_type.tax_rate(),
+                            lecture.display_name,
                         )
-                        for lecture in lectures
-                    ]
-                    entries = [exam_entry] + deposit_entries
+                        entries.append(entry)
                     if donation.value > 0:
                         donation_entry = BillingEntry.donation(donation)
                         entries.append(donation_entry)

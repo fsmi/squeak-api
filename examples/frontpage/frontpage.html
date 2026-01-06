@@ -22,6 +22,12 @@
                     {% if entry.type == "DEPOSIT" %}
                         Protokollpfand für {{ entry.lecture }}
                     {% endif %}
+                    {% if entry.type == "RETURN_DEPOSIT" %}
+                        Pfandrückgabe für {{ entry.lecture }}
+                    {% endif %}
+                    {% if entry.type == "REWARD" %}
+                        Erstprotokoll für {{ entry.lecture }}
+                    {% endif %}
                     {% if entry.type == "DONATION" %}
                         Spende/Trinkgeld
                     {% endif %}

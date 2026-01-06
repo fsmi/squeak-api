@@ -10,7 +10,8 @@ import pytest
 from squeak_api import database
 from squeak_api.database import printers
 from squeak_api.files.default_file_handler import DefaultFileHandler
-from squeak_api.frontpage import BillingEntry, BillingInformation, TaxType
+from squeak_api.frontpage import (BillingEntry, BillingInformation, EntryType,
+                                  TaxRate)
 from squeak_api.scalars import Money
 
 from .test_db import setup_db
@@ -99,14 +100,20 @@ def test_create_frontpage():
             BillingEntry.print(
                 Money(Decimal("1.20")),
                 Money(Decimal("1.01")),
-                TaxType.FULL, 10, 100,
+                TaxRate.FULL, 10, 100,
             ),
-            BillingEntry.print(zero, zero, TaxType.REDUCED, 0, 0),
-            BillingEntry.deposit(Money(Decimal(5)), "Lineare Algebra I"),
+            BillingEntry.print(zero, zero, TaxRate.REDUCED, 0, 0),
+            BillingEntry.general(
+                EntryType.DEPOSIT,
+                Money(Decimal(5)),
+                Money(Decimal(5)),
+                TaxRate.NONE,
+                "Lineare Algebra I",
+            ),
             BillingEntry.donation(Money(Decimal("0.4"))),
         ])
         assert billing.sum() == Money(Decimal("6.60"))
-        assert billing.taxes() == {TaxType.FULL: Money(Decimal("0.19"))}
+        assert billing.taxes() == {TaxRate.FULL: Money(Decimal("0.19"))}
         generator.create_frontpage("abc", "frontpage_3.pdf", billing)
 
 

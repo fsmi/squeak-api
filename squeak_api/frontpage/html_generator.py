@@ -10,7 +10,7 @@ from jinja2 import Environment, FileSystemLoader  # type: ignore[import]
 
 from squeak_api.utils.general import check_value_non_empty
 
-from . import BillingInformation, FrontpageGenerator, TaxType
+from . import BillingInformation, FrontpageGenerator, TaxRate
 
 
 class HTMLGenerator(FrontpageGenerator):
@@ -72,8 +72,8 @@ class HTMLGenerator(FrontpageGenerator):
                 billing=billing_list,
                 date=billing.timestamp.date(),
                 time=billing.timestamp.strftime("%H:%M"),
-                full_tax=taxes.get(TaxType.FULL),
-                reduced_tax=taxes.get(TaxType.REDUCED),
+                full_tax=taxes.get(TaxRate.FULL),
+                reduced_tax=taxes.get(TaxRate.REDUCED),
                 sum=billing.sum(),
             )
 

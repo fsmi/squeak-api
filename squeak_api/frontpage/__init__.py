@@ -10,6 +10,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
+from squeak_api.accounting import TaxRate
 from squeak_api.scalars import Money
 
 
@@ -52,14 +53,14 @@ class BillingInformation:
             result += entry.value.value
         return Money(result)
 
-    def taxes(self) -> Dict[TaxType, Money]:
+    def taxes(self) -> Dict[TaxRate, Money]:
         """
         Returns a dict containing an entry for each tax type where the sum is
         not zero.
         """
 
         zero = Money(Decimal(0))
-        mapping: Dict[TaxType, Tuple[Money, Money]] = {}
+        mapping: Dict[TaxRate, Tuple[Money, Money]] = {}
         for entry in self.entries:
             (old_val, old_net) = mapping.get(entry.tax, (zero, zero))
             mapping[entry.tax] = (
@@ -78,16 +79,31 @@ class BillingEntry:
     type: EntryType
     value: Money
     net_value: Money
-    tax: TaxType
+    tax: TaxRate
     num_documents: Optional[int]
     num_pages: Optional[int]
     lecture: Optional[str]
 
     @staticmethod
+    def general(
+        type: EntryType,
+        value: Money,
+        net_value: Money,
+        tax: TaxRate,
+        lecture: str
+    ) -> BillingEntry:
+        assert type in [
+            EntryType.DEPOSIT, EntryType.RETURN_DEPOSIT, EntryType.REWARD
+        ]
+        return BillingEntry(
+            type, value, net_value, tax, None, None, lecture
+        )
+
+    @staticmethod
     def print(
         value: Money,
         net_value: Money,
-        tax: TaxType,
+        tax: TaxRate,
         num_documents: int,
         num_pages: int
     ) -> BillingEntry:
@@ -102,25 +118,15 @@ class BillingEntry:
         )
 
     @staticmethod
-    def deposit(value: Money, lecture: str) -> BillingEntry:
-        return BillingEntry(
-            EntryType.DEPOSIT, value, value, TaxType.NONE, None, None, lecture
-        )
-
-    @staticmethod
     def donation(value: Money) -> BillingEntry:
         return BillingEntry(
-            EntryType.DONATION, value, value, TaxType.NONE, None, None, None
+            EntryType.DONATION, value, value, TaxRate.NONE, None, None, None
         )
 
 
 class EntryType(Enum):
     PRINT = "PRINT"
     DEPOSIT = "DEPOSIT"
+    RETURN_DEPOSIT = "RETURN_DEPOSIT"
+    REWARD = "REWARD"
     DONATION = "DONATION"
-
-
-class TaxType(Enum):
-    FULL = "FULL"
-    REDUCED = "REDUCED"
-    NONE = "NONE"
