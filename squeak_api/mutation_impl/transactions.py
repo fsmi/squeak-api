@@ -83,13 +83,9 @@ def _check_valid_payment_method_for_accounting_position(
     # Check if payment_method_id and accounting_position_id exists
     # to fail with INVALID_ID and not ACCOUNTING_POSITION_NOT_AVAILABLE
     stmt = (
-        select(
-            accounting_positions.c.accounting_position_id
-        ).
-        select_from(
-            accounting_positions
-        ).
-        where(
+        select(accounting_positions.c.accounting_position_id)
+        .select_from(accounting_positions)
+        .where(
             accounting_positions.c.accounting_position_id
             == accounting_position_id
         )
@@ -101,14 +97,11 @@ def _check_valid_payment_method_for_accounting_position(
                 accounting_position_id
             )
         )
+
     stmt = (
-        select(
-            payment_methods.c.payment_method_id
-        ).
-        select_from(
-            payment_methods
-        ).
-        where(
+        select(payment_methods.c.payment_method_id)
+        .select_from(payment_methods)
+        .where(
             payment_methods.c.payment_method_id == payment_method_id
         )
     )
@@ -124,8 +117,8 @@ def _check_valid_payment_method_for_accounting_position(
         select(
             accounting_position_payment_method.c.accounting_position_id,
             accounting_position_payment_method.c.payment_method_id
-        ).
-        select_from(accounting_position_payment_method)
+        )
+        .select_from(accounting_position_payment_method)
         .where(
             accounting_position_payment_method.c.payment_method_id
             == payment_method_id
