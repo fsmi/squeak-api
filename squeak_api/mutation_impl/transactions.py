@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import Table, func, select  # type: ignore[import]
@@ -132,6 +132,47 @@ def _check_valid_payment_method_for_accounting_position(
         raise UserError(GeneralError("PAYMENT_METHOD_NOT_AVAILABLE"))
 
 
+def _check_valid_accounting_position_for_printer(
+    connection: Connection,
+    printer_id: PrinterId,
+    accounting_position_id: AccountingPositionId,
+) -> str:
+    """Returns the name of the printer."""
+
+    # check that the printer exists
+    stmt = (
+        select(printers.c.printer_id)
+        .select_from(printers)
+        .where(
+            printers.c.printer_id == printer_id
+        )
+    )
+    if connection.execute(stmt).scalar_one_or_none() is None:
+        raise UserError(InvalidIdError(DataKind.PRINTER, printer_id))
+
+    # check that the accounting position is available for the printer
+    stmt = (
+        select(printers.c.display_name)
+        .select_from(printers)
+        .join(
+            printer_accounting_position,
+            printers.c.printer_id
+            == printer_accounting_position.c.printer_id,
+        )
+        .where(
+            printer_accounting_position.c.printer_id == printer_id,
+            printer_accounting_position.c.accounting_position_id
+            == accounting_position_id,
+        )
+    )
+    printer_name = connection.execute(stmt).scalar_one_or_none()
+    if printer_name is None:
+        raise UserError(GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE"))
+
+    assert isinstance(printer_name, str)
+    return printer_name
+
+
 def _create_deposit_impl(
     context: GQLContext,
     connection: Connection,
@@ -179,6 +220,195 @@ def _create_deposit_impl(
         associated_tag=data.tag,
         lectures=result_lectures,
         undo_data=undo_data,
+    )
+
+
+def _check_documents_and_compute_pages(
+    connection: Connection,
+    document_ids: List[DocumentId],
+) -> int:
+    stmt = (
+        select(
+            documents.c.document_id,
+            documents.c.num_pages,
+            documents.c.file_exists,
+        )
+        .select_from(documents)
+        .where(documents.c.document_id.in_(document_ids))
+    )
+    document_result = connection.execute(stmt).all()
+
+    # check for invalid (or duplicate) ids
+    check_id_list_is_valid(
+        [row.document_id for row in document_result],
+        document_ids, DataKind.DOCUMENT
+    )
+
+    # check for missing files
+    for row in document_result:
+        if not row.file_exists:
+            raise UserError(GeneralError("FILE_DOES_NOT_EXIST"))
+
+    # check that the price is correct
+    num_pages = 0
+    for row in document_result:
+        num_pages += row.num_pages
+    return num_pages
+
+
+def _return_deposit_impl(
+    context: GQLContext,
+    connection: Connection,
+    invoice: Invoice,
+    deposit_id: DepositId,
+    upload_id: Optional[UploadId],
+    accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
+    force: bool,
+) -> Transaction:
+    # if no upload is specified, we require that "force" is true
+    return_is_valid = force
+    undo_data = {UndoOperation.DEPOSIT_RESTORED: str(deposit_id)}
+
+    if upload_id is not None:
+        # load the data of the upload (before updating it)
+        stmt = (
+            select(
+                uploads.c.deposit_available,
+                uploads.c.state,
+                uploads.c.deposit_id,
+            )
+            .select_from(uploads)
+            .where(uploads.c.upload_id == upload_id)
+        )
+        row = connection.execute(stmt).one_or_none()
+        if row is None:
+            raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
+
+        logging.debug(
+            f"Returning deposit for upload {upload_id}: "
+            f"deposit_available={row.deposit_available}, "
+            f"state={row.state}, force={force}"
+        )
+        # apply the update to the upload
+        stmt = (
+            uploads.update()
+            .where(uploads.c.upload_id == upload_id)
+            .values(deposit_available=False)
+        )
+        connection.execute(stmt)
+
+        # Check that the deposit of the upload is still available.
+        # Further, we accept rejected uploads only if "force" is true
+        return_is_valid = row.deposit_available and (
+            force or
+            UploadState.from_db_str(row.state) != UploadState.REJECTED
+        )
+        # if the transaction is undone, we want to restore the
+        # upload state
+        undo_data[UndoOperation.DEPOSIT_AVAILABLE] = str(upload_id)
+
+    if not return_is_valid:
+        raise UserError(GeneralError("DEPOSIT_RETURN_INVALID"))
+
+    # apply the update to the deposit
+    logging.debug(f"Returning deposit {deposit_id}")
+    stmt = (
+        deposits.update()
+        .where(deposits.c.deposit_id == deposit_id)
+        .values(deleted=func.now())
+        .returning(
+            deposits.c.value,
+            deposits.c.order_id,
+            deposits.c.user_identifier,
+        )
+    )
+
+    row = connection.execute(stmt).one_or_none()
+    if row is None:
+        raise UserError(InvalidIdError(DataKind.DEPOSIT, deposit_id))
+
+    value = Money.from_db(row.value).inversed()
+    lecture_list = _get_associated_lectures(
+        connection, deposit_lecture, "deposit_id", [deposit_id]
+    )
+    result = record_transaction(
+        connection,
+        invoice,
+        value,
+        TransactionType.DEPOSIT_RETURNED,
+        accounting_position_id,
+        payment_method_id,
+        context.actor,
+        row.user_identifier,
+        lecture_list,
+        undo_data,
+    )
+    return result
+
+
+def _payout_reward_impl(
+    context: GQLContext,
+    connection: Connection,
+    invoice: Invoice,
+    upload_id: UploadId,
+    accounting_position_id: AccountingPositionId,
+    payment_method_id: PaymentMethodId,
+    force: bool,
+) -> Transaction:
+    stmt = (
+        select(
+            uploads.c.reward_available,
+            uploads.c.state,
+            uploads.c.user_identifier,
+        )
+        .select_from(uploads)
+        .where(uploads.c.upload_id == upload_id)
+    )
+    row = connection.execute(stmt).one_or_none()
+    if row is None:
+        raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
+
+    # determine whether reward is valid
+    reward_is_valid = (
+        row.reward_available and (
+            force
+            or UploadState.from_db_str(row.state)
+            != UploadState.REJECTED
+        )
+    )
+    logging.debug(
+        f"Payout reward for upload {upload_id}: reward_available="
+        f"{row.reward_available}, force={force}, state={row.state}"
+    )
+    if not reward_is_valid:
+        raise UserError(GeneralError("REWARD_INVALID"))
+
+    # apply the update to the upload
+    stmt = (
+        uploads.update()
+        .where(uploads.c.upload_id == upload_id)
+        .values(reward_available=False)
+    )
+    connection.execute(stmt)
+
+    value = cfg.rewards.reward_policy.reward_value(
+        upload_id
+    ).inversed()
+    lecture_list = _get_associated_lectures(
+        connection, upload_lecture, "upload_id", [upload_id]
+    )
+    return record_transaction(
+        connection,
+        invoice,
+        value,
+        TransactionType.REWARD,
+        accounting_position_id,
+        payment_method_id,
+        context.actor,
+        row.user_identifier,
+        lecture_list,
+        {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
     )
 
 
@@ -406,82 +636,15 @@ def return_deposit(
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
-
-            # if no upload is specified, we require that "force" is true
-            return_is_valid = force
-            undo_data = {UndoOperation.DEPOSIT_RESTORED: str(deposit_id)}
-
-            if upload_id is not None:
-                # load the data of the upload (before updating it)
-                stmt = (
-                    select(
-                        uploads.c.deposit_available,
-                        uploads.c.state,
-                        uploads.c.deposit_id,
-                    )
-                    .select_from(uploads)
-                    .where(uploads.c.upload_id == upload_id)
-                )
-                row = connection.execute(stmt).one_or_none()
-                if row is None:
-                    raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
-
-                logging.debug(
-                    f"Returning deposit for upload {upload_id}: "
-                    f"deposit_available={row.deposit_available}, "
-                    f"state={row.state}, force={force}"
-                )
-                # apply the update to the upload
-                stmt = (
-                    uploads.update()
-                    .where(uploads.c.upload_id == upload_id)
-                    .values(deposit_available=False)
-                )
-                connection.execute(stmt)
-
-                # Check that the deposit of the upload is still available.
-                # Further, we accept rejected uploads only if "force" is true
-                return_is_valid = row.deposit_available and (
-                    force or
-                    UploadState.from_db_str(row.state) != UploadState.REJECTED
-                )
-                # if the transaction is undone, we want to restore the
-                # upload state
-                undo_data[UndoOperation.DEPOSIT_AVAILABLE] = str(upload_id)
-
-            if not return_is_valid:
-                raise UserError(GeneralError("DEPOSIT_RETURN_INVALID"))
-
-            # apply the update to the deposit
-            logging.debug(f"Returning deposit {deposit_id}")
-            stmt = (
-                deposits.update()
-                .where(deposits.c.deposit_id == deposit_id)
-                .values(deleted=func.now())
-                .returning(
-                    deposits.c.value,
-                    deposits.c.order_id,
-                    deposits.c.user_identifier,
-                )
-            )
-
-            row = connection.execute(stmt).one()
-
-            value = Money.from_db(row.value).inversed()
-            lecture_list = _get_associated_lectures(
-                connection, deposit_lecture, "deposit_id", [deposit_id]
-            )
-            result = record_transaction(
+            result = _return_deposit_impl(
+                context,
                 connection,
                 invoice,
-                value,
-                TransactionType.DEPOSIT_RETURNED,
+                deposit_id,
+                upload_id,
                 accounting_position_id,
                 payment_method_id,
-                context.actor,
-                row.user_identifier,
-                lecture_list,
-                undo_data,
+                force,
             )
             invoice.commit()
             connection.commit()
@@ -491,10 +654,7 @@ def return_deposit(
             if invoice is not None:
                 invoice.revert()
             connection.rollback()
-            invalid_id = InvalidIdError(DataKind.DEPOSIT, deposit_id)
-            return map_error(
-                e, return_deposit_errors, {NoResultFound: invalid_id}
-            )
+            return map_error(e, return_deposit_errors)
 
 
 @possible_errors(error_codes=[
@@ -517,57 +677,14 @@ def payout_reward(
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
-            stmt = (
-                select(
-                    uploads.c.reward_available,
-                    uploads.c.state,
-                    uploads.c.user_identifier,
-                )
-                .select_from(uploads)
-                .where(uploads.c.upload_id == upload_id)
-            )
-            row = connection.execute(stmt).one()
-
-            # determine whether reward is valid
-            reward_is_valid = (
-                row.reward_available and (
-                    force
-                    or UploadState.from_db_str(row.state)
-                    != UploadState.REJECTED
-                )
-            )
-            logging.debug(
-                f"Payout reward for upload {upload_id}: reward_available="
-                f"{row.reward_available}, force={force}, state={row.state}"
-            )
-            if not reward_is_valid:
-                raise UserError(GeneralError("REWARD_INVALID"))
-
-            # apply the update to the upload
-            stmt = (
-                uploads.update()
-                .where(uploads.c.upload_id == upload_id)
-                .values(reward_available=False)
-            )
-            connection.execute(stmt)
-
-            value = cfg.rewards.reward_policy.reward_value(
-                upload_id
-            ).inversed()
-            lecture_list = _get_associated_lectures(
-                connection, upload_lecture, "upload_id", [upload_id]
-            )
-            result = record_transaction(
+            result = _payout_reward_impl(
+                context,
                 connection,
                 invoice,
-                value,
-                TransactionType.REWARD,
+                upload_id,
                 accounting_position_id,
                 payment_method_id,
-                context.actor,
-                row.user_identifier,
-                lecture_list,
-                {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
+                force,
             )
             invoice.commit()
             connection.commit()
@@ -577,10 +694,7 @@ def payout_reward(
             if invoice is not None:
                 invoice.revert()
             connection.rollback()
-            invalid_id = InvalidIdError(DataKind.UPLOAD, upload_id)
-            return map_error(
-                e, payout_reward_errors, {NoResultFound: invalid_id}
-            )
+            return map_error(e, payout_reward_errors)
 
 
 @possible_errors(error_codes=[
@@ -611,69 +725,23 @@ def print_documents(
             _check_valid_payment_method_for_accounting_position(
                 connection, accounting_position_id, payment_method_id
             )
+            printer_name = _check_valid_accounting_position_for_printer(
+                connection, printer_id, accounting_position_id
+            )
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
-            # check that the accounting position is available for the printer
-            stmt = (
-                select(printers.c.display_name)
-                .select_from(printers)
-                .join(
-                    printer_accounting_position,
-                    printers.c.printer_id
-                    == printer_accounting_position.c.printer_id,
-                )
-                .join(
-                    accounting_position_payment_method,
-                    printer_accounting_position.c.accounting_position_id
-                    == accounting_position_payment_method
-                    .c.accounting_position_id,
-                )
-                .where(
-                    printer_accounting_position.c.printer_id == printer_id,
-                    printer_accounting_position.c.accounting_position_id
-                    == accounting_position_id,
-                    accounting_position_payment_method.c.payment_method_id
-                    == payment_method_id,
-                )
-            )
-            printer_name = connection.execute(stmt).scalar_one_or_none()
-            if printer_name is None:
-                # Note: For now, this error is also returned if one of the ids
-                # is invalid. Providing an InvalidIdError would complicate the
-                # code and require additional database requests.
-                return GeneralError("ACCOUNTING_POSITION_NOT_AVAILABLE")
 
             # check that at least one document is provided
             if len(document_ids) == 0:
                 return GeneralError("NO_DOCUMENT_PROVIDED")
 
-            stmt = (
-                select(
-                    documents.c.document_id,
-                    documents.c.num_pages,
-                    documents.c.file_exists,
-                )
-                .select_from(documents)
-                .where(documents.c.document_id.in_(document_ids))
+            # check that documents are valid and have associated files
+            num_pages = _check_documents_and_compute_pages(
+                connection, document_ids
             )
-            document_result = connection.execute(stmt).all()
-
-            # check for invalid (or duplicate) ids
-            check_id_list_is_valid(
-                [row.document_id for row in document_result],
-                document_ids, DataKind.DOCUMENT
-            )
-
-            # check for missing files
-            for row in document_result:
-                if not row.file_exists:
-                    return GeneralError("FILE_DOES_NOT_EXIST")
 
             # check that the price is correct
-            num_pages = 0
-            for row in document_result:
-                num_pages += row.num_pages
             prices = cfg.pricing.price.calculate_price(
                 len(document_ids), num_pages, len(deposits)
             )

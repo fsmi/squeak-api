@@ -524,18 +524,18 @@ async def test_printing_errors():
             accounting_position_id=new_id
         )
         error = response.data["printDocuments"]
-        assert error["errorCode"] in [
-            "INVALID_ID", "ACCOUNTING_POSITION_NOT_AVAILABLE"
-        ]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.ACCOUNTING_POSITION.name
         _check_transactions(con, Money(Decimal(0)))
 
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), printer_id=new_id
         )
         error = response.data["printDocuments"]
-        assert error["errorCode"] in [
-            "INVALID_ID", "ACCOUNTING_POSITION_NOT_AVAILABLE"
-        ]
+        assert error["errorCode"] == "INVALID_ID"
+        assert error["invalidId"] == str(new_id)
+        assert error["dataKind"] == DataKind.PRINTER.name
         _check_transactions(con, Money(Decimal(0)))
 
         class InvalidFrontpageGenerator(FrontpageGeneratorMock):
