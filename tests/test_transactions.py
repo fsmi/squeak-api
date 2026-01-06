@@ -15,8 +15,9 @@ from squeak_api.database import (accounting_position_payment_method,
                                  accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
-                                 faculties, lectures, payment_methods, uploads,
-                                 users)
+                                 faculties, lectures, payment_methods,
+                                 printer_accounting_position, printers,
+                                 uploads, users)
 from squeak_api.error import DataKind
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
@@ -32,6 +33,7 @@ from .utils.config import override_config
 
 ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
+PRINTER = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
@@ -52,6 +54,51 @@ FACULTY = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
 
+GET_TRANSACTION_RESULT = """
+    ... on Transaction {
+        id
+        value
+        transactionType
+        associatedTag
+        lectures {
+            id
+        }
+        user { username }
+    }
+    ... on InvalidIdError {
+        errorCode
+        invalidId
+        dataKind
+    }
+    ... on Error {
+        errorCode
+    }
+"""
+
+GET_PRINT_RESULT = """
+    ... on TransactionList {
+        transactions {
+            id
+            value
+            transactionType
+            timestamp
+            associatedTag
+            lectures {
+                id
+            }
+            user { username }
+        }
+    }
+    ... on InvalidIdError {
+        errorCode
+        dataKind
+        invalidId
+    }
+    ... on Error {
+        errorCode
+    }
+"""
+
 _all_permissions = [p for p in Permission.__members__.values()]
 
 long_string = "".join(["x" for x in range(0, 1000)])
@@ -69,6 +116,12 @@ def _context(user=user):
 @setup_db(dbname="test_transactions")
 def setup_data():
     with database.connect() as con:
+        con.execute(
+            printers.insert(),
+            [
+                {"printer_id": PRINTER, "display_name": "main", "data": {}},
+            ],
+        )
         con.execute(
             accounting_positions.insert(),
             [{
@@ -91,6 +144,13 @@ def setup_data():
             [{
                 "accounting_position_id": ACCOUNTING_POSITION,
                 "payment_method_id": PAYMENT_METHOD,
+            }],
+        )
+        con.execute(
+            printer_accounting_position.insert(),
+            [{
+                "printer_id": PRINTER,
+                "accounting_position_id": ACCOUNTING_POSITION,
             }],
         )
         con.execute(
@@ -283,23 +343,48 @@ async def test_undo_transaction():
         assert str(response.errors[0]).startswith("Internal error")
 
 
-async def donation_query(amount: Money):
-    query = f"""
-        mutation {{
-            recordDonation(amount: "{amount.serialize()}",
-              paymentMethodId: "{str(PAYMENT_METHOD)}",
-              accountingPositionId: "{str(ACCOUNTING_POSITION)}") {{
-                ... on Transaction {{
-                    value
-                    transactionType
-                }}
-                ... on Error {{
-                    errorCode
+def _postprocess(response):
+    data = response.data["printDocuments"]
+    if "transactions" in data:
+        response.data["printDocuments"] = data["transactions"][0]
+
+
+async def donation_query(amount: Money, use_print_endpoint=False):
+    if not use_print_endpoint:
+        query = f"""
+            mutation {{
+                recordDonation(amount: "{amount.serialize()}",
+                paymentMethodId: "{PAYMENT_METHOD}",
+                accountingPositionId: "{ACCOUNTING_POSITION}") {{
+                    ... on Transaction {{
+                        value
+                        transactionType
+                    }}
+                    ... on Error {{
+                        errorCode
+                    }}
                 }}
             }}
-        }}
-    """
-    return await schema.execute(query, context_value=_context())
+        """
+    else:
+        query = f"""
+            mutation {{
+                printDocuments(documentIds: [],
+                               deposits: [],
+                               tag: "abc",
+                               totalPrice: "{amount.serialize()}",
+                               printerId: "{PRINTER}",
+                               accountingPositionId: "{ACCOUNTING_POSITION}",
+                               paymentMethodId: "{PAYMENT_METHOD}",
+                               donation: "{amount.serialize()}") {{
+                    {GET_PRINT_RESULT}
+                }}
+            }}
+        """
+    response = await schema.execute(query, context_value=_context())
+    if use_print_endpoint:
+        _postprocess(response)
+    return response
 
 
 async def acc_correction_query(amount: Money):
@@ -322,19 +407,23 @@ async def acc_correction_query(amount: Money):
 
 
 @pytest.mark.asyncio
-async def test_donation_accounting_correction():
-    response = await donation_query(Money(Decimal(1)))
-    result = response.data["recordDonation"]
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_donation_accounting_correction(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "recordDonation"
+
+    response = await donation_query(Money(Decimal(1)), print_endpoint)
+    result = response.data[result_key]
     assert result["value"] == Money(Decimal(1)).serialize()
     assert result["transactionType"] == TransactionType.DONATION.name
 
-    response = await donation_query(Money(Decimal("-10.1")))
+    # print endpoint does not support negative donation
+    response = await donation_query(Money(Decimal("-10.1")), False)
     result = response.data["recordDonation"]
     assert result["value"] == Money(Decimal("-10.1")).serialize()
     assert result["transactionType"] == TransactionType.DONATION.name
 
-    response = await donation_query(Money(Decimal("3.1415")))
-    error = response.data["recordDonation"]
+    response = await donation_query(Money(Decimal("3.1415")), print_endpoint)
+    error = response.data[result_key]
     assert error["errorCode"] == "INVALID_MONETARY_VALUE"
 
     response = await acc_correction_query(Money(Decimal(1)))
@@ -368,74 +457,92 @@ def _deposit_deleted(con, deposit_id):
 async def create_deposit_query(
     tag: str,
     lecture_ids: List[LectureId],
+    use_print_endpoint=False,
+    price=Money(Decimal(0)),
     comment: Optional[str] = None,
     pos: AccountingPositionId = ACCOUNTING_POSITION,
     pay: PaymentMethodId = PAYMENT_METHOD,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lecture_ids])
-    query = f"""
-        mutation {{
-            createDeposit(data: {{
-                tag: "{tag}",
-                lectureIds: [{lecture_str}],
-                {f'comment: "{comment}",' if comment else ""}
-              }},
-              paymentMethodId: "{str(pay)}",
-              accountingPositionId: "{str(pos)}"
-              ) {{
-                ... on Transaction {{
-                    id
-                    value
-                    transactionType
-                    associatedTag
-                    lectures {{
-                        id
-                    }}
-                }}
-                ... on InvalidIdError {{
-                    errorCode
-                    dataKind
-                }}
-                ... on Error {{
-                    errorCode
+    if not use_print_endpoint:
+        query = f"""
+            mutation {{
+                createDeposit(data: {{
+                    tag: "{tag}",
+                    lectureIds: [{lecture_str}],
+                    {f'comment: "{comment}",' if comment else ""}
+                }},
+                paymentMethodId: "{pay}",
+                accountingPositionId: "{pos}"
+                ) {{
+                    {GET_TRANSACTION_RESULT}
                 }}
             }}
-        }}
-    """
-    return await schema.execute(query, context_value=_context())
+        """
+    else:
+        assert not comment
+        query = f"""
+            mutation {{
+                printDocuments(documentIds: [],
+                               deposits: [[{lecture_str}]],
+                               tag: "{tag}",
+                               totalPrice: "{price.serialize()}",
+                               printerId: "{PRINTER}",
+                               accountingPositionId: "{ACCOUNTING_POSITION}",
+                               paymentMethodId: "{PAYMENT_METHOD}") {{
+                    {GET_PRINT_RESULT}
+                }}
+            }}
+        """
+    response = await schema.execute(query, context_value=_context())
+    if use_print_endpoint:
+        _postprocess(response)
+    return response
 
 
 @pytest.mark.asyncio
-async def test_create_deposit():
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_create_deposit(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "createDeposit"
+
     with override_config({
         "pricing.price.per_oral_exam_deposit": Money(Decimal(9))
     }), database.connect() as con:
-        response = await create_deposit_query("abc", [LECTURE_0])
-        result = response.data["createDeposit"]
-        assert result["value"] == Money(Decimal(9)).serialize()
+        value = Money(Decimal(9))
+        response = await create_deposit_query(
+            "abc", [LECTURE_0], print_endpoint, price=value
+        )
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert result["transactionType"] == TransactionType.DEPOSIT_TAKEN.name
         assert result["associatedTag"] == "abc"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
 
-        response = await create_deposit_query("", [LECTURE_0])
-        error = response.data["createDeposit"]
+        response = await create_deposit_query("", [LECTURE_0], print_endpoint)
+        error = response.data[result_key]
         assert error["errorCode"] == "EMPTY_TAG"
 
-        response = await create_deposit_query("abc", [])
-        error = response.data["createDeposit"]
+        response = await create_deposit_query("abc", [], print_endpoint)
+        error = response.data[result_key]
         assert error["errorCode"] == "NO_LECTURE_PROVIDED"
 
-        response = await create_deposit_query("abc", [uuid.uuid4()])
-        error = response.data["createDeposit"]
+        response = await create_deposit_query(
+            "abc", [uuid.uuid4()], print_endpoint
+        )
+        error = response.data[result_key]
         assert error["errorCode"] == "INVALID_ID"
         assert error["dataKind"] == "LECTURE"
 
-        response = await create_deposit_query("abc", [LECTURE_0, LECTURE_0])
-        error = response.data["createDeposit"]
+        response = await create_deposit_query(
+            "abc", [LECTURE_0, LECTURE_0], print_endpoint
+        )
+        error = response.data[result_key]
         assert error["errorCode"] == "DUPLICATE_ID"
 
-        response = await create_deposit_query(long_string, [LECTURE_0])
-        error = response.data["createDeposit"]
+        response = await create_deposit_query(
+            long_string, [LECTURE_0], print_endpoint
+        )
+        error = response.data[result_key]
         assert error["errorCode"] == "STRING_TOO_LARGE"
 
         # test whether undoing works
@@ -583,6 +690,8 @@ async def test_update_deposit():
 async def return_deposit_query(
     deposit_id,
     upload_id,
+    use_print_endpoint=False,
+    price=Money(Decimal(0)),
     force=False,
     pos=ACCOUNTING_POSITION,
     pay=PAYMENT_METHOD,
@@ -591,36 +700,42 @@ async def return_deposit_query(
     upload_id_str = "null"
     if upload_id:
         upload_id_str = f'"{str(upload_id)}"'
-    query = f"""
-        mutation {{
-            returnDeposit(depositId: "{str(deposit_id)}",
-                          uploadId: {upload_id_str},
-                          accountingPositionId: "{str(pos)}",
-                          paymentMethodId: "{str(pay)}",
-                          force: {str(force).lower()}) {{
-                ... on Transaction {{
-                    id
-                    value
-                    transactionType
-                    timestamp
-                    associatedTag
-                    lectures {{
-                        id
-                    }}
-                    user {{ username }}
-                }}
-                ... on InvalidIdError {{
-                    errorCode
-                    dataKind
-                    invalidId
-                }}
-                ... on Error {{
-                    errorCode
+    force_str = str(force).lower()
+    if not use_print_endpoint:
+        query = f"""
+            mutation {{
+                returnDeposit(depositId: "{deposit_id}",
+                            uploadId: {upload_id_str},
+                            accountingPositionId: "{pos}",
+                            paymentMethodId: "{pay}",
+                            force: {force_str}) {{
+                    {GET_TRANSACTION_RESULT}
                 }}
             }}
-        }}
-    """
-    return await schema.execute(query, context_value=_context(user))
+        """
+    else:
+        query = f"""
+            mutation {{
+                printDocuments(documentIds: [],
+                               deposits: [],
+                               tag: "abc",
+                               totalPrice: "{price.serialize()}",
+                               printerId: "{PRINTER}",
+                               accountingPositionId: "{pos}",
+                               paymentMethodId: "{pay}",
+                               returnedDeposits: [{{
+                                   depositId: "{deposit_id}",
+                                   uploadId: {upload_id_str}
+                               }}],
+                               forceDepositsAndRewards: {force_str}) {{
+                    {GET_PRINT_RESULT}
+                }}
+            }}
+        """
+    response = await schema.execute(query, context_value=_context(user))
+    if use_print_endpoint:
+        _postprocess(response)
+    return response
 
 
 async def get_deposit_of_upload(upload_id):
@@ -641,7 +756,10 @@ async def get_deposit_of_upload(upload_id):
 
 
 @pytest.mark.asyncio
-async def test_return_deposit_basic():
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_return_deposit_basic(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "returnDeposit"
+
     with database.connect() as con:
         con.execute(
             uploads.insert(),
@@ -654,9 +772,12 @@ async def test_return_deposit_basic():
         )
         con.commit()
 
-        response = await return_deposit_query(DEPOSIT_0, UPLOAD_0)
-        result = response.data["returnDeposit"]
-        assert result["value"] == Money(Decimal(-1)).serialize()
+        value = Money(Decimal(-1))
+        response = await return_deposit_query(
+            DEPOSIT_0, UPLOAD_0, print_endpoint, price=value
+        )
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert (
             result["transactionType"] == TransactionType.DEPOSIT_RETURNED.name
         )
@@ -665,9 +786,12 @@ async def test_return_deposit_basic():
         assert result["user"]["username"] == "user"
         assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
-        response = await return_deposit_query(DEPOSIT_1, None, True, user=None)
-        result = response.data["returnDeposit"]
-        assert result["value"] == Money(Decimal(-2)).serialize()
+        value = Money(Decimal(-2))
+        response = await return_deposit_query(
+            DEPOSIT_1, None, print_endpoint, price=value, force=True, user=None
+        )
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert (
             result["transactionType"] == TransactionType.DEPOSIT_RETURNED.name
         )
@@ -675,9 +799,12 @@ async def test_return_deposit_basic():
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
         assert result["user"] is None
 
-        response = await return_deposit_query(DEPOSIT_2, UPLOAD_1, True)
-        result = response.data["returnDeposit"]
-        assert result["value"] == Money(Decimal(-3)).serialize()
+        value = Money(Decimal(-3))
+        response = await return_deposit_query(
+            DEPOSIT_2, UPLOAD_1, print_endpoint, price=value, force=True
+        )
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert (
             result["transactionType"] == TransactionType.DEPOSIT_RETURNED.name
         )
@@ -693,44 +820,56 @@ async def test_return_deposit_basic():
 
 
 @pytest.mark.asyncio
-async def test_return_deposit_invalid_input():
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_return_deposit_invalid_input(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "returnDeposit"
+
     with database.connect() as con:
         con.execute(uploads.insert(), [create_upload(UPLOAD_0, DOCUMENT_0)])
         con.commit()
 
     random_id = uuid.uuid4()
 
-    response = await return_deposit_query(random_id, UPLOAD_0)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(random_id, UPLOAD_0, print_endpoint)
+    error = response.data[result_key]
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(random_id)
     assert error["dataKind"] == DataKind.DEPOSIT.name
 
-    response = await return_deposit_query(DEPOSIT_0, random_id)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(DEPOSIT_0, random_id, print_endpoint)
+    error = response.data[result_key]
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(random_id)
     assert error["dataKind"] == DataKind.UPLOAD.name
 
-    response = await return_deposit_query(DEPOSIT_0, UPLOAD_0, pos=random_id)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_0, UPLOAD_0, print_endpoint, pos=random_id
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(random_id)
     assert error["dataKind"] == DataKind.ACCOUNTING_POSITION.name
 
-    response = await return_deposit_query(DEPOSIT_0, UPLOAD_0, pay=random_id)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_0, UPLOAD_0, print_endpoint, pay=random_id
+    )
+    error = response.data[result_key]
     assert error["errorCode"] in ["PAYMENT_METHOD_NOT_AVAILABLE", "INVALID_ID"]
 
-    response = await return_deposit_query(DEPOSIT_3, None, True)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_3, None, print_endpoint, force=True
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "INVALID_ID"
     assert error["invalidId"] == str(DEPOSIT_3)
     assert error["dataKind"] == DataKind.DEPOSIT.name
 
 
 @pytest.mark.asyncio
-async def test_deposit_not_returnable():
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_deposit_not_returnable(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "returnDeposit"
+
     with database.connect() as con:
         con.execute(
             uploads.insert(),
@@ -744,28 +883,43 @@ async def test_deposit_not_returnable():
         )
         con.commit()
 
-    response = await return_deposit_query(DEPOSIT_0, UPLOAD_0)
-    result = response.data["returnDeposit"]
-    assert result["value"] == Money(Decimal(-1)).serialize()
+    value = Money(Decimal(-1))
+    response = await return_deposit_query(
+        DEPOSIT_0, UPLOAD_0, print_endpoint, price=value
+    )
+    result = response.data[result_key]
+    assert result["value"] == value.serialize()
 
-    response = await return_deposit_query(DEPOSIT_1, UPLOAD_0)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_1, UPLOAD_0, print_endpoint, price=value
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "DEPOSIT_RETURN_INVALID"
 
-    response = await return_deposit_query(DEPOSIT_1, UPLOAD_1)
-    error = response.data["returnDeposit"]
+    value = Money(Decimal(-2))
+    response = await return_deposit_query(
+        DEPOSIT_1, UPLOAD_1, print_endpoint, price=value
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "UPLOAD_DEPOSIT_MISMATCH"
 
-    response = await return_deposit_query(DEPOSIT_1, None)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_1, None, print_endpoint, price=value
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "DEPOSIT_RETURN_INVALID"
 
-    response = await return_deposit_query(DEPOSIT_1, UPLOAD_2)
-    error = response.data["returnDeposit"]
+    response = await return_deposit_query(
+        DEPOSIT_1, UPLOAD_2, print_endpoint, price=value
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "DEPOSIT_RETURN_INVALID"
 
-    response = await return_deposit_query(DEPOSIT_2, None, True)
-    error = response.data["returnDeposit"]
+    value = Money(Decimal(-3))
+    response = await return_deposit_query(
+        DEPOSIT_2, None, print_endpoint, force=True, price=value
+    )
+    error = response.data[result_key]
     assert error["errorCode"] == "UPLOAD_DEPOSIT_MISMATCH"
 
 
@@ -823,6 +977,8 @@ async def test_undo_return_deposit():
 
 async def reward_query(
     upload_id,
+    use_print_endpoint=False,
+    price=Money(Decimal(0)),
     force=False,
     pos=ACCOUNTING_POSITION,
     pay=PAYMENT_METHOD,
@@ -830,34 +986,38 @@ async def reward_query(
     upload_id_str = "null"
     if upload_id:
         upload_id_str = f'"{str(upload_id)}"'
-    query = f"""
-        mutation {{
-            payoutReward(uploadId: {upload_id_str},
-                         accountingPositionId: "{str(pos)}",
-                         paymentMethodId: "{str(pay)}",
-                         force: {str(force).lower()}) {{
-                ... on Transaction {{
-                    id
-                    value
-                    transactionType
-                    timestamp
-                    associatedTag
-                    lectures {{
-                        id
-                    }}
-                }}
-                ... on InvalidIdError {{
-                    errorCode
-                    dataKind
-                    invalidId
-                }}
-                ... on Error {{
-                    errorCode
+    force_str = str(force).lower()
+    if not use_print_endpoint:
+        query = f"""
+            mutation {{
+                payoutReward(uploadId: {upload_id_str},
+                             accountingPositionId: "{pos}",
+                             paymentMethodId: "{pay}",
+                             force: {force_str}) {{
+                    {GET_TRANSACTION_RESULT}
                 }}
             }}
-        }}
-    """
-    return await schema.execute(query, context_value=_context())
+        """
+    else:
+        query = f"""
+            mutation {{
+                printDocuments(documentIds: [],
+                               deposits: [],
+                               tag: "abc",
+                               totalPrice: "{price.serialize()}",
+                               printerId: "{PRINTER}",
+                               accountingPositionId: "{pos}",
+                               paymentMethodId: "{pay}",
+                               rewards: [{upload_id_str}],
+                               forceDepositsAndRewards: {force_str}) {{
+                    {GET_PRINT_RESULT}
+                }}
+            }}
+        """
+    response = await schema.execute(query, context_value=_context())
+    if use_print_endpoint:
+        _postprocess(response)
+    return response
 
 
 class RewardTestPolicy(NoRewards):
@@ -871,7 +1031,8 @@ class RewardTestPolicy(NoRewards):
 
 
 @pytest.mark.asyncio
-async def test_payout_reward():
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_payout_reward(print_endpoint):
     with override_config({
         "rewards.reward_policy": RewardTestPolicy(None)
     }), database.connect() as con:
@@ -888,47 +1049,52 @@ async def test_payout_reward():
         con.commit()
 
         random_id = uuid.uuid4()
+        result_key = "printDocuments" if print_endpoint else "payoutReward"
 
         # invalid ids
-        response = await reward_query(random_id)
-        error = response.data["payoutReward"]
+        response = await reward_query(random_id, print_endpoint)
+        error = response.data[result_key]
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(random_id)
         assert error["dataKind"] == DataKind.UPLOAD.name
 
-        response = await reward_query(UPLOAD_0, pos=random_id)
-        error = response.data["payoutReward"]
+        response = await reward_query(UPLOAD_0, print_endpoint, pos=random_id)
+        error = response.data[result_key]
         assert error["errorCode"] == "INVALID_ID"
         assert error["invalidId"] == str(random_id)
         assert error["dataKind"] == DataKind.ACCOUNTING_POSITION.name
 
-        response = await reward_query(UPLOAD_0, pay=random_id)
-        error = response.data["payoutReward"]
+        response = await reward_query(UPLOAD_0, print_endpoint, pay=random_id)
+        error = response.data[result_key]
         assert error["errorCode"] in [
             "PAYMENT_METHOD_NOT_AVAILABLE", "INVALID_ID"
         ]
 
         # usual cases
-        response = await reward_query(UPLOAD_0)
-        result = response.data["payoutReward"]
-        assert result["value"] == Money(Decimal(-1)).serialize()
+        value = Money(Decimal(-1))
+        response = await reward_query(UPLOAD_0, print_endpoint, value)
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert result["transactionType"] == TransactionType.REWARD.name
         assert result["associatedTag"] == "0"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
 
-        response = await reward_query(UPLOAD_1)
-        error = response.data["payoutReward"]
+        response = await reward_query(UPLOAD_1, print_endpoint)
+        error = response.data[result_key]
         assert error["errorCode"] == "REWARD_INVALID"
 
-        response = await reward_query(UPLOAD_1, True)
-        result = response.data["payoutReward"]
-        assert result["value"] == Money(Decimal(-2)).serialize()
+        value = Money(Decimal(-2))
+        response = await reward_query(
+            UPLOAD_1, print_endpoint, value, force=True
+        )
+        result = response.data[result_key]
+        assert result["value"] == value.serialize()
         assert result["transactionType"] == TransactionType.REWARD.name
         assert result["associatedTag"] is None
         assert result["lectures"] == [{"id": str(LECTURE_1)}]
 
-        response = await reward_query(UPLOAD_0)
-        error = response.data["payoutReward"]
+        response = await reward_query(UPLOAD_0, print_endpoint)
+        error = response.data[result_key]
         assert error["errorCode"] == "REWARD_INVALID"
 
 

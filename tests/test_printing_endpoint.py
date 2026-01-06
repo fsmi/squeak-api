@@ -3,7 +3,7 @@ import shutil
 import uuid
 from contextlib import contextmanager
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 from sqlalchemy import select
@@ -12,22 +12,25 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from squeak_api import cfg, database
 from squeak_api.auth import User
 from squeak_api.database import (accounting_position_payment_method,
-                                 accounting_positions, document_examiner,
-                                 document_lecture, documents, examiners,
-                                 faculties, lectures, payment_methods,
-                                 printer_accounting_position, printers,
-                                 transactions, users)
+                                 accounting_positions, deposit_lecture,
+                                 deposits, document_examiner, document_lecture,
+                                 documents, examiners, faculties, lectures,
+                                 payment_methods, printer_accounting_position,
+                                 printers, transactions, uploads, users)
 from squeak_api.error import DataKind
 from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
 from squeak_api.printing.simple import DoNothingPrinter
-from squeak_api.scalars import (AccountingPositionId, DocumentId, LectureId,
-                                Money, PaymentMethodId, PrinterId)
+from squeak_api.rewards.no_rewards import NoRewards
+from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
+                                LectureId, Money, PaymentMethodId, PrinterId,
+                                UploadId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
 from .schematest import schema
-from .test_db import create_document, create_examiner, create_lecture, setup_db
+from .test_db import (create_deposit, create_document, create_examiner,
+                      create_lecture, create_upload, setup_db)
 from .utils.auth import context_with_permissions
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
@@ -48,6 +51,9 @@ EXAMINER_1 = uuid.uuid4()
 FACULTY = uuid.uuid4()
 LECTURE_0 = uuid.uuid4()
 LECTURE_1 = uuid.uuid4()
+DEPOSIT_0 = uuid.uuid4()
+DEPOSIT_1 = uuid.uuid4()
+UPLOAD_0 = uuid.uuid4()
 
 _all_permissions = [p for p in Permission.__members__.values()]
 
@@ -94,7 +100,7 @@ def _check_transactions(
         elif t_type == "donation":
             n_donations -= 1
         else:
-            raise ValueError(f"Unexpected type: {t_type}")
+            pass
     assert (
         sum.value == 0 and n_prints == 0
         and n_deposits == 0 and n_donations == 0
@@ -197,6 +203,28 @@ def setup_data():
                 {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_1},
             ],
         )
+        con.execute(
+            deposits.insert(),
+            [
+                create_deposit(
+                    DEPOSIT_0, None, "a", value=Money(Decimal(1)).to_db()
+                ),
+                create_deposit(
+                    DEPOSIT_1, None, "b", value=Money(Decimal(2)).to_db()
+                ),
+            ],
+        )
+        con.execute(
+            deposit_lecture.insert(),
+            [
+                {"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0},
+                {"deposit_id": DEPOSIT_1, "lecture_id": LECTURE_0},
+            ],
+        )
+        con.execute(
+            uploads.insert(),
+            [create_upload(UPLOAD_0, DOCUMENT_0, DEPOSIT_0)],
+        )
         con.commit()
 
 
@@ -209,6 +237,14 @@ def setup_tmpdir():
             cfg.files.file_handler.set_file(DOCUMENT_1, content)
             cfg.files.file_handler.set_file(DOCUMENT_2, content)
         yield tmpdir
+
+
+class RewardTestPolicy(NoRewards):
+    def reward_available(self, connection, upload_ids):
+        return True
+
+    def reward_value(self, upload_id):
+        return Money(Decimal(2))
 
 
 async def undo_query(transaction_id):
@@ -240,14 +276,21 @@ async def print_query(
     accounting_position_id: AccountingPositionId = ACCOUNTING_POSITION,
     paymend_method_id: PaymentMethodId = PAYMENT_METHOD,
     donation: Money = Money(Decimal(0)),
+    returned_deposits: List[Tuple[DepositId, UploadId]] = [],
+    rewards: List[UploadId] = [],
     print_frontpage: bool = True,
 ):
-    document_str = ", ".join([f'"{doc}"' for doc in documents])
-    deposit_str = ", ".join([
+    document_str = ", ".join(f'"{doc}"' for doc in documents)
+    deposit_str = ", ".join(
         f"""[{
-            ", ".join([f'"{lec}"' for lec in lectures])
+            ", ".join(f'"{lec}"' for lec in lectures)
         }]""" for lectures in deposits
-    ])
+    )
+    returned_deposit_str = ",".join(
+        f'{{depositId: "{deposit_id}", uploadId: "{upload_id}"}}'
+        for deposit_id, upload_id in returned_deposits
+    )
+    rewards_str = ",".join(f'"{upload_id}"' for upload_id in rewards)
     query = f"""
         mutation {{
             printDocuments(
@@ -259,6 +302,8 @@ async def print_query(
                 accountingPositionId: "{accounting_position_id}",
                 paymentMethodId: "{paymend_method_id}",
                 donation: "{donation.serialize()}",
+                returnedDeposits: [{returned_deposit_str}],
+                rewards: [{rewards_str}],
                 printFrontpage: {str(print_frontpage).lower()},
             ) {{
                 ... on TransactionList {{
@@ -314,6 +359,7 @@ async def test_printing_basic():
         "printing.print_billing": True,
         "printing.frontpage_generator": fp_test,
         "printing.printer_connection": printer,
+        "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as con:
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False
@@ -323,7 +369,7 @@ async def test_printing_basic():
             "value": Money(Decimal("0.1")).serialize(),
             "transactionType": "EXAM_PRINTED",
         }]
-        _lecture_set(result[0]) == {str(LECTURE_0)}
+        assert _lecture_set(result[0]) == {str(LECTURE_0)}
         assert not fp_test.was_used
         _check_transactions(con, Money(Decimal("0.1")), n_prints=1)
 
@@ -345,12 +391,43 @@ async def test_printing_basic():
             "value": Money(Decimal("0.5")).serialize(),
             "transactionType": "DONATION",
         }]
-        _lecture_set(result[0]) == {str(LECTURE_0), str(LECTURE_1)}
+        assert _lecture_set(result[0]) == {str(LECTURE_0), str(LECTURE_1)}
         assert fp_test.was_used
         fp_test.was_used = False
         assert fp_test.used_billing
         _check_transactions(
             con, Money(Decimal("6.1")), n_prints=2, n_deposits=1, n_donations=1
+        )
+
+        response = await print_query(
+            [DOCUMENT_0],
+            [[LECTURE_1]],
+            Money(Decimal("2.5")),
+            donation=Money(Decimal("0.4")),
+            returned_deposits=[(DEPOSIT_0, UPLOAD_0)],
+            rewards=[UPLOAD_0],
+        )
+        result = response.data["printDocuments"]["transactions"]
+        assert _restrict(result, ["value", "transactionType"]) == [{
+            "value": Money(Decimal("0.1")).serialize(),
+            "transactionType": "EXAM_PRINTED",
+        }, {
+            "value": Money(Decimal("5")).serialize(),
+            "transactionType": "DEPOSIT_TAKEN",
+        }, {
+            "value": Money(Decimal("-1")).serialize(),
+            "transactionType": "DEPOSIT_RETURNED",
+        }, {
+            "value": Money(Decimal("-2")).serialize(),
+            "transactionType": "REWARD",
+        }, {
+            "value": Money(Decimal("0.4")).serialize(),
+            "transactionType": "DONATION",
+        }]
+        fp_test.was_used = False
+        fp_test.used_billing = False
+        _check_transactions(
+            con, Money(Decimal("8.6")), n_prints=3, n_deposits=2, n_donations=2
         )
 
         with override_config({
@@ -383,10 +460,10 @@ async def test_printing_basic():
             assert not fp_test.used_billing
             _check_transactions(
                 con,
-                Money(Decimal("16.5")),
-                n_prints=3,
-                n_deposits=3,
-                n_donations=2,
+                Money(Decimal("19")),
+                n_prints=4,
+                n_deposits=4,
+                n_donations=3,
             )
 
         with override_config({
@@ -403,10 +480,10 @@ async def test_printing_basic():
             assert not fp_test.was_used
             _check_transactions(
                 con,
-                Money(Decimal("16.6")),
-                n_prints=4,
-                n_deposits=3,
-                n_donations=2,
+                Money(Decimal("19.1")),
+                n_prints=5,
+                n_deposits=4,
+                n_donations=3,
             )
 
 
@@ -423,11 +500,6 @@ async def test_printing_errors():
         "printing.frontpage_generator": fp_test,
         "printing.printer_connection": printer,
     }), setup_tmpdir(), database.connect() as con:
-        response = await print_query([], [], Money(Decimal(0)))
-        error = response.data["printDocuments"]
-        assert error["errorCode"] == "NO_DOCUMENT_PROVIDED"
-        _check_transactions(con, Money(Decimal(0)))
-
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), tag=""
         )

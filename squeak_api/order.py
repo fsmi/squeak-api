@@ -291,6 +291,20 @@ class DepositUpdateInput:
         return result
 
 
+@gql_input
+class ReturnDepositInput:
+    deposit_id: DepositId
+    upload_id: Optional[UploadId]
+
+    def __init__(
+        self,
+        deposit_id: DepositId,
+        upload_id: Optional[UploadId],
+    ):
+        self.deposit_id = deposit_id
+        self.upload_id = upload_id
+
+
 @gql_enum
 class TaskType(Enum):
     """Possible types of tasks."""

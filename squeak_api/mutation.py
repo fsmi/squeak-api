@@ -25,7 +25,8 @@ from .document import (DocumentInput, DocumentUpdateInput, Examiner,
 from .mutation_impl import (core_data, exam_requests, finance, login, orders,
                             transactions, uploads)
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
-                    ExamRequest, Order, RequestState, UploadStateInput)
+                    ExamRequest, Order, RequestState, ReturnDepositInput,
+                    UploadStateInput)
 from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, LectureId, Money,
@@ -949,16 +950,22 @@ class Mutation:
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
         donation: Money = Money(Decimal(0)),
+        returned_deposits: List[ReturnDepositInput] = [],
+        rewards: List[UploadId] = [],
         print_frontpage: bool = True,
+        force_deposits_and_rewards: bool = False,
     ) -> PrintResult:
         """
         Prints the given list of documents. In addition, the endpoint allows to
-        specify deposits that are created (via the lectures of each deposit)
-        as well as a (positive) donation. To ensure that the price displayed by
-        the client is correct, the total price must be specified
-        (i.e., printing + deposits + donation) and an error is returned if the
-        price is incorrect. Clients can either calculate the price themselves
-        with the values in config.price or use the "price" endpoint.
+        specify deposits that are created (via the lectures of each deposit),
+        deposits that are returned, rewards that are paid, and a (positive)
+        donation. To ensure that the price displayed by the client is correct,
+        the total price must be specified (i.e., printing + deposits + donation
+        - returned deposits - rewards) and an error is returned if the price is
+        incorrect. Clients can either calculate the price themselves with the
+        values in config.price or use the "price" endpoint. Note that even when
+        using the "price" endpoint, returned deposits and rewards need to be
+        subtracted manually.
 
         Depending on the configuration, the server per default prints a
         frontpage before the documents are printed. The client can explicitly
@@ -973,8 +980,8 @@ class Mutation:
         each of the documents.
 
         One transaction is created for the printing, one for each of the
-        deposits and one for the donation (if not zero). Returns a list of the
-        created transactions or an according error.
+        deposits/rewards and one for the donation (if not zero). Returns a
+        list of the created transactions or an according error.
         """
         return transactions.print_documents(
             info.context,
@@ -986,7 +993,10 @@ class Mutation:
             accounting_position_id,
             payment_method_id,
             donation,
+            returned_deposits,
+            rewards,
             print_frontpage,
+            force_deposits_and_rewards,
         )
 
     @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,

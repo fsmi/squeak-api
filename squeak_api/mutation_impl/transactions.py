@@ -34,7 +34,7 @@ from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
 from squeak_api.files.pdf import reverse_pages
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
 from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
-                              UploadState)
+                              ReturnDepositInput, UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
                                 TransactionId, UploadId)
@@ -265,7 +265,7 @@ def _return_deposit_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-) -> Transaction:
+) -> Tuple[Transaction, Lecture]:
     # if no upload is specified, we require that "force" is true
     return_is_valid = force
     undo_data = {UndoOperation.DEPOSIT_RESTORED: str(deposit_id)}
@@ -344,7 +344,7 @@ def _return_deposit_impl(
         lecture_list,
         undo_data,
     )
-    return result
+    return result, lecture_list[0]
 
 
 def _payout_reward_impl(
@@ -355,7 +355,7 @@ def _payout_reward_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-) -> Transaction:
+) -> Tuple[Transaction, Lecture]:
     stmt = (
         select(
             uploads.c.reward_available,
@@ -398,7 +398,7 @@ def _payout_reward_impl(
     lecture_list = _get_associated_lectures(
         connection, upload_lecture, "upload_id", [upload_id]
     )
-    return record_transaction(
+    result = record_transaction(
         connection,
         invoice,
         value,
@@ -410,6 +410,63 @@ def _payout_reward_impl(
         lecture_list,
         {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
     )
+    return result, lecture_list[0]
+
+
+def _create_frontpage(
+    tag: str,
+    exam_price: Money,
+    exam_transaction: Transaction,
+    num_documents: int,
+    num_pages: int,
+    further_transactions: List[Tuple[Transaction, Lecture]],
+    donation: Money,
+    output_path: str,
+) -> None:
+    logging.debug(
+        "Creating frontpage: print_billing="
+        f"{cfg.printing.print_billing}, reverse_orientation="
+        f"{cfg.printing.reverse_frontpage_orientation}"
+    )
+
+    billing = None
+    if cfg.printing.print_billing:
+        exam_entry = BillingEntry.print(
+            exam_price,
+            exam_transaction.net_value,
+            exam_transaction.transaction_type.tax_rate(),
+            num_documents,
+            num_pages,
+        )
+        entries = [exam_entry]
+
+        for t, lecture in further_transactions:
+            if t.transaction_type == TransactionType.DEPOSIT_TAKEN:
+                entry_type = EntryType.DEPOSIT
+            elif t.transaction_type == TransactionType.DEPOSIT_RETURNED:
+                entry_type = EntryType.RETURN_DEPOSIT
+            else:
+                assert t.transaction_type == TransactionType.REWARD
+                entry_type = EntryType.REWARD
+            entry = BillingEntry.general(
+                entry_type,
+                t.value,
+                t.net_value,
+                t.transaction_type.tax_rate(),
+                lecture.display_name,
+            )
+            entries.append(entry)
+
+        if donation.value > 0:
+            donation_entry = BillingEntry.donation(donation)
+            entries.append(donation_entry)
+        billing = BillingInformation(datetime.now(), entries)
+
+    cfg.printing.frontpage_generator.create_frontpage(
+        tag, output_path, billing
+    )
+    if cfg.printing.reverse_frontpage_orientation:
+        reverse_pages(output_path)
 
 
 @possible_errors(error_codes=[
@@ -636,7 +693,7 @@ def return_deposit(
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
-            result = _return_deposit_impl(
+            result, _ = _return_deposit_impl(
                 context,
                 connection,
                 invoice,
@@ -677,7 +734,7 @@ def payout_reward(
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
-            result = _payout_reward_impl(
+            result, _ = _payout_reward_impl(
                 context,
                 connection,
                 invoice,
@@ -698,10 +755,12 @@ def payout_reward(
 
 
 @possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_DOCUMENT_PROVIDED", "NO_LECTURE_PROVIDED", "INVALID_ID",
-    "DUPLICATE_ID", "STRING_TOO_LARGE", "ACCOUNTING_POSITION_NOT_AVAILABLE",
-    "PAYMENT_METHOD_NOT_AVAILABLE", "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST",
-    "PRINTER_UNAVAILABLE", "CASH_REGISTER_UNAVAILABLE"
+    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
+    "REWARD_INVALID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
+    "INVALID_MONETARY_VALUE", "STRING_TOO_LARGE",
+    "ACCOUNTING_POSITION_NOT_AVAILABLE", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE",
+    "CASH_REGISTER_UNAVAILABLE"
 ])
 def print_documents(
     context: GQLContext,
@@ -713,7 +772,10 @@ def print_documents(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     donation: Money,
+    returned_deposits: List[ReturnDepositInput],
+    rewards: List[UploadId],
     print_frontpage: bool,
+    force_deposits_and_rewards: bool,
 ) -> (TransactionList | InvalidIdError
       | StringTooLargeError | PriceError | GeneralError):
     """Important note: Does not support printing a document multiple times."""
@@ -732,52 +794,48 @@ def print_documents(
                 accounting_position_id, payment_method_id
             )
 
-            # check that at least one document is provided
-            if len(document_ids) == 0:
-                return GeneralError("NO_DOCUMENT_PROVIDED")
+            involves_printing = len(document_ids) > 0
+            num_pages = 0
+            if involves_printing:
+                # check that documents are valid and have associated files
+                num_pages = _check_documents_and_compute_pages(
+                    connection, document_ids
+                )
+                # check that the printer is available
+                if not cfg.printing.printer_connection.printer_available(
+                    printer_id
+                ):
+                    return GeneralError("PRINTER_UNAVAILABLE")
 
-            # check that documents are valid and have associated files
-            num_pages = _check_documents_and_compute_pages(
-                connection, document_ids
-            )
-
-            # check that the price is correct
+            logging.debug("Start recording transactions")
+            exam_transaction = None
             prices = cfg.pricing.price.calculate_price(
                 len(document_ids), num_pages, len(deposits)
             )
-            correct_price = prices.total + donation
-            if total_price != correct_price or donation.value < 0:
-                return PriceError(correct_price)
+            if involves_printing:
+                # create transaction for printing
+                exam_price = prices.exams
+                associated_lectures = _get_associated_lectures(
+                    connection, document_lecture, "document_id", document_ids
+                )
+                exam_transaction = record_transaction(
+                    connection,
+                    invoice,
+                    exam_price,
+                    TransactionType.EXAM_PRINTED,
+                    accounting_position_id,
+                    payment_method_id,
+                    context.actor,
+                    tag,
+                    associated_lectures,
+                )
 
-            # check that the printer is available
-            if not cfg.printing.printer_connection.printer_available(
-                printer_id
-            ):
-                return GeneralError("PRINTER_UNAVAILABLE")
-
-            # create transaction for printing
-            logging.debug("Start printing documents")
-            exam_price = prices.exams
-            associated_lectures = _get_associated_lectures(
-                connection, document_lecture, "document_id", document_ids
-            )
-            exam_transaction = record_transaction(
-                connection,
-                invoice,
-                exam_price,
-                TransactionType.EXAM_PRINTED,
-                accounting_position_id,
-                payment_method_id,
-                context.actor,
-                tag,
-                associated_lectures,
-            )
+            # Note: The follosing uses separate SQL queries for each
+            # deposit/reward. This should be okay, as the print endpoint
+            # is expected to be comparatively slow
 
             # create new deposits and according transactions
             deposit_transactions = [
-                # Note: This uses separate SQL queries for each deposit. This
-                # should be okay, as the print endpoint is expected to be
-                # comparatively slow
                 _create_deposit_impl(
                     context,
                     connection,
@@ -787,6 +845,35 @@ def print_documents(
                     payment_method_id,
                 )
                 for lecture_list in deposits
+            ]
+
+            # return deposits and create according transactions
+            return_list = [
+                _return_deposit_impl(
+                    context,
+                    connection,
+                    invoice,
+                    rd.deposit_id,
+                    rd.upload_id,
+                    accounting_position_id,
+                    payment_method_id,
+                    force_deposits_and_rewards,
+                )
+                for rd in returned_deposits
+            ]
+
+            # payout rewards and create according transactions
+            reward_list = [
+                _payout_reward_impl(
+                    context,
+                    connection,
+                    invoice,
+                    upload_id,
+                    accounting_position_id,
+                    payment_method_id,
+                    force_deposits_and_rewards,
+                )
+                for upload_id in rewards
             ]
 
             # create transaction for donation
@@ -802,73 +889,71 @@ def print_documents(
                     tag,
                 )
 
+            # check that the price is correct - we do this after creating
+            # the transactions, so we don't need to precompute the prices
+            # for deposit return/reward
+            correct_price = prices.total + donation
+            for t, _ in return_list + reward_list:
+                correct_price += t.value
+            if total_price != correct_price or donation.value < 0:
+                return PriceError(correct_price)
+
             # create frontpage: we do this here so in case of failure we can
             # still rollback the transaction
-            if print_frontpage and cfg.printing.print_frontpage:
-                logging.debug(
-                    "Creating frontpage: print_billing="
-                    f"{cfg.printing.print_billing}, reverse_orientation="
-                    f"{cfg.printing.reverse_frontpage_orientation}"
+            needs_frontpage = (
+                involves_printing
+                and print_frontpage
+                and cfg.printing.print_frontpage
+            )
+            if needs_frontpage:
+                assert exam_transaction is not None
+                # t.lectures can not be None as guaranteed by
+                # _create_deposit_impl (but we need to convince mypy)
+                transaction_list = [
+                    (t, (t.lectures or [])[0]) for t in deposit_transactions
+                ] + return_list + reward_list
+                _create_frontpage(
+                    tag,
+                    exam_price,
+                    exam_transaction,
+                    len(document_ids),
+                    num_pages,
+                    transaction_list,
+                    donation,
+                    fp_path
                 )
-                billing = None
-                if cfg.printing.print_billing:
-                    exam_entry = BillingEntry.print(
-                        exam_price,
-                        exam_transaction.net_value,
-                        exam_transaction.transaction_type.tax_rate(),
-                        len(document_ids),
-                        num_pages,
-                    )
-                    entries = [exam_entry]
-                    for t in deposit_transactions:
-                        # t.lectures can not be None as guaranteed by
-                        # _create_deposit_impl (but we need to convince mypy)
-                        lecture = (t.lectures or [])[0]
-                        entry = BillingEntry.general(
-                            EntryType.DEPOSIT,
-                            t.value,
-                            t.net_value,
-                            t.transaction_type.tax_rate(),
-                            lecture.display_name,
-                        )
-                        entries.append(entry)
-                    if donation.value > 0:
-                        donation_entry = BillingEntry.donation(donation)
-                        entries.append(donation_entry)
-                    billing = BillingInformation(datetime.now(), entries)
-                cfg.printing.frontpage_generator.create_frontpage(
-                    tag, fp_path, billing
-                )
-                if cfg.printing.reverse_frontpage_orientation:
-                    reverse_pages(fp_path)
-
             invoice.commit()
             connection.commit()
 
             # set done transactions to allow undoing them if the printing fails
-            done_transactions = [exam_transaction] + deposit_transactions
+            if exam_transaction is not None:
+                done_transactions.append(exam_transaction)
+            done_transactions += deposit_transactions
+            done_transactions += [t for t, _ in return_list]
+            done_transactions += [t for t, _ in reward_list]
             if donation.value > 0:
                 done_transactions.append(donation_transaction)
 
-            # print the files
-            handler = cfg.files.file_handler
-            logging.info(
-                f"Starting print job on {printer_name} (lectures="
-                f"{[l.display_name for l in associated_lectures]}, "
-                f"num_pages={num_pages}, total_price={total_price}, "
-                f"documents={[str(id) for id in document_ids]}"
-                ")"
-            )
-            if print_frontpage and cfg.printing.print_frontpage:
-                with open(fp_path, "rb") as frontpage_file:
-                    cfg.printing.printer_connection.print_exams(
-                        handler, printer_id, tag, frontpage_file, document_ids
-                    )
-            else:
-                cfg.printing.printer_connection.print_exams(
-                    handler, printer_id, tag, None, document_ids
+            if involves_printing:
+                # print the files
+                handler = cfg.files.file_handler
+                logging.info(
+                    f"Starting print job on {printer_name} (lectures="
+                    f"{[l.display_name for l in associated_lectures]}, "
+                    f"num_pages={num_pages}, total_price={total_price}, "
+                    f"documents={[str(id) for id in document_ids]}"
+                    ")"
                 )
-            logging.info("Print job sent")
+                if needs_frontpage:
+                    with open(fp_path, "rb") as frontpage:
+                        cfg.printing.printer_connection.print_exams(
+                            handler, printer_id, tag, frontpage, document_ids
+                        )
+                else:
+                    cfg.printing.printer_connection.print_exams(
+                        handler, printer_id, tag, None, document_ids
+                    )
+                logging.info("Print job sent")
             return TransactionList(done_transactions)
 
         except Exception as e:
