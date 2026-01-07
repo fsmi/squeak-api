@@ -133,7 +133,7 @@ def test_unauthorized_query():
         # send an unauthorized query
         result = client.query(
             query=DOCUMENTS_QUERY,
-            asserts_errors=False
+            assert_no_errors=False
         )
 
         # The response data is supposed to be None because an error occurred
@@ -159,7 +159,7 @@ def test_invalid_token():
         result = client.query(
             query=DOCUMENTS_QUERY,
             headers={"authorization": "this-is-an-invalid-token"},
-            asserts_errors=False
+            assert_no_errors=False
         )
 
         # The response data is supposed to be None because an error occurred
@@ -177,7 +177,7 @@ def test_invalid_token():
         result = client.query(
             query=DOCUMENTS_QUERY,
             headers={"authorization": "bearer this-is-an-invalid-token"},
-            asserts_errors=False
+            assert_no_errors=False
         )
         assert result.data is None
         assert (
@@ -216,7 +216,7 @@ def test_authorized_query():
         result = client.query(
             query=DOCUMENTS_QUERY,
             headers={"authorization": "bearer " + token},
-            asserts_errors=False
+            assert_no_errors=False
         )
 
         # The response is supposed to be empty (but not None) because no
@@ -272,7 +272,7 @@ def test_authorized_query_with_group_mapping():
         result = client.query(
             query=DOCUMENTS_QUERY,
             headers={"authorization": "bearer " + token},
-            asserts_errors=False
+            assert_no_errors=False
         )
 
         assert result.data["documents"]["results"] == []

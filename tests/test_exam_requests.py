@@ -172,7 +172,7 @@ def _create_request_query(
     written_exam_data="null",
     filepath=MINIMAL_PDF,
     metadata=None,
-    asserts_errors=True,
+    assert_no_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -254,7 +254,7 @@ def _create_request_query(
         query=query,
         variables={"file": None},
         files=files,
-        asserts_errors=asserts_errors,
+        assert_no_errors=assert_no_errors,
     )
 
 

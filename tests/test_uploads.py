@@ -344,7 +344,7 @@ def upload_query_by_tag(
     written_exam_data=None,
     filepath=MINIMAL_PDF,
     metadata=None,
-    asserts_errors=True,
+    assert_no_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -393,7 +393,7 @@ def upload_query_by_tag(
         query=query,
         variables={"file": None},
         files={"file": open(filepath, "rb")},
-        asserts_errors=asserts_errors,
+        assert_no_errors=assert_no_errors,
     )
 
 
@@ -423,7 +423,7 @@ def test_upload_basic(graphql_client):
             [LECTURE_0],
             [EXAMINER_0],
             type="WRITTEN_EXAM",
-            asserts_errors=False,
+            assert_no_errors=False,
         )
         error = response.data["createUploadForTag"]
         assert error["errorCode"] == "INVALID_DOCUMENT_DATA"
@@ -567,7 +567,7 @@ def test_io_error(graphql_client):
             [LECTURE_0],
             [EXAMINER_0],
             filepath=MINIMAL_PDF,
-            asserts_errors=False,
+            assert_no_errors=False,
         )
         assert response.data is None
         assert "error during file handling" in response.errors[0]["message"]
@@ -1439,7 +1439,7 @@ def _preview_query(
     written_exam_data="null",
     filepath=MINIMAL_PDF,
     metadata=None,
-    asserts_errors=True,
+    assert_no_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -1477,7 +1477,7 @@ def _preview_query(
         query=query,
         variables={"file": None},
         files={"file": open(filepath, "rb")},
-        asserts_errors=asserts_errors,
+        assert_no_errors=assert_no_errors,
     )
 
 

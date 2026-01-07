@@ -926,7 +926,7 @@ def _create_document_query(
     written_exam_data=None,
     filepath=MINIMAL_PDF,
     metadata=None,
-    asserts_errors=True,
+    assert_no_errors=True,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -992,7 +992,7 @@ def _create_document_query(
         query=query,
         variables={"file": None},
         files=files,
-        asserts_errors=asserts_errors,
+        assert_no_errors=assert_no_errors,
     )
 
 
@@ -1778,7 +1778,7 @@ def _update_file_query(
     graphql_client,
     document_id,
     filepath=MINIMAL_PDF,
-    asserts_errors=True,
+    assert_no_errors=True,
 ):
     query = f"""
         mutation($file: Upload) {{
@@ -1809,7 +1809,7 @@ def _update_file_query(
         query=query,
         variables={"file": None},
         files=files,
-        asserts_errors=asserts_errors,
+        assert_no_errors=assert_no_errors,
     )
 
 
@@ -1848,7 +1848,7 @@ def test_update_document_file(graphql_client):
 
         with override_config("files.file_handler", FailAfterSetFileHandler()):
             response = _update_file_query(
-                graphql_client, DOCUMENT_0, MINIMAL_PDF, asserts_errors=False
+                graphql_client, DOCUMENT_0, MINIMAL_PDF, assert_no_errors=False
             )
             assert response.data is None
             assert not _file_exists(DOCUMENT_0)
@@ -1948,7 +1948,7 @@ def _update_file_query_incorrect_type(
         query=query,
         variables={"file": None},
         files=files,
-        asserts_errors=False,
+        assert_no_errors=False,
     )
 
 

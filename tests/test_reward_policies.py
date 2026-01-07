@@ -278,7 +278,7 @@ def _create_upload(
         query=query,
         variables={"file": None},
         files={"file": open(MINIMAL_PDF, "rb")},
-        asserts_errors=True,
+        assert_no_errors=True,
     )
     print(response)
     return response.data["createUploadForTag"]
