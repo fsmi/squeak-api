@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import strawberry
+from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
 from squeak_api import Money, database
@@ -45,7 +46,7 @@ from squeak_api.metadata_typing import MetaDefinition, parse_meta_type
 from squeak_api.order import (Deposit, DocumentUpload, ExamRequest, Order,
                               OrderState, RequestState, UploadState)
 from squeak_api.permission import Permission
-from squeak_api.scalars import DocumentId
+from squeak_api.scalars import DocumentId, scalar_map
 
 from .test_db import (create_billing_point, create_deposit, create_document,
                       create_examiner, create_lecture, create_order,
@@ -525,7 +526,11 @@ async def test_document_validated():
                 row = con.execute(stmt).one()
                 return Document.from_db(row)
 
-    schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
+    schema = strawberry.Schema(
+        query=Query,
+        types=[WrittenExam, OralExam],
+        config=StrawberryConfig(scalar_map=scalar_map),
+    )
 
     async def query_validated(id: DocumentId) -> bool:
         query = f"""{{ document(id: "{id}") {{ validated }} }}"""
@@ -591,7 +596,11 @@ async def test_gql_query():
                 con.commit()
             return transaction
 
-    schema = strawberry.Schema(query=Query, types=[WrittenExam, OralExam])
+    schema = strawberry.Schema(
+        query=Query,
+        types=[WrittenExam, OralExam],
+        config=StrawberryConfig(scalar_map=scalar_map))
+
     query = """
         {
             document {

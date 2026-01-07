@@ -6,7 +6,7 @@ import strawberry
 
 from squeak_api.utils.gql_annotations import (gql_enum, gql_field, gql_input,
                                               gql_interface, gql_mutation,
-                                              gql_scalar, gql_type)
+                                              gql_type)
 
 
 @gql_type
@@ -120,55 +120,3 @@ type Z implements Y {
 def test_annotation_wrappers():
     schema = strawberry.Schema(Query, Mutation)
     assert str(schema) == expected_schema_result
-
-
-@gql_scalar
-class A:
-    CONSTANT = 1
-
-    @classmethod
-    def cls_method(cls):
-        return 2
-
-    @staticmethod
-    def static_method():
-        return 3
-
-
-@gql_scalar(name="ClassScalar")
-class B:
-    CONSTANT = 4
-
-    def __init__(self):
-        self.val = 5
-
-    def __str__(self):
-        return str(self.val)
-
-
-@gql_type
-class QueryScalars:
-    @gql_field
-    def test(self) -> B:
-        return B()
-
-
-def test_class_scalar_wrapper():
-    assert A.CONSTANT == 1
-    assert A.cls_method() == 2
-    assert A.static_method() == 3
-    assert A.__name__ == "A"
-    assert B.CONSTANT == 4
-    assert B.__name__ == "B"
-
-
-def test_class_scalar_query():
-    schema = strawberry.Schema(QueryScalars)
-    result = schema.execute_sync("{ test }")
-    assert result.data["test"] == "5"
-
-
-def test_class_scalar_name():
-    schema = strawberry.Schema(QueryScalars)
-    assert "B" not in str(schema)
-    assert "ClassScalar" in str(schema)

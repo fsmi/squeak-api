@@ -6,6 +6,7 @@ from enum import Enum
 
 import pytest
 import strawberry
+from strawberry.schema.config import StrawberryConfig
 
 from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         DocumentUpload, Language, Lecture, LectureId, Money,
@@ -17,6 +18,7 @@ from squeak_api.auth import User
 from squeak_api.document import DocumentCursor, DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
+from squeak_api.scalars import scalar_map
 
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
@@ -42,6 +44,14 @@ def to_data(value):
     if isinstance(value, Money):
         return value.serialize()
     return str(value)
+
+
+def _define_schema(query: type):
+    return strawberry.Schema(
+        query,
+        types=[WrittenExam, OralExam],
+        config=StrawberryConfig(scalar_map=scalar_map),
+    )
 
 
 def test_serialize_semester():
@@ -402,7 +412,7 @@ def test_written_exam_response(
         def written_exam(self) -> WrittenExam:
             return written_exam
 
-    schema = strawberry.Schema(query=Query)
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(
@@ -516,7 +526,7 @@ def test_oral_exam_response(
         def oral_exam(self) -> OralExam:
             return oral_exam
 
-    schema = strawberry.Schema(query=Query)
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(
@@ -692,7 +702,7 @@ def test_order():
         def order(self) -> Order:
             return order
 
-    schema = strawberry.Schema(query=Query)
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["order"]
@@ -739,7 +749,7 @@ def test_deposit(tag, value, comment):
         def deposit(self) -> Deposit:
             return deposit
 
-    schema = strawberry.Schema(query=Query)
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["deposit"]
@@ -783,7 +793,7 @@ async def test_upload(tag):
         def upload(self) -> DocumentUpload:
             return upload
 
-    schema = strawberry.Schema(query=Query, types=[WrittenExam])
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = (await schema.execute(query)).data["upload"]
@@ -815,7 +825,7 @@ def test_exam_request():
         def request(self) -> ExamRequest:
             return request
 
-    schema = strawberry.Schema(query=Query, types=[])
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["request"]
@@ -846,7 +856,7 @@ def test_user():
         def user(self) -> User:
             return user
 
-    schema = strawberry.Schema(query=Query, types=[])
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data["user"]
@@ -915,7 +925,7 @@ def test_cursor_types(field_name, cursor_kind, use_none):
         def request_cursor(self) -> ExamRequestCursor:
             return ExamRequestCursor([], cursor, 0)
 
-    schema = strawberry.Schema(query=Query)
+    schema = _define_schema(Query)
 
     # compare only the inner dict, so pytest can show a useful diff
     result = schema.execute_sync(query).data[field_name]

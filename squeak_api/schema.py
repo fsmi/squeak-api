@@ -3,6 +3,7 @@ from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
 from sqlalchemy import func, select  # type: ignore[import]
+from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
 from . import cfg, database, metadata
@@ -29,7 +30,7 @@ from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
-                      RequestId, TransactionId, UploadId)
+                      RequestId, TransactionId, UploadId, scalar_map)
 from .utils.gql_annotations import gql_field, gql_type
 from .utils.mask_errors import MASK_ERRORS
 
@@ -531,4 +532,5 @@ schema = strawberry.Schema(
     mutation=Mutation,
     types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
     extensions=[MASK_ERRORS, InitializeDBSchema],
+    config=StrawberryConfig(scalar_map=scalar_map),
 )

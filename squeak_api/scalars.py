@@ -8,13 +8,12 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import TYPE_CHECKING, Any, List, NewType, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, NewType, Optional, Tuple
 from uuid import UUID
 
 import langcodes
 import strawberry
-
-from squeak_api.utils.gql_annotations import gql_scalar
+from strawberry.types.scalar import ScalarDefinition
 
 if TYPE_CHECKING:
     from starlette.datastructures import UploadFile
@@ -26,50 +25,63 @@ else:
     Upload = strawberry.file_uploads.Upload
 
 
-def _define_id_scalar(name: str) -> Any:
-    return strawberry.scalar(
-        NewType(name, UUID),
+scalar_map: Dict[object, ScalarDefinition] = {}
+
+
+def _define_id_scalar(id_type: type) -> Any:
+    scalar_map[id_type] = strawberry.scalar(
+        name=str(id_type).split(".")[-1],
         serialize=lambda v: str(v),
         parse_value=lambda v: UUID(v),
         description="format: opaque string representation",
     )
 
 
-# Using strawberry, we would need to set the type of custom scalars to `Any`.
-# To avoid this, we separately define newtypes in case of type checking.
-if TYPE_CHECKING:
-    DocumentId = NewType("DocumentId", UUID)
-    FacultyId = NewType("FacultyId", UUID)
-    LectureId = NewType("LectureId", UUID)
-    ExaminerId = NewType("ExaminerId", UUID)
-    OrderId = NewType("OrderId", UUID)
-    DepositId = NewType("DepositId", UUID)
-    UploadId = NewType("UploadId", UUID)
-    RequestId = NewType("RequestId", UUID)
-    PrinterId = NewType("PrinterId", UUID)
-    AccountingPositionId = NewType("AccountingPositionId", UUID)
-    PaymentMethodId = NewType("PaymentMethodId", UUID)
-    TransactionId = NewType("TransactionId", UUID)
-    BillingPointId = NewType("BillingPointId", UUID)
-    Url = NewType("Url", str)
-else:
-    DocumentId = _define_id_scalar("DocumentId")
-    FacultyId = _define_id_scalar("FacultyId")
-    LectureId = _define_id_scalar("LectureId")
-    ExaminerId = _define_id_scalar("ExaminerId")
-    OrderId = _define_id_scalar("OrderId")
-    DepositId = _define_id_scalar("DepositId")
-    UploadId = _define_id_scalar("UploadId")
-    RequestId = _define_id_scalar("RequestId")
-    PrinterId = _define_id_scalar("PrinterId")
-    AccountingPositionId = _define_id_scalar("AccountingPositionId")
-    PaymentMethodId = _define_id_scalar("PaymentMethodId")
-    TransactionId = _define_id_scalar("TransactionId")
-    BillingPointId = _define_id_scalar("BillingPointId")
-    Url = strawberry.scalar(
-        NewType("Url", str),
-        description="format: RFC 3986 URL",
-    )
+# define scalar types for ids
+DocumentId = NewType("DocumentId", UUID)
+_define_id_scalar(DocumentId)
+
+FacultyId = NewType("FacultyId", UUID)
+_define_id_scalar(FacultyId)
+
+LectureId = NewType("LectureId", UUID)
+_define_id_scalar(LectureId)
+
+ExaminerId = NewType("ExaminerId", UUID)
+_define_id_scalar(ExaminerId)
+
+OrderId = NewType("OrderId", UUID)
+_define_id_scalar(OrderId)
+
+DepositId = NewType("DepositId", UUID)
+_define_id_scalar(DepositId)
+
+UploadId = NewType("UploadId", UUID)
+_define_id_scalar(UploadId)
+
+RequestId = NewType("RequestId", UUID)
+_define_id_scalar(RequestId)
+
+PrinterId = NewType("PrinterId", UUID)
+_define_id_scalar(PrinterId)
+
+AccountingPositionId = NewType("AccountingPositionId", UUID)
+_define_id_scalar(AccountingPositionId)
+
+PaymentMethodId = NewType("PaymentMethodId", UUID)
+_define_id_scalar(PaymentMethodId)
+
+TransactionId = NewType("TransactionId", UUID)
+_define_id_scalar(TransactionId)
+
+BillingPointId = NewType("BillingPointId", UUID)
+_define_id_scalar(BillingPointId)
+
+Url = NewType("Url", str)
+scalar_map[Url] = strawberry.scalar(
+    name="Url",
+    description="format: RFC 3986 URL",
+)
 
 
 _SEMESTER_REGEX = re.compile(r"(WS|SS) ?(\d{2}|\d{4})$")
@@ -80,11 +92,6 @@ class SemesterKind(Enum):
     SS = "SS"
 
 
-@gql_scalar(
-    serialize=lambda v: str(v),
-    parse_value=lambda v: Semester.parse(v),
-    description=r"format: (WS|SS) ?(\d{2}|\d{4})",
-)
 @functools.total_ordering
 class Semester:
     def __init__(self, kind: SemesterKind, year: int):
@@ -150,11 +157,14 @@ class Semester:
         return f"{self.year:04}{self.kind.name}"
 
 
-@gql_scalar(
+scalar_map[Semester] = strawberry.scalar(
+    name="Semester",
+    description=r"format: (WS|SS) ?(\d{2}|\d{4})",
     serialize=lambda v: str(v),
-    parse_value=lambda v: Language(v),
-    description="format: normalized language tag",
+    parse_value=lambda v: Semester.parse(v),
 )
+
+
 class Language:
     def __init__(self, language_tag: str):
         self.tag = language_tag
@@ -183,14 +193,14 @@ class Language:
         return langcodes.standardize_tag(language, macro=True)
 
 
-@gql_scalar(
-    serialize=lambda v: v.serialize(),
-    parse_value=lambda v: Money.parse(v),
-    description=(
-        "format: Int (signed)\n"
-        "unit: Thousandth of a minor currency unit"
-    ),
+scalar_map[Language] = strawberry.scalar(
+    name="Language",
+    description="format: normalized language tag",
+    serialize=lambda v: str(v),
+    parse_value=lambda v: Language(v),
 )
+
+
 @functools.total_ordering
 class Money:
     FRACTION = 1000
@@ -289,6 +299,17 @@ class Money:
         return result
 
 
+scalar_map[Money] = strawberry.scalar(
+    name="Money",
+    description=(
+        "format: Int (signed)\n"
+        "unit: Thousandth of a minor currency unit"
+    ),
+    serialize=lambda v: v.serialize(),
+    parse_value=lambda v: Money.parse(v),
+)
+
+
 class CursorKind(Enum):
     # the names of the enum variants are used for
     # serialization/deserialization and therefore lowercase
@@ -300,11 +321,6 @@ class CursorKind(Enum):
     TRANSACTION = "transaction"
 
 
-@gql_scalar(
-    serialize=lambda v: str(v),
-    parse_value=lambda v: Cursor.parse(v),
-    description="format: opaque",
-)
 class Cursor:
     """
     Used for cursor-based pagination. Format is opaque for the client.
@@ -418,3 +434,11 @@ class Cursor:
                 children[0], children[1:]
             )
         return result, any_non_null or (len(split) == 3)
+
+
+scalar_map[Cursor] = strawberry.scalar(
+    name="Cursor",
+    description="format: opaque",
+    serialize=lambda v: str(v),
+    parse_value=lambda v: Cursor.parse(v),
+)

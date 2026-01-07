@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Annotated, Union
 
 import strawberry
+from strawberry.schema.config import StrawberryConfig
 
 from squeak_api.utils.gql_annotations import gql_field, gql_interface, gql_type
 
@@ -50,4 +51,12 @@ class Z:
 
 U = Annotated[Union[X, Z], strawberry.union("U")]
 
-schema = strawberry.Schema(Query)
+schema = strawberry.Schema(
+    Query,
+    config=StrawberryConfig(scalar_map={
+        TestScalar: strawberry.scalar(
+            name="TestScalar",
+            description="Scalar description.",
+        )
+    })
+)
