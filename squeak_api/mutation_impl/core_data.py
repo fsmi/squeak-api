@@ -13,7 +13,6 @@ from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
 from sqlalchemy import Table, not_, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
-from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
 from squeak_api import cfg, database
@@ -28,7 +27,7 @@ from squeak_api.document import (Document, DocumentInput, DocumentUpdateInput,
 from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               InvalidIdError, MetadataError,
                               StringTooLargeError, map_error, possible_errors)
-from squeak_api.scalars import DocumentId, ExaminerId, LectureId
+from squeak_api.scalars import DocumentId, ExaminerId, LectureId, Upload
 from squeak_api.utils.typing import check_upload_type
 
 from .common import (FileBackup, _read_document_from_db, cleanup_document,

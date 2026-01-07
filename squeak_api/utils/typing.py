@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from os import PathLike
-from typing import Union
+from typing import Optional, Union
 
 from starlette.datastructures import UploadFile
-from strawberry.file_uploads import Upload
+
+from squeak_api.scalars import Upload
 
 from .mask_errors import ExplicitError
 
@@ -16,7 +17,9 @@ StrPath = Union[str, PathLike[str]]
 # we need to manually call this at the moment, since `Upload` is not properly
 # type-checked by strawberry:
 # https://github.com/strawberry-graphql/strawberry/issues/2737
-def check_upload_type(input: Upload, allow_none: bool = True) -> None:
+def check_upload_type(
+    input: Optional[Upload], allow_none: bool = True
+) -> None:
     if (
         not allow_none or input is not None
     ) and not isinstance(input, UploadFile):

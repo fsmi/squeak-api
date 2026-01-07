@@ -10,7 +10,6 @@ from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
-from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction,
@@ -31,7 +30,7 @@ from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
-                      TransactionId, UploadId)
+                      TransactionId, Upload, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 # similar to scalars, strawberry unions are not recognized by mypy,

@@ -9,7 +9,6 @@ from typing import Optional
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
-from strawberry.file_uploads import Upload
 
 from squeak_api import cfg, database
 from squeak_api.database import exam_requests
@@ -19,7 +18,7 @@ from squeak_api.error import (DataKind, FileTooLargeError, GeneralError,
                               StringTooLargeError, UserError, map_error,
                               possible_errors)
 from squeak_api.order import ExamRequest, RequestState
-from squeak_api.scalars import RequestId
+from squeak_api.scalars import RequestId, Upload
 from squeak_api.utils.typing import check_upload_type
 
 from .common import cleanup_document, insert_document_with_file

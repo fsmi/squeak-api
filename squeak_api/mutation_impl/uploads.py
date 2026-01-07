@@ -12,7 +12,6 @@ from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
 from sqlalchemy import select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
-from strawberry.file_uploads import Upload
 from strawberry.types import Info
 
 from squeak_api import cfg, database
@@ -31,7 +30,7 @@ from squeak_api.files.pdf import process_pdf
 from squeak_api.metadata import metadata_from_input
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
-from squeak_api.scalars import DepositId, DocumentId, UploadId
+from squeak_api.scalars import DepositId, DocumentId, Upload, UploadId
 from squeak_api.utils.general import get_file_url, new_tmp_path
 from squeak_api.utils.typing import check_upload_type
 

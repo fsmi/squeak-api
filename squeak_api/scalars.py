@@ -17,7 +17,13 @@ import strawberry
 from squeak_api.utils.gql_annotations import gql_scalar
 
 if TYPE_CHECKING:
+    from starlette.datastructures import UploadFile
+
     from squeak_api.config import RoundingMode
+    Upload = UploadFile
+else:
+    import strawberry.file_uploads
+    Upload = strawberry.file_uploads.Upload
 
 
 def _define_id_scalar(name: str) -> Any:
