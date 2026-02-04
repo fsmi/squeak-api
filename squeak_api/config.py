@@ -373,7 +373,7 @@ class PriceConfig:
         exams = Money(
             self.per_page.value * num_pages
             + self.per_document.value * num_documents
-            + self.per_order.value
+            + (self.per_order.value if num_documents > 0 else 0)
         )
         total = exams + Money(
             self.per_oral_exam_deposit.value * num_oral_exam_deposits
