@@ -31,3 +31,6 @@ isort
 flake8
 mypy >= 1.4
 codespell
+
+# alembic migration auto generation
+maki

@@ -3,158 +3,127 @@ This module defines the database schema that is expected by the application
 and provides utility functions related to the database.
 """
 import logging
-import urllib.parse
+from urllib.parse import quote, urlencode
 from typing import Any, Dict, Iterator, List, Optional
 
-import psycopg2  # type: ignore[import]
-import sqlalchemy  # type: ignore[import]
-import sqlalchemy.dialects.postgresql  # type: ignore[import]
-from sqlalchemy.engine.base import Connection, Engine  # type: ignore[import]
-from sqlalchemy.sql.functions import func  # type: ignore[import]
+import psycopg2
+import sqlalchemy
+from sqlalchemy.engine.base import Connection, Engine
 from strawberry.extensions import SchemaExtension
 
-_metadata = sqlalchemy.MetaData()
+from . import models
 
-Enum = sqlalchemy.dialects.postgresql.ENUM
+from typing import Optional
+
+# Add aliases for backwards-compatibility reason in the code
+# as codegen was added only later on
+_metadata = models.Base.metadata
 Table = sqlalchemy.Table
-Uuid = sqlalchemy.dialects.postgresql.UUID
 
-order_state = Enum(
-    "pending", "paid", "printed", metadata=_metadata, name="order_state"
-)
-document_type = Enum(
-    "written",
-    "written_mock",
-    "oral",
-    "oral_reexam",
-    metadata=_metadata,
-    name="document_type",
-)
-rating = Enum(
-    "neutral",
-    "excellent",
-    "needs_improvement",
-    metadata=_metadata,
-    name="rating",
-)
+order_state = models.OrderState
+document_type = models.DocumentType
+rating = models.Rating
 
-# basic tables
-_documents = Table("documents", _metadata)  # not used
-faculties = Table("faculties", _metadata)
-lectures = Table("lectures", _metadata)
-examiners = Table("examiners", _metadata)
-orders = Table("orders", _metadata)
-# rename table: we usually don't want deleted deposits
-all_deposits = Table("deposits", _metadata)
-uploads = Table("uploads", _metadata)
-exam_requests = Table("exam_requests", _metadata)
+_documents = models.Documents.__table__ 
+faculties = models.Faculties.__table__
+lectures = models.Lectures.__table__
+examiners = models.Examiners.__table__
+orders = models.Orders.__table__
+all_deposits = models.Deposits.__table__
+uploads = models.Uploads.__table__
+exam_requests = models.ExamRequests.__table__
 
-# relation tables
-deposit_lecture = Table("deposit_lecture", _metadata)
-document_lecture = Table("document_lecture", _metadata)
-lecture_alias = Table("lecture_alias", _metadata)
-document_examiner = Table("document_examiner", _metadata)
-order_document = Table("order_document", _metadata)
+deposit_lecture = models.t_deposit_lecture
+document_lecture = models.t_document_lecture
+lecture_alias = models.LectureAlias.__table__
+document_examiner = models.t_document_examiner
+order_document = models.t_order_document
 
-# accounting and printing
-_transactions = Table("transactions", _metadata)  # not used
-billing_points = Table("billing_points", _metadata)
-printers = Table("printers", _metadata)
-accounting_positions = Table("accounting_positions", _metadata)
-printer_accounting_position = Table("printer_accounting_position", _metadata)
-payment_methods = Table("payment_methods", _metadata)
-accounting_position_payment_method = Table(
-    "accounting_position_payment_method", _metadata)
+_transactions = models.Transactions.__table__ 
+billing_points = models.BillingPoints.__table__
+printers = models.Printers.__table__
+accounting_positions = models.AccountingPositions.__table__
+printer_accounting_position = models.t_printer_accounting_position
+payment_methods = models.PaymentMethods.__table__
+accounting_position_payment_method = models.t_accounting_position_payment_method
 
+users = models.Users.__table__
 
-# other tables
-users = Table("users", _metadata)
+uploads_unified = models.t_uploads_unified
+order_lecture = models.t_order_lecture
+order_examiner = models.t_order_examiner
+upload_lecture = models.t_upload_lecture
 
-# views
-uploads_unified = Table("uploads_unified", _metadata)
-order_lecture = Table("order_lecture", _metadata)
-order_examiner = Table("order_examiner", _metadata)
-upload_lecture = Table("upload_lecture", _metadata)
-
-# Rename view: we usually don't want deleted deposits.
-# Note that the view is updatable, thus we only need the original table
-# when accessing deleted entries
-deposits = Table("active_deposits", _metadata)
-
-# this is actually a view that adds the `file_exists` and `public` columns
-documents = Table("documents_unified", _metadata)
-
-# view that adds the net value of a transaction
-transactions = Table("transactions_net_val", _metadata)
+deposits = models.t_active_deposits
+documents = models.t_documents_unified
+transactions = models.t_transactions_net_val
 
 _engine: Optional[Engine] = None
-_schema_initialized = False
+_schema_initialized = True
+
+def create_connection_string(socket_dsn: Optional[str] = None, tcp_dsn: Optional[str] = None) -> str:
+    if socket_dsn is not None:
+        arguments = urlencode(
+            psycopg2.extensions.parse_dsn(socket_dsn), doseq=True
+        )
+        return f"postgresql:///?{arguments}"
+    else:
+        dsn = psycopg2.extensions.parse_dsn(tcp_dsn)
+        auth = ""
+        if dsn['user']:
+            auth = quote(dsn['user'])
+            if dsn['password']:
+                auth += f":{quote(dsn['password'])}"
+            auth += "@"
+
+        hostpart = dsn['host'] or ""
+        if dsn['port']:
+            hostpart += f":{dsn['port']}"
+
+        path = f"/{quote(dsn['dbname'])}" if dsn['dbname'] else ""
+        query = f"?{urlencode(dsn['params'])}" if "params" in dsn else ""
+        return f"postgresql://{auth}{hostpart}{path}{query}"
 
 
-def initialize_connection(dsn: str) -> None:
+def initialize_connection(socket_dsn: Optional[str] = None, tcp_dsn: Optional[str] = None, connection_string: Optional[str] = None) -> None:
     """
     Initializes the database connection.
 
     :param dsn: postgresql connection string for the database
     """
-
     global _engine
-    arguments = urllib.parse.urlencode(
-        psycopg2.extensions.parse_dsn(dsn), doseq=True
-    )
-    connection_string = f"postgresql:///?{arguments}"
-    _engine = sqlalchemy.create_engine(connection_string, future=True)
+    print(f"Given: {socket_dsn}, {tcp_dsn}, {connection_string}")
+    if connection_string is None:
+        connection_string = create_connection_string(socket_dsn,tcp_dsn)
+    print(f"using {connection_string}")
+    _engine = sqlalchemy.create_engine(connection_string)
+    print(f"Actual: {_engine}")
+    
 
 
 def initialize_schema() -> None:
     """
-    Initializes the database schema.
-    Note: The connection needs to be already established.
+    Noop for backwards compatibility
     """
-
-    for table_name in _metadata.tables.keys():
-        # this statement initializes the schema of the table/view
-        # with the specified name by using database reflection
-        table = Table(
-            table_name, _metadata, autoload_with=_engine, extend_existing=True
-        )
-
-        # this is a workaround to set as_uuid=True for all UUID columns
-        #
-        # Note: Probably, this will be resolved in sqlalchemy 2.0:
-        # https://github.com/sqlalchemy/sqlalchemy/issues/7225
-        for column in table.c:
-            if isinstance(column.type, Uuid):
-                default = None
-                if column.primary_key:
-                    default = func.gen_random_uuid()
-                table.append_column(
-                    sqlalchemy.Column(
-                        column.name,
-                        Uuid(as_uuid=True),
-                        primary_key=column.primary_key,
-                        default=default
-                    ),
-                    replace_existing=True,
-                )
-    logging.info("Database schema initialized")
+    logging.info("Database schema initialized (statically from models.py)")
 
 
 def _initialize_schema_lazy() -> None:
-    global _schema_initialized
-    if not _schema_initialized:
-        initialize_schema()
-        _schema_initialized = True
+    logging.info("Database schema lazily initialized (statically from models.py)")
+    pass
 
 
 def connect() -> Connection:
+    print(f"Using database connection {_engine}")
     assert _engine is not None
     return _engine.connect()
 
 
 def close() -> None:
+    global _engine
     if _engine is not None:  # pragma: no cover
         _engine.dispose()
+        _engine = None
 
 
 def insert_if_not_empty(
@@ -165,7 +134,6 @@ def insert_if_not_empty(
     This is needed to work around sqlalchemy's awkward behavior for empty
     lists (which consists of inserting a single row with default values).
     """
-
     if len(values) > 0:
         conn.execute(table.insert().values(values))
 
@@ -176,7 +144,6 @@ def update_if_not_empty(
     """
     Executes an update statement if at least one column is updated.
     """
-
     if len(values) > 0:
         conn.execute(table.update().where(clause).values(**values))
 

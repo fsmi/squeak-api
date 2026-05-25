@@ -1,0 +1,5 @@
+[maki]
+env = "migrations/env.py"
+sql_dir = "migrations/sql"
+template = "migrations/script.py.mako"
+dialect = "postgresql"
