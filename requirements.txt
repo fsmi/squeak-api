@@ -11,7 +11,7 @@ pydantic-settings
 sqlacodegen
 
 # when using arlene plugin
-# arlene-client-lib @ git+ssh://git@git.fsmi.org/arlene/arlene-client-lib@5a0e8b9f73c1c4825e35a9596c24d12e8c6df6ba
+# arlene-client-lib @ git+ssh://git@git.fsmi.org/arlene/arlene-client-lib@4664345d9add8f6f6171034873fad25cbfe11fec
 
 # when using the LDAP authentication provider
 #python-ldap

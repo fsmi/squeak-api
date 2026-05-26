@@ -17,7 +17,7 @@ from squeak_api.utils.general import check_value_non_empty
 
 from . import AbstractCashRegisterProvider, Invoice
 
-from arlene_common.model import Invoice as ArleneInvoice  # isort: skip
+from arlene_common.model import InvoiceCreate as ArleneInvoice  # isort: skip
 
 
 logger = logging.getLogger(__name__)
