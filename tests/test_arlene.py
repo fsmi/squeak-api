@@ -23,7 +23,8 @@ from .test_db import setup_db
 ACC_POS_0 = cast(AccountingPositionId, uuid.uuid4())
 PAY_MET_0 = cast(PaymentMethodId, uuid.uuid4())
 
-TOKEN = "test"
+import uuid
+TOKEN = str(uuid.uuid4()).replace('-', '')[:]
 
 
 class MockTransaction:
@@ -90,6 +91,11 @@ def setup_data() -> None:
         )
         con.commit()
 
+def run_arlene():
+    from arlene_core.server import ARLENE_TEST_SOCKET, run_server
+    with pytest.MonkeyPatch().context() as m:
+        m.setattr("sys.stdin", StringIO())
+        run_server(ARLENE_TEST_SOCKET, True)
 
 @pytest.fixture(scope="module", autouse=True)
 def start_arlene_server():
@@ -97,6 +103,7 @@ def start_arlene_server():
     _ = pytest.importorskip("arlene_client")
 
     from arlene_core.utils import config_callback
+    from arlene_core.settings import settings
 
     config_callback(
         Path(__file__)
@@ -104,6 +111,20 @@ def start_arlene_server():
         .absolute()
         .as_posix()
     )
+
+    from psycopg2.extensions import parse_dsn
+    from dbconfig import settings as set
+
+    connection_string = set.DATABASE_URL
+    params = parse_dsn(connection_string)
+
+    settings.database = params['dbname']
+    settings.database_host = params['host']
+    settings.database_password = params['password']
+    settings.database_port = params['port']
+    settings.database_user = params['user']
+    settings.database_use_unix_socket = False
+
 
     # Import has to come after config_callback
     from arlene_client.arlene_client import ArleneClient
@@ -122,10 +143,6 @@ def start_arlene_server():
         ],
     )
 
-    def run_arlene():
-        with pytest.MonkeyPatch().context() as m:
-            m.setattr("sys.stdin", StringIO())
-            run_server(ARLENE_TEST_SOCKET, True)
 
     process = Process(target=run_arlene)
     process.start()

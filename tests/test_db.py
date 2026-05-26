@@ -14,16 +14,27 @@ from squeak_api.accounting import TransactionType
 from squeak_api.document import DocumentType
 from squeak_api.scalars import Money
 
-MAINTENANCE_DB = "dbname=postgres"
+from psycopg2.extensions import parse_dsn, make_dsn
+
+from alembic import command
+from alembic.config import Config
+
 TYPES_DEFINITION = "database/types.sql"
 TABLES_DEFINITION = "database/tables.sql"
 VIEWS_DEFINITION = "database/views.sql"
 
+import uuid
+def random_db_name(length: int = 16) -> str:
+    return str(uuid.uuid4()).replace('-', '')[:length]
+
+from dbconfig import settings
+
+connection_string = settings.DATABASE_URL
 
 def initialize_test_db(dbname: str, initialize_schema: bool = True):
     """Creates a database with the specified name and initializes it."""
 
-    database.initialize_connection(MAINTENANCE_DB)
+    database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
         # thus we need to end the transaction
@@ -34,48 +45,50 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
         conn.execute(text(
             f"CREATE DATABASE {dbname} ENCODING='UTF-8' TEMPLATE template0;"
         ))
-
     database.close()
-    database.initialize_connection(f"dbname={dbname}")
-    db_types = open(TYPES_DEFINITION)
-    create_types = db_types.read()
-    db_tables = open(TABLES_DEFINITION)
-    create_tables = db_tables.read()
-    db_views = open(VIEWS_DEFINITION)
-    create_views = db_views.read()
+
+    params = parse_dsn(connection_string)
+    params["dbname"] = dbname
+    new_dsn = make_dsn(**params)
+
+    cons_string=database.create_connection_string(new_dsn)
+    database.initialize_connection(connection_string=cons_string,)    
+    
+    alembic_cfg = Config("alembic.ini")
+    alembic_cfg.attributes["connection"] = database._engine
+    command.upgrade(alembic_cfg, "heads")
+    print(f"Connection: {database._engine}")
     with database._engine.connect() as conn:
-        if create_types != "":
-            conn.execute(text(create_types))
-        if create_tables != "":
-            conn.execute(text(create_tables))
-        if create_views != "":
-            conn.execute(text(create_views))
         conn.commit()
     if initialize_schema:
         database.initialize_schema()
 
-
 def drop_test_db(dbname: str):
     database.close()
-    database.initialize_connection(MAINTENANCE_DB)
+    database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         conn.execute(text("COMMIT"))
         conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
 
 
-def setup_db(cls=None, *, dbname, initialize_schema=True):
+def setup_db(
+    cls=None, 
+    *, 
+    dbname: Optional[str] = None, 
+    initialize_schema=True
+):
     """
     A decorator that adds setup/finalization of a test database
     at the start/end of the decorated function.
     """
 
-    dbname = str(dbname)
+    dbname = str(dbname or '') + random_db_name()
 
     def finalize():
         drop_test_db(dbname)
 
     def wrap(cls):
-        def with_database_setup(request):
+        def with_database_setup(request: pytest.FixtureRequest):
             initialize_test_db(dbname, initialize_schema)
             cls()
             request.addfinalizer(finalize)
