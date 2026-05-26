@@ -6,10 +6,12 @@ from sqlalchemy import pool
 from alembic import context
 
 from dbconfig import settings
-from squeak_api import cfg
+from squeak_api import cfg, initialize
 
 config = context.config
 
+if not cfg.initialized:
+    initialize()
 config.set_main_option("sqlalchemy.url", cfg.database.url)
 
 # Interpret the config file for Python logging.
