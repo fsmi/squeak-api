@@ -62,15 +62,14 @@ def run_migrations_online() -> None:
     # Use the provided connection for testing
     connectable = context.config.attributes.get("connection", None)
     if connectable is None:
+        print(f"Running online using connection as specified in the alembic config")
         connectable = engine_from_config(
             config.get_section(config.config_ini_section, {}),
             prefix="sqlalchemy.",
             poolclass=pool.NullPool,
         )
 
-    print(f"Running online with connectable {connectable.engine}")
     with connectable.connect() as connection:
-        print(f"Running online with connection {connection.engine}")
         context.configure(
             connection=connection, target_metadata=target_metadata
         )

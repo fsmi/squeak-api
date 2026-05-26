@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     volumes:
       - data:/var/lib/postgresql/data
+      - /tmp/postgresql:/run/postgresql
     ports:
       - "5432:5432"
     env_file: ../.dev.env
@@ -14,6 +15,7 @@ services:
     restart: unless-stopped
     volumes:
       - test-data:/var/lib/postgresql/data
+      - /tmp/postgresql-test:/run/postgresql
     ports:
       - "5433:5432"
     env_file: ../.test.env

@@ -92,12 +92,9 @@ def initialize_connection(socket_dsn: Optional[str] = None, tcp_dsn: Optional[st
     :param dsn: postgresql connection string for the database
     """
     global _engine
-    print(f"Given: {socket_dsn}, {tcp_dsn}, {connection_string}")
     if connection_string is None:
         connection_string = create_connection_string(socket_dsn,tcp_dsn)
-    print(f"using {connection_string}")
     _engine = sqlalchemy.create_engine(connection_string)
-    print(f"Actual: {_engine}")
     
 
 
@@ -114,7 +111,6 @@ def _initialize_schema_lazy() -> None:
 
 
 def connect() -> Connection:
-    print(f"Using database connection {_engine}")
     assert _engine is not None
     return _engine.connect()
 
