@@ -93,6 +93,21 @@ def setup_data() -> None:
 
 def run_arlene():
     from arlene_core.server import ARLENE_TEST_SOCKET, run_server
+
+    from arlene_core.settings import settings
+    from psycopg2.extensions import parse_dsn
+    from dbconfig import settings as set
+
+    connection_string = set.DATABASE_URL
+    params = parse_dsn(connection_string)
+
+    settings.database = params['dbname']
+    settings.database_host = params['host']
+    settings.database_password = params['password']
+    settings.database_port = params['port']
+    settings.database_user = params['user']
+    settings.database_use_unix_socket = False
+
     with pytest.MonkeyPatch().context() as m:
         m.setattr("sys.stdin", StringIO())
         run_server(ARLENE_TEST_SOCKET, True)
