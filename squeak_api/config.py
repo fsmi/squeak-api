@@ -23,7 +23,7 @@ from .printing import PrinterConnection
 from .rewards import UploadRewardPolicy
 from .scalars import Language, Money
 from .utils.general import (bool_from_str, check_value_non_empty,
-                            str_to_enum_list, str_to_list)
+                            str_to_enum_list, str_to_list, none_if_empty)
 from .utils.gql_annotations import gql_enum, gql_field, gql_type
 from .utils.typing import AnyPath
 
@@ -286,19 +286,22 @@ class GeneralConfig:
 @dataclass
 class DatabaseConfig:
     #: psql connection string for the database
-    dsn: str
+    url: str
+    test_url: str
 
     def __init__(
         self, *,
-        dsn: str,
+        url: str,
+        test_url: str
     ):
-        check_value_non_empty(dsn, "database", "dsn")
-        self.dsn = dsn
+        check_value_non_empty(url, "database", "url")
+        self.url = url
+        self.test_url = test_url
 
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> DatabaseConfig:
         s = cfg["database"]
-        return cls(dsn=s["dsn"])
+        return cls(url=s["url"], test_url=s["test_url"])
 
 
 @dataclass

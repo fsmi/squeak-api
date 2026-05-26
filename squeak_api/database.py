@@ -3,7 +3,7 @@ This module defines the database schema that is expected by the application
 and provides utility functions related to the database.
 """
 import logging
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlparse, urlunparse
 from typing import Any, Dict, Iterator, List, Optional
 
 import psycopg2
@@ -61,39 +61,18 @@ transactions = models.t_transactions_net_val
 _engine: Optional[Engine] = None
 _schema_initialized = True
 
-def create_connection_string(socket_dsn: Optional[str] = None, tcp_dsn: Optional[str] = None) -> str:
-    if socket_dsn is not None:
-        arguments = urlencode(
-            psycopg2.extensions.parse_dsn(socket_dsn), doseq=True
-        )
-        return f"postgresql:///?{arguments}"
-    else:
-        dsn = psycopg2.extensions.parse_dsn(tcp_dsn)
-        auth = ""
-        if dsn['user']:
-            auth = quote(dsn['user'])
-            if dsn['password']:
-                auth += f":{quote(dsn['password'])}"
-            auth += "@"
-
-        hostpart = dsn['host'] or ""
-        if dsn['port']:
-            hostpart += f":{dsn['port']}"
-
-        path = f"/{quote(dsn['dbname'])}" if dsn['dbname'] else ""
-        query = f"?{urlencode(dsn['params'])}" if "params" in dsn else ""
-        return f"postgresql://{auth}{hostpart}{path}{query}"
-
-
-def initialize_connection(socket_dsn: Optional[str] = None, tcp_dsn: Optional[str] = None, connection_string: Optional[str] = None) -> None:
+def initialize_connection(connection_string: str, dbname: Optional[str] = None) -> None:
     """
     Initializes the database connection.
 
-    :param dsn: postgresql connection string for the database
+    :param connection_string: postgresql connection string for the database
+    :param dbname: optionally replace the dbname.
     """
     global _engine
-    if connection_string is None:
-        connection_string = create_connection_string(socket_dsn,tcp_dsn)
+    if dbname is not None:
+        url = urlparse(connection_string)
+        url = url._replace(path=f"/{dbname}")
+        connection_string = urlunparse(url)
     _engine = sqlalchemy.create_engine(connection_string)
     
 

@@ -27,13 +27,11 @@ import uuid
 def random_db_name(length: int = 16) -> str:
     return str(uuid.uuid4()).replace('-', '')[:length]
 
-from dbconfig import settings
-
-connection_string = settings.DATABASE_URL
+from squeak_api import cfg
 
 def initialize_test_db(dbname: str, initialize_schema: bool = True):
     """Creates a database with the specified name and initializes it."""
-
+    connection_string = cfg.database.test_url
     database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
@@ -47,12 +45,7 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
         ))
     database.close()
 
-    params = parse_dsn(connection_string)
-    params["dbname"] = dbname
-    new_dsn = make_dsn(**params)
-
-    cons_string=database.create_connection_string(new_dsn)
-    database.initialize_connection(connection_string=cons_string,)    
+    database.initialize_connection(connection_string=connection_string, dbname=dbname)    
     
     alembic_cfg = Config("alembic.ini")
     alembic_cfg.attributes["connection"] = database._engine
@@ -65,6 +58,7 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
 
 def drop_test_db(dbname: str):
     database.close()
+    connection_string = cfg.database.test_url
     database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         conn.execute(text("COMMIT"))
