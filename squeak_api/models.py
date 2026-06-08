@@ -4,7 +4,7 @@ import enum
 import uuid
 
 from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
-from sqlalchemy.dialects.postgresql import HSTORE, JSONB
+from sqlalchemy.dialects.postgresql import HSTORE, INET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
@@ -67,6 +67,7 @@ class AccountingPositions(Base):
 
     payment_method: Mapped[list['PaymentMethods']] = relationship('PaymentMethods', secondary='accounting_position_payment_method', back_populates='accounting_position')
     printer: Mapped[list['Printers']] = relationship('Printers', secondary='printer_accounting_position', back_populates='accounting_position')
+    accounting_positions_ip_mapping: Mapped[list['AccountingPositionsIpMapping']] = relationship('AccountingPositionsIpMapping', back_populates='accounting_position')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='accounting_position')
     billing_points: Mapped[list['BillingPoints']] = relationship('BillingPoints', back_populates='accounting_position')
 
@@ -227,19 +228,6 @@ class Printers(Base):
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='printer_accounting_position', back_populates='printer')
 
 
-class TokenPermissionMatrix(Base):
-    __tablename__ = 'token_permission_matrix'
-    __table_args__ = (
-        PrimaryKeyConstraint('token', 'permission_name', name='token_permission'),
-    )
-
-    token: Mapped[str] = mapped_column(Text, primary_key=True)
-    permission_name: Mapped[str] = mapped_column(Text, primary_key=True)
-    token_description: Mapped[Optional[str]] = mapped_column(Text)
-    token_disabled: Mapped[Optional[bool]] = mapped_column(Boolean)
-    permission_granted: Mapped[Optional[bool]] = mapped_column(Boolean)
-
-
 t_transactions_net_val = Table(
     'transactions_net_val', Base.metadata,
     Column('net_value', Integer),
@@ -296,32 +284,6 @@ class Users(Base):
     uploads: Mapped[list['Uploads']] = relationship('Uploads', back_populates='users')
 
 
-class VivaWebhookEventsAccount(Base):
-    __tablename__ = 'viva_webhook_events_account'
-    __table_args__ = (
-        PrimaryKeyConstraint('id', name='viva_webhook_events_account_pkey'),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    event_type: Mapped[Optional[int]] = mapped_column(Integer)
-    created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
-    event_data: Mapped[Optional[dict]] = mapped_column(JSONB)
-
-
-class VivaWebhookEventsPayment(Base):
-    __tablename__ = 'viva_webhook_events_payment'
-    __table_args__ = (
-        PrimaryKeyConstraint('id', name='viva_webhook_events_payment_pkey'),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    event_type: Mapped[Optional[int]] = mapped_column(Integer)
-    transaction_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-    created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
-    source_code: Mapped[Optional[str]] = mapped_column(Text)
-    event_data: Mapped[Optional[dict]] = mapped_column(JSONB)
-
-
 t_accounting_position_payment_method = Table(
     'accounting_position_payment_method', Base.metadata,
     Column('accounting_position_id', Uuid, primary_key=True),
@@ -330,6 +292,19 @@ t_accounting_position_payment_method = Table(
     ForeignKeyConstraint(['payment_method_id'], ['payment_methods.payment_method_id'], name='accounting_position_payment_method_payment_method_id_fkey'),
     PrimaryKeyConstraint('accounting_position_id', 'payment_method_id', name='accounting_position_payment_method_pkey')
 )
+
+
+class AccountingPositionsIpMapping(Base):
+    __tablename__ = 'accounting_positions_ip_mapping'
+    __table_args__ = (
+        ForeignKeyConstraint(['accounting_position_id'], ['accounting_positions.accounting_position_id'], name='accounting_positions_ip_mapping_accounting_position_id_fkey'),
+        PrimaryKeyConstraint('ip_address', name='accounting_positions_ip_mapping_pkey')
+    )
+
+    ip_address: Mapped[Any] = mapped_column(INET, primary_key=True)
+    accounting_position_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
+
+    accounting_position: Mapped[Optional['AccountingPositions']] = relationship('AccountingPositions', back_populates='accounting_positions_ip_mapping')
 
 
 class Deposits(Base):

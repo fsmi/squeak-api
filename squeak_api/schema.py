@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
-from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy import func, select, literal, desc  # type: ignore[import]
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
@@ -15,6 +15,7 @@ from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
                        examiners, faculties, lectures, payment_methods,
                        printer_accounting_position, printers)
+from . import models
 from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
                        OralExam, WrittenExam)
 from .error import (DataKind, GeneralError, InvalidIdError, UserError,
@@ -430,6 +431,28 @@ class Query:
 
             result = connection.execute(stmt)
             return [AccountingPosition.from_db(row) for row in result]
+        
+    @gql_field
+    def default_accounting_position(self, info: Info) -> Optional[AccountingPosition]:
+        """Returns none or the default payment method the client should use."""
+
+        with database.connect() as connection:
+
+            client_ip = info.context["request"].client.host
+            stmt = select(models.AccountingPositions
+                ).join(
+                    models.AccountingPositionsIpMapping,
+                    models.AccountingPositions.accounting_position_id
+                    == models.AccountingPositionsIpMapping.accounting_position_id,
+                ).where(
+                    # Try to find a subnet containing the client ip to properly suggest a default accounting position.
+                    literal(client_ip).op("<<=")(models.AccountingPositionsIpMapping.ip_address)
+                ).order_by(
+                    desc(func.masklen(models.AccountingPositionsIpMapping.ip_address))
+                ).limit(1)
+
+            result = connection.execute(stmt).all()[0]
+            return AccountingPosition.from_db(result) if result else None
 
     @gql_field
     def payment_methods(self) -> List[PaymentMethod]:

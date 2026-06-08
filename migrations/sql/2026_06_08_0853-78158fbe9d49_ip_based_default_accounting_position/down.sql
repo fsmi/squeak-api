@@ -1,0 +1,3 @@
+-- DOWNGRADE SQL for 2026_06_08_0853-78158fbe9d49_ip_based_default_accounting_position
+
+DROP TABLE accounting_positions_ip_mapping;
