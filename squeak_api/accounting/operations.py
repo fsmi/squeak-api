@@ -139,6 +139,7 @@ def undo_transaction(
             transactions.c.payment_method_id,
             transactions.c.user_identifier,
             transactions.c.undo_data,
+            transactions.c.comment
         )
         .select_from(transactions)
         .where(transactions.c.public_id == transaction_id)
