@@ -54,7 +54,7 @@ The dependencies can be installed with pip:
 
 Next, we need to configure the test setup for the database as described in the according section.
 
-To start the server, a value for the secret key and dsn must be available in the configuration file.
+To start the server, a value for the secret key and url must be available in the configuration file.
 For this, add a file :code:`config.cfg` to the current folder with the following content:
 
 .. code::
@@ -63,7 +63,7 @@ For this, add a file :code:`config.cfg` to the current folder with the following
   secret-key = test
 
   [database]
-  dsn = dbname=squeak_test
+  url = postgres://<user>@/squeak_test?host=/run/postgresql
 
   [files]
   file-path = .
