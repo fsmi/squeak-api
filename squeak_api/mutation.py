@@ -794,7 +794,6 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        comment: Optional[str],
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
@@ -803,7 +802,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_donation(
-            info.context, amount, accounting_position_id, payment_method_id, comment
+            info.context, amount, accounting_position_id, payment_method_id
         )
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
@@ -814,6 +813,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        comment: Optional[str],
     ) -> TransactionResult:
         """
         Records an accounting correction, i.e. a correction of a previous
@@ -825,7 +825,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_accounting_correction(
-            info.context, amount, accounting_position_id, payment_method_id
+            info.context, amount, accounting_position_id, payment_method_id, comment
         )
 
     @gql_mutation(perm=Permission.CREATE_DEPOSITS,
