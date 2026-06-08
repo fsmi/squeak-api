@@ -27,7 +27,7 @@ class SqueakInvoice(Invoice):
     items: List[InvoiceItem]
     accounting_position: AccountingPositionId
     payment_method: PaymentMethodId
-    comment: str
+    comment: Optional[str]
     client: ArleneClient
     arlene_invoice: ArleneInvoice
     _reverted: bool
@@ -37,6 +37,7 @@ class SqueakInvoice(Invoice):
         client: ArleneClient,
         accounting_position: AccountingPositionId,
         payment_method: PaymentMethodId,
+        comment: Optional[str],
     ):
         logger.debug("Initializing a new invoice\n")
         self.accounting_position = accounting_position
@@ -45,6 +46,7 @@ class SqueakInvoice(Invoice):
         self.items = []
         self.arlene_invoice = None
         self._reverted = False
+        self.comment = comment
 
     def record_transaction(self, transaction: Transaction) -> None:
         item = _squeak_transaction2arlene_invoice_item(transaction)
@@ -70,7 +72,7 @@ class SqueakInvoice(Invoice):
             )
             logger.debug(
                 f"Committed invoice with id '{self.arlene_invoice.invoice_id}'"
-                f"Comment: {self.arlene_invoice.text}" if not self.arlene_invoice.text is None else None
+                f"Comment: {self.arlene_invoice.text}" if self.arlene_invoice.text else ""
             )
 
         except ArleneException as e:

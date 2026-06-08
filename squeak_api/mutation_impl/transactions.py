@@ -555,7 +555,7 @@ def record_accounting_correction(
     amount: Money,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
-    comment: str
+    comment: Optional[str]
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         invoice = None

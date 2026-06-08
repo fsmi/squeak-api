@@ -794,7 +794,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        comment: str,
+        comment: Optional[str],
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
