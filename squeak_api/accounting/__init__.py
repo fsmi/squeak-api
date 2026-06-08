@@ -297,6 +297,7 @@ class Transaction:
         storno_id: Optional[int],
         username: Optional[str],
         lectures: Optional[List[Lecture]] = None,
+        comment: Optional[str] = None,
     ):
         assert (
             isinstance(id, UUID)
@@ -323,6 +324,7 @@ class Transaction:
         self.storno_id = storno_id
         self.username = username
         self.lectures = lectures
+        self.comment = comment
 
     @staticmethod
     def from_db(row: Any) -> Transaction:
@@ -338,6 +340,7 @@ class Transaction:
             row.undone,
             row.storno_id,
             row.username,
+            comment=row.comment
         )
 
 

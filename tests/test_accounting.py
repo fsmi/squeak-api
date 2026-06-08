@@ -328,7 +328,7 @@ def test_undo_basic(cash_register):
             ACC_POS_0,
             PAY_MET_0,
             user,
-            comment="Correction"
+            comment="Correction",
         )
         result = undo_transaction(con, invoice, transaction.id, admin)
         assert (

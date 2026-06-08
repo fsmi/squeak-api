@@ -243,7 +243,8 @@ t_transactions_net_val = Table(
     Column('user_identifier', String(255)),
     Column('username', Text),
     Column('storno_id', Integer),
-    Column('undo_data', HSTORE(Text()))
+    Column('undo_data', HSTORE(Text())),
+    Column('comment', Text)
 )
 
 
@@ -424,6 +425,7 @@ class Transactions(Base):
     user_identifier: Mapped[Optional[str]] = mapped_column(String(255))
     username: Mapped[Optional[str]] = mapped_column(Text)
     storno_id: Mapped[Optional[int]] = mapped_column(Integer)
+    comment: Mapped[Optional[str]] = mapped_column(Text)
 
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='transactions')
     payment_method: Mapped[Optional['PaymentMethods']] = relationship('PaymentMethods', back_populates='transactions')

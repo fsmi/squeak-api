@@ -117,7 +117,7 @@ def record_transaction(
         associated_tag,
         lectures,
         undo_data,
-        comment,
+        comment=comment,
     )
 
 
@@ -177,4 +177,5 @@ def undo_transaction(
         undo_data=new_undo_data,
         storno_transaction=row.transaction_id,
         override_taxes=row.taxes,
+        comment=row.comment
     )
