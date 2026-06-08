@@ -30,6 +30,7 @@ def _record_transaction_impl(
     undo_data: Dict[UndoOperation, str] = {},
     storno_transaction: Optional[int] = None,
     override_taxes: Optional[int] = None,
+    comment: Optional[str] = None,
 ) -> Transaction:
     taxes = 0
     if override_taxes is not None:
@@ -58,6 +59,7 @@ def _record_transaction_impl(
             "undo_data": {
                 op.to_db_str(): val for op, val in undo_data.items()
             },
+            "comment": comment
         }
     ).returning(
         transactions.c.transaction_id,
@@ -71,6 +73,7 @@ def _record_transaction_impl(
         transactions.c.undone,
         transactions.c.storno_id,
         transactions.c.username,
+        transactions.c.comment,
     )
     result = Transaction.from_db(connection.execute(stmt).one())
     result.lectures = lectures
@@ -89,6 +92,7 @@ def record_transaction(
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
+    comment: Optional[str] = None,
 ) -> Transaction:
     """
     Writes a new monetary transaction to the database. A positive value is
@@ -113,6 +117,7 @@ def record_transaction(
         associated_tag,
         lectures,
         undo_data,
+        comment,
     )
 
 

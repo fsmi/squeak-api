@@ -221,6 +221,7 @@ class Transaction:
         Tag of the order or deposit that is associated to the transaction.
         """
     )
+    comment: Optional[str]
     # Note: In most cases, we could instead save the associated order of the
     # transaction which also contains the tag. However, this would not work
     # for deposits that are added retroactively.

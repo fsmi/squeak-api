@@ -555,6 +555,7 @@ def record_accounting_correction(
     amount: Money,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
+    comment: str
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -563,7 +564,7 @@ def record_accounting_correction(
                 connection, accounting_position_id, payment_method_id
             )
             invoice = cfg.accounting.cash_register.create_invoice(
-                accounting_position_id, payment_method_id
+                accounting_position_id, payment_method_id, comment
             )
             result = record_transaction(
                 connection,
@@ -573,6 +574,7 @@ def record_accounting_correction(
                 accounting_position_id,
                 payment_method_id,
                 context.actor,
+                comment=comment
             )
             invoice.commit()
             connection.commit()

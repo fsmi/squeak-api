@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from arlene_client.arlene_client import ArleneClient  # type: ignore[import]
@@ -27,6 +27,7 @@ class SqueakInvoice(Invoice):
     items: List[InvoiceItem]
     accounting_position: AccountingPositionId
     payment_method: PaymentMethodId
+    comment: str
     client: ArleneClient
     arlene_invoice: ArleneInvoice
     _reverted: bool
@@ -69,6 +70,7 @@ class SqueakInvoice(Invoice):
             )
             logger.debug(
                 f"Committed invoice with id '{self.arlene_invoice.invoice_id}'"
+                f"Comment: {self.arlene_invoice.text}" if not self.arlene_invoice.text is None else None
             )
 
         except ArleneException as e:
@@ -129,11 +131,13 @@ class ArleneProvider(AbstractCashRegisterProvider):
         self,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        comment: Optional[str] = None
     ) -> SqueakInvoice:
         return SqueakInvoice(
             accounting_position=accounting_position_id,
             payment_method=payment_method_id,
             client=self.client,
+            comment=comment
         )
 
 
@@ -174,6 +178,7 @@ def _squeak_invoice2arlene_invoice(invoice: SqueakInvoice) -> ArleneInvoice:
         items=invoice.items,
         payment_method=payment_method["arlene_name"],
         location=accounting_position["arlene_name"],
+        text=invoice.comment
     )
 
 

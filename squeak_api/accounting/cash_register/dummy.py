@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from squeak_api.accounting import Transaction
 from squeak_api.scalars import AccountingPositionId, PaymentMethodId
@@ -28,7 +28,8 @@ class DummyProvider(AbstractCashRegisterProvider):
     def create_invoice(
             self,
             accounting_position_id: AccountingPositionId,
-            payment_method_id: PaymentMethodId
+            payment_method_id: PaymentMethodId,
+            comment: Optional[str] = None
     ) -> Invoice:
         return DummyInvoice()
 

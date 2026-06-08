@@ -3,7 +3,7 @@ Provides an abstract interface for a cash register
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict
+from typing import Dict, Optional
 
 from squeak_api.accounting import Transaction
 from squeak_api.scalars import AccountingPositionId, PaymentMethodId
@@ -59,6 +59,7 @@ class AbstractCashRegisterProvider(ABC):
         self,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        comment: Optional[str] = None
     ) -> Invoice:
         """
         Create an invoice which can be processed by this cash register.

@@ -1,0 +1,1 @@
+UPDATE TABLE transactions ADD COLUMN comment TEXT NULL;
