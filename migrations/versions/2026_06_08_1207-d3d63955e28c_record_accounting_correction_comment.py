@@ -1,7 +1,7 @@
 """record accounting correction comment
 
 Revision ID: d3d63955e28c
-Revises: a6c381e96e4e
+Revises: 78158fbe9d49
 Create Date: 2026-06-08 12:07:11.703527
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'd3d63955e28c'
-down_revision: Union[str, Sequence[str], None] = 'a6c381e96e4e'
+down_revision: Union[str, Sequence[str], None] = '78158fbe9d49'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
