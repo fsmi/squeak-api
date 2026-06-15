@@ -6,7 +6,7 @@ used by the corresponding resolver functions.
 from typing import Any, Iterable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
-from sqlalchemy import func, select  # type: ignore[import]
+from sqlalchemy import func, select, desc  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import database
@@ -19,10 +19,12 @@ from .database import (accounting_positions, billing_points, deposit_lecture,
                        order_lecture, transactions, uploads, users)
 from .document import (Document, Examiner, Faculty, Lecture,
                        document_from_db_values)
+from squeak_api import models
 from .order import Deposit
+from .information_banner import InformationBannerText
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, LectureId, OrderId, RequestId,
-                      UploadId)
+                      UploadId, InformationBannerId)
 from .utils.general import none_if_empty
 
 
@@ -496,3 +498,27 @@ async def load_user_data_from_username(
             mapping[row.username] = UserData.from_db(row)
 
     return [mapping[name] for name in usernames]
+
+async def load_texts_of_information_banner(
+    ids: List[InformationBannerId]
+) -> List[List[InformationBannerText]]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.InformationBannerContent.banner_id,
+                func.array_agg(models.InformationBannerContent.language_code),
+                func.array_agg(models.InformationBannerContent.content),
+                func.array_agg(models.InformationBannerContent.title),
+            )
+            .where(models.InformationBannerContent.banner_id.in_(ids))
+            .group_by(models.InformationBannerContent.banner_id)
+        )
+        result = connection.execute(stmt).all()
+        mapping = {}
+        for id, lang_codes, texts, titles in result:
+            texts_list = [InformationBannerText(language_code, title, text) for language_code, text, title in zip(lang_codes, texts, titles)]
+            # we can't sort in the SQL query because of the group by
+            mapping[id] = sorted(
+                texts_list, key=lambda text: text.language_code, reverse=True
+            )
+        return [mapping.get(id) or [] for id in ids]

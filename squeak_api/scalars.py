@@ -77,6 +77,9 @@ _define_id_scalar(TransactionId)
 BillingPointId = NewType("BillingPointId", UUID)
 _define_id_scalar(BillingPointId)
 
+InformationBannerId = NewType("InformationBannerId", UUID)
+_define_id_scalar(InformationBannerId)
+
 Url = NewType("Url", str)
 scalar_map[Url] = strawberry.scalar(
     name="Url",
@@ -319,6 +322,7 @@ class CursorKind(Enum):
     REQUEST = "request"
     DEPOSIT = "deposit"
     TRANSACTION = "transaction"
+    INFORMATION_BANNER = "information_banner"
 
 
 class Cursor:

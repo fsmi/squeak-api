@@ -2,7 +2,7 @@ import logging
 
 from starlette.applications import Starlette
 from starlette.routing import Route
-
+from starlette.middleware.cors import CORSMiddleware
 from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 
 from . import cfg, initialize, integrity_check
@@ -34,10 +34,16 @@ if cfg.files.xsendfile:
         xsendfile_route(PREVIEW),
     ]
 application = Starlette(routes=routes)
+application.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-application.add_event_handler(
-    "startup", lambda: logging.info("Startup complete")
-)
-application.add_event_handler(
-    "shutdown", lambda: logging.info("Shutdown complete")
-)
+# application.add_event_handler(
+#     "startup", lambda: logging.info("Startup complete")
+# )
+# application.add_event_handler(
+#     "shutdown", lambda: logging.info("Shutdown complete")
+# )

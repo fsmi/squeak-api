@@ -2,7 +2,8 @@ from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
-from sqlalchemy import func, select, literal, desc  # type: ignore[import]
+from sqlalchemy import func, select, literal, desc, or_, and_  # type: ignore[import]
+from sqlalchemy.sql.functions import coalesce
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
@@ -22,7 +23,8 @@ from .error import (DataKind, GeneralError, InvalidIdError, UserError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
                       OrderFilter, TaskFilter, TransactionFilter, UploadFilter,
-                      UserFilter)
+                      UserFilter, InformationBannerFilter)
+from .information_banner import InformationBanner, InformationBannerCursor
 from .mutation import Mutation
 from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
@@ -548,6 +550,43 @@ class Query:
         (netto) values for each transaction type, as well as all applied taxes.
         """
         return filter_queries.transactions_summary(filters)
+    
+    @gql_field
+    def active_information_banners(self) -> List[InformationBanner]:
+        """Returns all currently active information banner, which should be shown."""
+
+        with database.connect() as connection:
+
+            stmt = (
+                select(models.InformationBanner)
+                .where(
+                    coalesce(models.InformationBanner.visible_after, models.InformationBanner.start_time) <= func.now(),
+                    or_(models.InformationBanner.end_time >= func.now(), models.InformationBanner.end_time == None))
+                .order_by(
+                    desc(models.InformationBanner.start_time), desc(models.InformationBanner.start_time)
+                )
+            )
+            banners = connection.execute(stmt).all()
+            return [InformationBanner.from_model(banner) for banner in banners]
+        
+    @gql_field
+    def all_information_banners(
+        self, 
+        filters: List[InformationBannerFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> InformationBannerCursor:
+        """
+            Returns all information banner.
+            
+            The endpoint is paginated, i.e. it returns at most 100 results at once.
+            If there are more values available, the result contains a cursor object
+            that can be used to query subsequent values. The client can
+            additionally provide a number to further limit the number of returned
+            results.
+        """
+
+        return filter_queries.information_banner_query(filters, cursor, count)
 
 
 schema = strawberry.Schema(

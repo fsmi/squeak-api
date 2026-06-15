@@ -9,7 +9,7 @@ from sqlalchemy import (and_, desc, func, or_, select,  # type: ignore[import]
 from sqlalchemy.engine import Row  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
-from squeak_api import database
+from squeak_api import database, models
 from squeak_api.accounting import (Transaction, TransactionCursor,
                                    TransactionSummary, TransactionType)
 from squeak_api.auth import Actor, UserData
@@ -22,7 +22,8 @@ from squeak_api.document import Document, DocumentCursor
 from squeak_api.error import APIPermissionError
 from squeak_api.filters import (DepositFilter, DocumentFilter,
                                 ExamRequestFilter, OrderFilter, TaskFilter,
-                                TransactionFilter, UploadFilter, UserFilter)
+                                TransactionFilter, UploadFilter, UserFilter, InformationBannerFilter)
+from squeak_api.information_banner import InformationBanner, InformationBannerCursor
 from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
                               OrderCursor, Task, TaskCursor, UploadCursor)
@@ -96,6 +97,21 @@ def _execute_with_count(
     if len(rows) > 0:
         count = rows[0].count
     return rows, count
+
+def _execute_orm_with_count(
+    connection: Connection, stmt: Any, limit: int
+) -> Tuple[Iterable[Row], int]:
+    stmt_with_count = (
+        stmt
+        .add_columns(func.count().over().label("count"))
+        .limit(limit)
+    )
+    rows = connection.execute(stmt_with_count).all()
+    count = 0
+    if len(rows) > 0:
+        count = rows[0].count
+    return rows, count
+
 
 
 def documents_query(
@@ -663,3 +679,49 @@ def transactions_summary(
         tax_values.items(),
         ((t, v, n) for t, (v, n) in values_per_type.items()),
     )
+
+def _information_banner_query_impl(
+    filters: List[InformationBannerFilter],
+    cursor: Optional[Cursor],
+    count: int,
+) -> InformationBannerCursor:
+    limit = _restrict_pagination_count(count)
+    clauses = [f.transform() for f in filters]
+
+    if cursor is not None:
+        clauses.append(
+            _elements_after_cursor_clause(
+                cursor,
+                CursorKind.INFORMATION_BANNER,
+                models.InformationBanner.creation_time,
+                models.InformationBanner.banner_id
+            )
+        )
+    condition = conjunction(clauses)
+
+    with database.connect() as connection:
+        stmt = (
+            select(models.InformationBanner)
+            .select_from(models.InformationBanner)
+            .where(condition)
+            .order_by(
+                desc(models.InformationBanner.start_time), desc(models.InformationBanner.start_time)
+            )
+        )
+        rows, count = _execute_orm_with_count(connection, stmt, limit)
+        result = [InformationBanner.from_db(row) for row in rows]
+
+        cursor = None
+        if count > limit:
+            # we need to paginate the result, using the last row as cursor
+            last = result[-1]
+            cursor = Cursor(CursorKind.INFORMATION_BANNER, last.creation_time, last.id)
+
+    return InformationBannerCursor(result, cursor, count)
+
+def information_banner_query(
+    filters: List[InformationBannerFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> InformationBannerCursor:
+    return _information_banner_query_impl(filters, cursor, count)

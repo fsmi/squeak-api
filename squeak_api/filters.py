@@ -8,6 +8,7 @@ from typing import Any, Callable, List, Optional
 from sqlalchemy import (and_, cast, func, not_, or_,  # type: ignore[import]
                         select)
 
+from squeak_api import models
 from squeak_api.metadata_typing import MetaPrimitiveType
 from squeak_api.permission import Permission
 from squeak_api.utils.mask_errors import ExplicitError
@@ -990,5 +991,54 @@ class TransactionFilter:
                 transactions.c.storno_id != None,  # noqa: E711
                 self.is_storno,
                 FilterOperator.EQUAL,
+            ),
+        )
+
+@gql_input
+class InformationBannerFilter:
+    """
+    Defines a filter for information banners. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+    """
+
+    starts_before: Optional[datetime.datetime]
+    ends_before: Optional[datetime.datetime]
+    starts_after: Optional[datetime.datetime]
+    ends_after: Optional[datetime.datetime]
+
+    def __init__(
+        self,
+        starts_before: Optional[datetime.datetime] = None,
+        ends_before: Optional[datetime.datetime] = None,
+        starts_after: Optional[datetime.datetime] = None,
+        ends_after: Optional[datetime.datetime] = None,
+    ):
+        self.starts_before = starts_before
+        self.ends_before = ends_before
+        self.starts_after = starts_after
+        self.ends_after = ends_after
+
+    def transform(self) -> Any:
+        return create_filter(
+            comparison_clause(
+                models.InformationBanner.start_time,
+                self.starts_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparison_clause(
+                models.InformationBanner.start_time,
+                self.starts_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            comparison_clause(
+                models.InformationBanner.end_time,
+                self.ends_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparison_clause(
+                models.InformationBanner.end_time,
+                self.ends_after,
+                FilterOperator.GREATER_EQUAL,
             ),
         )

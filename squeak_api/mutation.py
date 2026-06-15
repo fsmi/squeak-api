@@ -21,14 +21,15 @@ from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        LectureInput, LectureUpdateInput, OralExam, Preview,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput,
                        WrittenExam)
+from .information_banner import InformationBanner, InformationBannerTextInput, InformationBannerType
 from .mutation_impl import (core_data, exam_requests, finance, login, orders,
-                            transactions, uploads)
+                            transactions, uploads, information_banner)
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     ExamRequest, Order, RequestState, ReturnDepositInput,
                     UploadStateInput)
 from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
-                      DocumentId, ExaminerId, FacultyId, LectureId, Money,
+                      DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
                       TransactionId, Upload, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
@@ -191,7 +192,18 @@ DeleteBillingPointResult: Any = Annotated[
     Union[BillingPoint, *finance.delete_billing_point_errors],
     strawberry.union("DeleteBillingPointResult"),
 ]
-
+CreateInformationBannerResult: Any = Annotated[
+    Union[InformationBanner, *information_banner.create_information_banner_errors],
+    strawberry.union("CreateInformationBannerResult"),
+]
+UpdateInformationBannerResult: Any = Annotated[
+    Union[InformationBanner, *information_banner.update_information_banner_errors],
+    strawberry.union("UpdateInformationBannerResult"),
+]
+DeleteInformationBannerResult: Any = Annotated[
+    Union[InformationBanner, *information_banner.delete_information_banner_errors],
+    strawberry.union("DeleteInformationBannerResult"),
+]
 
 @gql_type
 class Mutation:
@@ -1054,3 +1066,63 @@ class Mutation:
         Returns a summary of the confiscation.
         """
         return finance.confiscate_deposits(info, commit, threshold_days)
+    
+    @gql_mutation(perm=Permission.CREATE_INFORMATION_BANNERS)
+    def create_information_banner(
+        self,
+        start_time: datetime.datetime,
+        texts: List[InformationBannerTextInput],
+        type: InformationBannerType,
+        end_time: Optional[datetime.datetime] = None,
+        visible_after: Optional[datetime.datetime] = None,
+    ) -> CreateInformationBannerResult:
+        """
+        Creates an information banner starting and optionally ending at the specified timestamps with the provided text.
+
+        Returns the newly created information banner or an accoding error.
+        """
+        return information_banner.create_information_banner(
+            start_time=start_time, 
+            end_time=end_time, 
+            texts=texts,
+            type=type,
+            visible_after=visible_after
+        )
+
+    @gql_mutation(perm=Permission.UPDATE_INFORMATION_BANNERS)
+    def update_information_banner(
+        self,
+        id: InformationBannerId,
+        type: Optional[InformationBannerType] = None,
+        texts: List[InformationBannerTextInput] = [],
+        start_time: Optional[datetime.datetime] = None,
+        end_time: Optional[datetime.datetime] = None,
+        visible_after: Optional[datetime.datetime] = None,
+    ) -> UpdateInformationBannerResult:
+        """
+        Updates an information banner by adjusting the start or end timestamps.
+        The provided texts will replace any existing corresponding text and will leave other texts unchanged.
+
+        Returns the updated information banner or an accoding error.
+        """
+        return information_banner.update_information_banner(
+            id=id,
+            start_time=start_time, 
+            end_time=end_time, 
+            texts=texts,
+            type=type,
+            visible_after=visible_after
+        )
+    
+    @gql_mutation(perm=Permission.DELETE_INFORMATION_BANNERS)
+    def delete_information_banner(
+        self,
+        info: Info[GQLContext, Any],
+        id: InformationBannerId,
+    ) -> DeleteInformationBannerResult:
+        """
+        Deletes the information banner corresponding to the provided id.
+
+        Returns the deleted information banner or an accoding error.
+        """
+        return information_banner.delete_information_banner(info, id)

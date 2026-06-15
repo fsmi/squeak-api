@@ -4,7 +4,7 @@ import enum
 import uuid
 
 from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
-from sqlalchemy.dialects.postgresql import HSTORE, INET
+from sqlalchemy.dialects.postgresql import HSTORE, INET, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
@@ -17,6 +17,12 @@ class DocumentType(str, enum.Enum):
     WRITTEN_MOCK = 'written_mock'
     ORAL = 'oral'
     ORAL_REEXAM = 'oral_reexam'
+
+
+class InformationBannerType(str, enum.Enum):
+    ALERT = 'alert'
+    INFO = 'info'
+    MAINTENANCE = 'maintenance'
 
 
 class OrderState(str, enum.Enum):
@@ -166,6 +172,22 @@ class Faculties(Base):
     lectures: Mapped[list['Lectures']] = relationship('Lectures', back_populates='faculty')
 
 
+class InformationBanner(Base):
+    __tablename__ = 'information_banner'
+    __table_args__ = (
+        PrimaryKeyConstraint('banner_id', name='information_banner_pkey'),
+    )
+
+    banner_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
+    creation_time: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
+    start_time: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False)
+    kind: Mapped[InformationBannerType] = mapped_column(Enum(InformationBannerType, values_callable=lambda cls: [member.value for member in cls], name='information_banner_type'), nullable=False, server_default=text("'info'::information_banner_type"))
+    end_time: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+    visible_after: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+
+    information_banner_content: Mapped[list['InformationBannerContent']] = relationship('InformationBannerContent', back_populates='banner')
+
+
 t_order_examiner = Table(
     'order_examiner', Base.metadata,
     Column('order_id', Uuid),
@@ -228,6 +250,19 @@ class Printers(Base):
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='printer_accounting_position', back_populates='printer')
 
 
+class TokenPermissionMatrix(Base):
+    __tablename__ = 'token_permission_matrix'
+    __table_args__ = (
+        PrimaryKeyConstraint('token', 'permission_name', name='token_permission'),
+    )
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)
+    permission_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    token_description: Mapped[Optional[str]] = mapped_column(Text)
+    token_disabled: Mapped[Optional[bool]] = mapped_column(Boolean)
+    permission_granted: Mapped[Optional[bool]] = mapped_column(Boolean)
+
+
 t_transactions_net_val = Table(
     'transactions_net_val', Base.metadata,
     Column('net_value', Integer),
@@ -283,6 +318,32 @@ class Users(Base):
     exam_requests: Mapped[list['ExamRequests']] = relationship('ExamRequests', back_populates='users')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='users')
     uploads: Mapped[list['Uploads']] = relationship('Uploads', back_populates='users')
+
+
+class VivaWebhookEventsAccount(Base):
+    __tablename__ = 'viva_webhook_events_account'
+    __table_args__ = (
+        PrimaryKeyConstraint('id', name='viva_webhook_events_account_pkey'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_type: Mapped[Optional[int]] = mapped_column(Integer)
+    created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+    event_data: Mapped[Optional[dict]] = mapped_column(JSONB)
+
+
+class VivaWebhookEventsPayment(Base):
+    __tablename__ = 'viva_webhook_events_payment'
+    __table_args__ = (
+        PrimaryKeyConstraint('id', name='viva_webhook_events_payment_pkey'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_type: Mapped[Optional[int]] = mapped_column(Integer)
+    transaction_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
+    created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
+    source_code: Mapped[Optional[str]] = mapped_column(Text)
+    event_data: Mapped[Optional[dict]] = mapped_column(JSONB)
 
 
 t_accounting_position_payment_method = Table(
@@ -356,6 +417,21 @@ class ExamRequests(Base):
 
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='exam_requests')
     document: Mapped['Documents'] = relationship('Documents', back_populates='exam_requests')
+
+
+class InformationBannerContent(Base):
+    __tablename__ = 'information_banner_content'
+    __table_args__ = (
+        ForeignKeyConstraint(['banner_id'], ['information_banner.banner_id'], name='information_banner_content_banner_id_fkey'),
+        PrimaryKeyConstraint('banner_id', 'language_code', name='information_banner_content_pkey')
+    )
+
+    banner_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    language_code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[Optional[str]] = mapped_column(Text)
+
+    banner: Mapped['InformationBanner'] = relationship('InformationBanner', back_populates='information_banner_content')
 
 
 class Lectures(Base):

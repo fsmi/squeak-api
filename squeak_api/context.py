@@ -14,6 +14,7 @@ from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint
 from .auth import Actor, User, UserData
 from .document import Document, Examiner, Faculty, Lecture, RewardCategory
+from .information_banner import InformationBannerText
 from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_accounting_position_of_transaction,
                       load_aliases_of_lecture,
@@ -23,10 +24,10 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_examiners_of_document, load_examiners_of_order,
                       load_faculty_of_lecture, load_lectures_of_deposit,
                       load_lectures_of_document, load_lectures_of_order,
-                      load_user_data_from_username)
+                      load_user_data_from_username, load_texts_of_information_banner)
 from .order import Deposit
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
-                      OrderId, RequestId, UploadId)
+                      OrderId, RequestId, UploadId, InformationBannerId)
 
 
 @dataclass
@@ -56,6 +57,7 @@ class GQLContext:
         AccountingPositionId, List[BillingPoint]
     ]
     user_data: DataLoader[str, UserData]
+    texts_of_information_banner: DataLoader[InformationBannerId, List[InformationBannerText]]
 
 
 def create_context(actor: Actor) -> GQLContext:
@@ -80,6 +82,7 @@ def create_context(actor: Actor) -> GQLContext:
         load_fn=load_billing_points_of_accounting_position
     )
     user_data = DataLoader(load_fn=load_user_data_from_username)
+    texts_of_information_banner = DataLoader(load_fn=load_texts_of_information_banner)
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -126,6 +129,7 @@ def create_context(actor: Actor) -> GQLContext:
         accounting_position_of_transaction,
         billing_points_of_accounting_position,
         user_data,
+        texts_of_information_banner,
     )
 
 
