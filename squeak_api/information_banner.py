@@ -109,7 +109,7 @@ class InformationBannerText:
         self.text = text
 
     @staticmethod
-    def from_db(row: Any) -> InformationBannerText:
+    def from_db(row: Any):
         return InformationBannerText(
             row.language_code, row.title, row.content
         )
@@ -166,7 +166,7 @@ class InformationBanner:
         self.type = type
 
     
-    async def load_eagerly(self, context: GQLContext) -> InformationBanner:
+    async def load_eagerly(self, context: GQLContext):
         """
         Loads all data that is otherwise lazily resolved. This allows to return
         the upload even if it was deleted from the database.
@@ -189,7 +189,7 @@ class InformationBanner:
         )
     
     @staticmethod
-    def from_model(model: models.InformationBanner) -> InformationBanner:
+    def from_model(model: models.InformationBanner):
         return InformationBanner(
             model.banner_id, 
             model.creation_time, 
