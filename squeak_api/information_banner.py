@@ -40,7 +40,7 @@ class InformationBannerType(Enum):
     )
 
     @staticmethod
-    def from_model(val: models.InformationBannerType) -> InformationBannerType:
+    def from_model(val: models.InformationBannerType):
         if val == models.InformationBannerType.ALERT:
             return InformationBannerType.ALERT
         elif val == models.InformationBannerType.INFO:
@@ -51,7 +51,7 @@ class InformationBannerType(Enum):
             raise ValueError(f"Invalid value: {val}")
 
     @staticmethod
-    def from_db_str(val: str) -> InformationBannerType:
+    def from_db_str(val: str):
         if val == "alert":
             return InformationBannerType.ALERT
         elif val == "info":
