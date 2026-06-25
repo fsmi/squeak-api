@@ -317,6 +317,66 @@ async def test_information_banner():
     assert active2[0]['id'] == banner2['id']
     assert active2[1]['id'] == banner3['id']
 
+    mutationUpdate3 = f"""
+        mutation UpdateInformationBanner {{
+            updateInformationBanner(
+                id: "{banner3['id']}", 
+                type: ALERT, 
+                texts: [
+                    {{ languageCode: "de", title: "Hallo Welt 33" }}
+                    {{ languageCode: "en", title: "Heyho englisch 33" }}
+                ], 
+                startTime: "2026-06-11T07:32:42.907424+00:00"
+                endTime: null
+                visibleAfter: "2026-06-11T04:32:42.907424+00:00"
+            ) {{
+                ... on InformationBanner {{
+                    id
+                    creationTime
+                    startTime
+                    endTime
+                    visibleAfter
+                    type
+                    texts {{
+                        languageCode
+                        text
+                        title
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    msg
+                    dataKind
+                    invalidId
+                }}
+                ... on GeneralError {{
+                    errorCode
+                    msg
+                }}
+            }}
+        }}
+    """
+    banner3 = (await schema.execute(mutationUpdate3, context_value=_context())).data['updateInformationBanner']
+    print(banner3)
+    assert banner3['startTime'] == "2026-06-11T07:32:42.907424+00:00"
+    assert banner3['endTime'] == None
+    assert banner3['visibleAfter'] == "2026-06-11T04:32:42.907424+00:00"
+
+    assert len(banner3['texts']) == 2
+
+    assert banner1['texts'][0]['languageCode'] == "en"
+    assert banner2['texts'][0]['languageCode'] == "en"
+    assert banner3['texts'][0]['languageCode'] == "en"
+
+    assert banner1['texts'][1]['languageCode'] == "de"
+    assert banner2['texts'][1]['languageCode'] == "de"
+    assert banner3['texts'][1]['languageCode'] == "de"
+
+    assert banner3['texts'][0]['title'] == "Heyho englisch 33"
+    assert banner3['texts'][1]['title'] == "Hallo Welt 33"
+
+    assert banner3['type'] == "ALERT"
+
     mutationDelete3 = f"""
         mutation DeleteInformationBanner {{
             deleteInformationBanner(id: "{banner3['id']}") {{
@@ -348,8 +408,8 @@ async def test_information_banner():
     assert len(delete3['texts']), 2
     assert delete3['texts'][0]['languageCode'] == "en"
     assert delete3['texts'][1]['languageCode'] == "de"
-    assert delete3['texts'][0]['title'] == "Heyho englisch 3"
-    assert delete3['texts'][1]['title'] == "Hallo Welt 3"
+    assert delete3['texts'][0]['title'] == "Heyho englisch 33"
+    assert delete3['texts'][1]['title'] == "Hallo Welt 33"
 
     active3 = (await schema.execute(queryActive, context_value=_context())).data['activeInformationBanners']
     assert len(active3) == 1

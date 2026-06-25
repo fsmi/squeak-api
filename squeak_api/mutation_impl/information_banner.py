@@ -93,20 +93,26 @@ def update_information_banner(
             stmt = (
                 update(models.InformationBanner)
                 .where(models.InformationBanner.banner_id == id)
-                .values(values)
+                .values(end_time=end_time, visible_after=visible_after, start_time=start_time, kind=type.to_db_str())
                 .returning(models.InformationBanner)
             )
             row = connection.execute(stmt).one()
             result = InformationBanner.from_db(row)
-            update_if_not_empty(
-                connection,
-                models.InformationBannerContent.__table__,
-                [text.to_db_dict(result.id) for text in texts],
-            )
+
+            if len(texts) > 0:
+                for text in texts:
+                    stmt = (
+                        update(models.InformationBannerContent)
+                        .where(models.InformationBannerContent.banner_id == id, models.InformationBannerContent.language_code == text.language_code)
+                        .values(content=text.text, title=text.title)
+                    )
+                    connection.execute(stmt)
+            connection.commit()
 
             return result
 
         except Exception as e:
+            print(e)
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.INFORMATION_BANNER, id)
             return map_error(
