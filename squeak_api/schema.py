@@ -452,9 +452,9 @@ class Query:
                 ).order_by(
                     desc(func.masklen(models.AccountingPositionsIpMapping.ip_address))
                 ).limit(1)
-
-            result = connection.execute(stmt).all()[0]
-            return AccountingPosition.from_db(result) if result else None
+            
+            result = connection.execute(stmt).all()
+            return AccountingPosition.from_db(result[0]) if not result == [] else None
 
     @gql_field
     def payment_methods(self) -> List[PaymentMethod]:

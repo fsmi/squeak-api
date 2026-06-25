@@ -130,8 +130,9 @@ def test_ipv4():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_0)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="127.0.0.128")
@@ -141,8 +142,9 @@ def test_ipv4():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_1)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="127.0.128.0")
@@ -152,8 +154,9 @@ def test_ipv4():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_2)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="129.0.0.0")
@@ -163,8 +166,9 @@ def test_ipv4():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]
-    assert result == None
+    )
+    assert result.data["defaultAccountingPosition"] == None
+    assert result.errors == None
 
 
 def test_ipv6():
@@ -186,8 +190,9 @@ def test_ipv6():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_0)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="::1:ffff")
@@ -197,8 +202,9 @@ def test_ipv6():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_1)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="::1:ffff:ffff")
@@ -208,8 +214,9 @@ def test_ipv6():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]["id"]
-    assert result == str(ACC_POS_2)
+    )
+    assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
+    assert result.errors == None
 
     mock_request = SimpleNamespace(
         client=SimpleNamespace(host="1::1")
@@ -219,5 +226,6 @@ def test_ipv6():
         context_value={
             "request": mock_request
         }
-    ).data["defaultAccountingPosition"]
-    assert result == None
+    )
+    assert result.data["defaultAccountingPosition"] == None
+    assert result.errors == None
