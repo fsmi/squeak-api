@@ -142,7 +142,7 @@ class InformationBanner:
     @gql_field
     async def texts(
         self, info: Info[GQLContext, Any]
-    ) -> List[InformationBannerText]:
+    ):
         """The texts and translations of the information banner."""
 
         return await info.context.texts_of_information_banner.load(
@@ -178,7 +178,7 @@ class InformationBanner:
         return texts
 
     @staticmethod
-    def from_db(row: Any) -> InformationBanner:
+    def from_db(row: Any):
         return InformationBanner(
             InformationBannerId(row.banner_id), 
             row.creation_time, 
