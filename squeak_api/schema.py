@@ -440,7 +440,7 @@ class Query:
 
         with database.connect() as connection:
 
-            client_ip = info.context["request"].client.host
+            client_ip = info.context.request.client.host
             stmt = select(models.AccountingPositions
                 ).join(
                     models.AccountingPositionsIpMapping,
@@ -454,6 +454,7 @@ class Query:
                 ).limit(1)
             
             result = connection.execute(stmt).all()
+            print(result)
             return AccountingPosition.from_db(result[0]) if not result == [] else None
 
     @gql_field

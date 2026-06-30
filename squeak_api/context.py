@@ -36,7 +36,7 @@ class GQLContext:
     The context that is created for each request
     and enables lazy loading of values.
     """
-
+    request: Request
     actor: Actor
     lectures_of_document: DataLoader[DocumentId, List[Lecture]]
     examiners_of_document: DataLoader[DocumentId, List[Examiner]]
@@ -60,7 +60,7 @@ class GQLContext:
     texts_of_information_banner: DataLoader[InformationBannerId, List[InformationBannerText]]
 
 
-def create_context(actor: Actor) -> GQLContext:
+def create_context(actor: Actor, request: Request) -> GQLContext:
     lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
     examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
@@ -111,6 +111,7 @@ def create_context(actor: Actor) -> GQLContext:
     rewards_of_lecture = DataLoader(load_fn=load_rewards_of_lecture)
 
     return GQLContext(
+        request,
         actor,
         lectures_of_document,
         examiners_of_document,
@@ -157,7 +158,7 @@ def get_context_for_request(request: Union[Request, WebSocket]) -> GQLContext:
                 # Cannot decode JWT or it is expired, ignore it.
                 pass
 
-    return create_context(Actor(user))
+    return create_context(Actor(user), request)
 
 
 class GraphQLWithContext(GraphQL[GQLContext, Any]):

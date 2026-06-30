@@ -21,6 +21,7 @@ from squeak_api.scalars import (AccountingPositionId, Money, PaymentMethodId,
 
 from squeak_api import models
 from sqlalchemy import insert
+from squeak_api.context import get_context_for_request
 
 from types import SimpleNamespace
 
@@ -108,6 +109,20 @@ def setup_data():
                 "ip_address": "::1/64",
             }],
         )
+        con.execute(
+            insert(models.AccountingPositionsIpMapping),
+            [{
+                "accounting_position_id": ACC_POS_1,
+                "ip_address": "2a00:1398:5:fc0f::/64",
+            }],
+        )
+        con.execute(
+            insert(models.AccountingPositionsIpMapping),
+            [{
+                "accounting_position_id": ACC_POS_0,
+                "ip_address": "2a00:1398:5:fc03::/64",
+            }],
+        )
         con.commit()
 
 
@@ -123,49 +138,45 @@ def test_ipv4():
     """
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="127.0.0.1")
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="127.0.0.128")
+        client=SimpleNamespace(host="127.0.0.128"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="127.0.128.0")
+        client=SimpleNamespace(host="127.0.128.0"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="129.0.0.0")
+        client=SimpleNamespace(host="129.0.0.0"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"] == None
     assert result.errors == None
@@ -183,49 +194,91 @@ def test_ipv6():
     """
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="::1")
+        client=SimpleNamespace(host="::1"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="::1:ffff")
+        client=SimpleNamespace(host="::1:ffff"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="::1:ffff:ffff")
+        client=SimpleNamespace(host="::1:ffff:ffff"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
     assert result.errors == None
 
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="1::1")
+        client=SimpleNamespace(host="1::1"),
+        headers={}
     )
     result = schema.execute_sync(
         query,
-        context_value={
-            "request": mock_request
-        }
+        context_value=get_context_for_request(mock_request)
     )
     assert result.data["defaultAccountingPosition"] == None
     assert result.errors == None
+
+def test_real_ips():
+    query = """
+        query defaultAccountingPosition {
+             defaultAccountingPosition {
+                id
+                name
+            }
+        }
+    """
+
+    info = [
+        "2a00:1398:5:fc03:921b:eff:fecd:753",
+        "2a00:1398:5:fc03:921b:eff:fefe:826c",
+        "2a00:1398:5:fc03:921b:eff:fecd:717",
+    ]
+
+    mathe = [
+        "2a00:1398:5:fc0f:921b:eff:fefe:826e",
+        "2a00:1398:5:fc0f:921b:eff:fefe:8276",
+        "2a00:1398:5:fc0f:921b:eff:fefe:82c3",
+    ]
+
+    for ip in info:
+        mock_request = SimpleNamespace(
+            client=SimpleNamespace(host=ip),
+            headers={}
+        )
+        result = schema.execute_sync(
+            query,
+            context_value=get_context_for_request(mock_request)
+        )
+        assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
+        assert result.errors == None
+
+    for ip in mathe:
+        mock_request = SimpleNamespace(
+            client=SimpleNamespace(host=ip),
+            headers={}
+        )
+        result = schema.execute_sync(
+            query,
+            context_value=get_context_for_request(mock_request)
+        )
+        assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
+        assert result.errors == None
