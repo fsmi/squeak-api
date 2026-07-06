@@ -825,7 +825,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        comment: Optional[str],
+        comment: Optional[str] = None,
     ) -> TransactionResult:
         """
         Records an accounting correction, i.e. a correction of a previous
