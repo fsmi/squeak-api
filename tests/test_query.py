@@ -477,8 +477,9 @@ def test_price():
             "pricing.price.rounding_target": Money(Decimal("0.1")),
         }
     ):
+        # without any documents the flat order price does not apply.
         result = _price_query([]).data["price"]
-        assert result["total"] == Money(Decimal("0.5")).serialize()
+        assert result["total"] == Money(Decimal("0")).serialize()
         assert result["deposits"] == Money(Decimal("0")).serialize()
         assert result["donation"] == Money(Decimal("0")).serialize()
         result = _price_query([DOCUMENT_1], 1).data["price"]
