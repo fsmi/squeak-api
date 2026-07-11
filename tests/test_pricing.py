@@ -25,7 +25,9 @@ from .utils.config import override_config
         (Decimal("0.1"), "AWAY_FROM_ZERO", 10, 1, 0, Decimal("1.6")),
         (Decimal("0.1"), "TOWARDS_ZERO", 10, 5, 0, Decimal("1.5")),
         (Decimal("0.1"), "TOWARDS_ZERO", 10, 9, 0, Decimal("1.5")),
-        (Decimal("0.1"), "TOWARDS_ZERO", 0, 5, 2, Decimal("5.5")),
+        # with no documents the per_order flat price is not applied
+        (Decimal("0.1"), "TOWARDS_ZERO", 0, 5, 2, Decimal("5.0")),
+        (Decimal("0.1"), "TOWARDS_ZERO", 1, 5, 2, Decimal("5.6")),
         (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 5, 0, Decimal("1.6")),
         (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 6, 0, Decimal("1.6")),
         (Decimal("0.1"), "HALF_AWAY_FROM_ZERO", 10, 4, 0, Decimal("1.5")),

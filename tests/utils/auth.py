@@ -5,6 +5,7 @@ from squeak_api.auth import Actor, User
 from squeak_api.context import GQLContext, create_context
 from squeak_api.permission import Permission
 
+from types import SimpleNamespace
 
 def context_with_permissions(
     permissions: Union[Iterable[Permission], Permission],
@@ -20,5 +21,10 @@ def context_with_permissions(
         @property
         def permission_set(self) -> set[Permission]:
             return permission_set
+        
+    mock_request = SimpleNamespace(
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={}
+    )
 
-    return create_context(MockActor(user))
+    return create_context(MockActor(user), mock_request)
