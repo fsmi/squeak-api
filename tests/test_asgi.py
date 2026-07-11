@@ -103,7 +103,8 @@ def asgi_test_run(
     db_name = f"test_asgi_{test_name}"
     uvicorn = pytest.importorskip("uvicorn")
     requests_unixsocket = pytest.importorskip("requests_unixsocket")
-    sql_path = f"{os.getcwd()}/database"
+    sql_path = f"{os.getcwd()}/migrations"
+    alembic_path = f"{os.getcwd()}/alembic.ini"
 
     with tempdir() as tmpdir:
         os.mkdir(FILE_PATH)
@@ -116,7 +117,8 @@ def asgi_test_run(
         server = uvicorn.Server(config)
         thread = Thread(target=server.run)
 
-        shutil.copytree(sql_path, "database")
+        shutil.copytree(sql_path, "migrations")
+        shutil.copyfile(alembic_path, "alembic.ini")
         # write config
         with (
             open(os.path.join(tmpdir, "config.cfg"), "w") as f,
