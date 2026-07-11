@@ -592,6 +592,7 @@ def _transactions_query_impl(
                 transactions.c.undone,
                 transactions.c.storno_id,
                 transactions.c.username,
+                transactions.c.comment,
             )
             # columns for DISTINCT ON must correspond to ORDER BY
             .distinct(transactions.c.timestamp, transactions.c.transaction_id)

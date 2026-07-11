@@ -152,14 +152,17 @@ def transactions_by_id(
                 transactions.c.undone,
                 transactions.c.storno_id,
                 transactions.c.username,
+                transactions.c.comment
             )
             .select_from(transactions)
             .where(transactions.c.public_id.in_(ids))
         )
-        result = connection.execute(stmt)
+        result = connection.execute(stmt).all()
 
         mapping = {}
-        for row in result:
+        for index, row in enumerate(result):
+            print(index)
             mapping[row.public_id] = Transaction.from_db(row)
+        print("after mapping")
 
     return [mapping.get(id) for id in ids]
