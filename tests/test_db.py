@@ -31,7 +31,7 @@ from squeak_api import cfg
 
 def initialize_test_db(dbname: str, initialize_schema: bool = True):
     """Creates a database with the specified name and initializes it."""
-    connection_string = cfg.database.test_url
+    connection_string = cfg.database.url
     database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         # CREATE DATABASE is not allowed within a transaction,
@@ -58,7 +58,7 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
 
 def drop_test_db(dbname: str):
     database.close()
-    connection_string = cfg.database.test_url
+    connection_string = cfg.database.url
     database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         conn.execute(text("COMMIT"))

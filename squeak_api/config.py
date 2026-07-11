@@ -287,21 +287,18 @@ class GeneralConfig:
 class DatabaseConfig:
     #: psql connection string for the database
     url: str
-    test_url: str
 
     def __init__(
         self, *,
         url: str,
-        test_url: str
     ):
         check_value_non_empty(url, "database", "url")
         self.url = url
-        self.test_url = test_url
 
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> DatabaseConfig:
         s = cfg["database"]
-        return cls(url=s["url"], test_url=s["test_url"])
+        return cls(url=s["url"])
 
 
 @dataclass
