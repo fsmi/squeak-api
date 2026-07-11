@@ -74,7 +74,7 @@ def test_html_generator_invalid_config():
         HTMLGenerator({"template-path": f"{path}/invalid_template"})
 
 
-def test_create_frontpage():
+def test_create_frontpage_html():
     # this test is only executed if pdfkit is installed
     # (which requires the wkhtmltopdf package)
     pytest.importorskip("pdfkit")
@@ -116,6 +116,44 @@ def test_create_frontpage():
         assert billing.taxes() == {TaxRate.FULL: Money(Decimal("0.19"))}
         generator.create_frontpage("abc", "frontpage_3.pdf", billing)
 
+def test_create_frontpage_latex():
+    from squeak_api.frontpage.latex_generator import LatexGenerator
+
+    generator = LatexGenerator(
+        {"template-path": f"{__package__}/resources/frontpage/frontpage.tex"}
+    )
+
+    with tempdir():
+        # we can't really check that the output is correct, but we can ensure
+        # that no exception is thrown and that the output exists and is a PDF
+        generator.create_frontpage("", "frontpage_1.pdf")
+        pikepdf.open("frontpage_1.pdf")
+
+        generator.create_frontpage(
+            '\\textbf{HACKED}', "frontpage_2.pdf"
+        )
+        pikepdf.open("frontpage_2.pdf")
+
+        zero = Money(Decimal(0))
+        billing = BillingInformation(datetime.now(), [
+            BillingEntry.print(
+                Money(Decimal("1.20")),
+                Money(Decimal("1.01")),
+                TaxRate.FULL, 10, 100,
+            ),
+            BillingEntry.print(zero, zero, TaxRate.REDUCED, 0, 0),
+            BillingEntry.general(
+                EntryType.DEPOSIT,
+                Money(Decimal(5)),
+                Money(Decimal(5)),
+                TaxRate.NONE,
+                "Lineare Algebra I",
+            ),
+            BillingEntry.donation(Money(Decimal("0.4"))),
+        ])
+        assert billing.sum() == Money(Decimal("6.60"))
+        assert billing.taxes() == {TaxRate.FULL: Money(Decimal("0.19"))}
+        generator.create_frontpage("abc", "frontpage_3.pdf", billing)
 
 def test_available():
     cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")

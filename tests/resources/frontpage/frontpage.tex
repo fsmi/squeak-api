@@ -1,0 +1,40 @@
+\documentclass[12pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{ifthen}
+
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+    \includegraphics[width=0.5\textwidth]{owl.pdf}
+\end{center}
+
+\vspace{2cm}
+
+\begin{center}
+    {\Huge \textbf{ {{ tag | latex_escape }} }}
+\end{center}
+
+{% if billing %}
+
+\vspace{1cm}
+
+{{ timestamp }}
+
+\begin{itemize}[leftmargin=*]
+
+{% for entry in billing %}
+    \item {{ entry.type }}:
+    {{ entry.value.formatted(separator=",") }},
+    {{ "A" if entry.tax == "FULL" else "B" }}
+{% endfor %}
+
+\end{itemize}
+
+{% endif %}
+
+\end{document}
