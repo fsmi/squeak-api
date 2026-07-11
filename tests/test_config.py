@@ -31,14 +31,14 @@ def test_not_enough_config():
         cfg.initialize("squeak_api", "tests/config/empty.cfg")
 
 
-def test_missing_dsn_in_config():
+def test_missing_url_in_config():
     """
     Some values must be set in the config
     """
     cfg = Config()
     with pytest.raises(
         ValueError,
-        match=re.escape("[database] dsn: must not be empty."),
+        match=re.escape("[database] url: must not be empty."),
     ):
         cfg.initialize("squeak_api", "tests/config/secret_key.cfg")
 
