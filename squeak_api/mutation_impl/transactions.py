@@ -15,7 +15,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import cfg, database
-from squeak_api.accounting import (Transaction, TransactionList,
+from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod,
                                    TransactionType, UndoOperation, operations)
 from squeak_api.accounting.cash_register import Invoice
 from squeak_api.accounting.operations import record_transaction
@@ -28,7 +28,7 @@ from squeak_api.database import (accounting_position_payment_method,
                                  printers, transactions, update_if_not_empty,
                                  upload_lecture, uploads)
 from squeak_api.document import Lecture
-from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
+from squeak_api.error import (DataKind, GeneralError, InvalidIdError, PaymentMethodNegativePriceError,
                               PriceError, StringTooLargeError, UserError,
                               map_error, possible_errors)
 from squeak_api.files.pdf import reverse_pages
@@ -45,9 +45,9 @@ from .common import check_id_list_is_valid, delete_by_id
 transaction_errors = (GeneralError,)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
-return_deposit_errors = (InvalidIdError, GeneralError)
-payout_reward_errors = (InvalidIdError, GeneralError)
-print_errors = (InvalidIdError, StringTooLargeError, PriceError, GeneralError)
+return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
+payout_reward_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
+print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError,GeneralError)
 
 
 def _get_associated_lectures(
@@ -74,6 +74,25 @@ def _get_associated_lectures(
     )
     return [Lecture.from_db(row) for row in connection.execute(stmt)]
 
+def _check_payment_method_can_payout(
+    connection: Connection,
+    payment_method_id: PaymentMethodId,
+) -> None:
+    # check that the chosen payment method can handle negative prices
+    stmt = (
+        select(
+            payment_methods.c.payment_method_id,
+            payment_methods.c.name,
+            payment_methods.c.can_payout,
+            payment_methods.c.failure_prone,
+        )
+        .where(payment_methods.c.payment_method_id == payment_method_id)
+    )
+
+    row = connection.execute(stmt).mappings().first()
+    method = PaymentMethod.from_db(row) if row is not None else None
+    if method is None or not method.can_payout:
+        raise UserError(PaymentMethodNegativePriceError())
 
 def _check_valid_payment_method_for_accounting_position(
     connection: Connection,
@@ -676,7 +695,7 @@ def update_deposit(
 
 @possible_errors(error_codes=[
     "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
-    "PAYMENT_METHOD_NOT_AVAILABLE", "CASH_REGISTER_UNAVAILABLE"
+    "PAYMENT_METHOD_NOT_AVAILABLE", "CASH_REGISTER_UNAVAILABLE", "PAYMENT_METHOD_NEGATIVE_PRICE"
 ])
 def return_deposit(
     context: GQLContext,
@@ -691,6 +710,9 @@ def return_deposit(
         try:
             _check_valid_payment_method_for_accounting_position(
                 connection, accounting_position_id, payment_method_id
+            )
+            _check_payment_method_can_payout(
+                connection, payment_method_id
             )
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
@@ -717,7 +739,7 @@ def return_deposit(
 
 
 @possible_errors(error_codes=[
-    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE",
+    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE", "PAYMENT_METHOD_NEGATIVE_PRICE",
     "CASH_REGISTER_UNAVAILABLE"
 ])
 def payout_reward(
@@ -733,6 +755,10 @@ def payout_reward(
             _check_valid_payment_method_for_accounting_position(
                 connection, accounting_position_id, payment_method_id
             )
+            _check_payment_method_can_payout(
+                connection, payment_method_id
+            )
+            
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
@@ -761,7 +787,7 @@ def payout_reward(
     "REWARD_INVALID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
     "INVALID_MONETARY_VALUE", "STRING_TOO_LARGE",
     "ACCOUNTING_POSITION_NOT_AVAILABLE", "PAYMENT_METHOD_NOT_AVAILABLE",
-    "INCORRECT_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE",
+    "INCORRECT_PRICE", "PAYMENT_METHOD_NEGATIVE_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE",
     "CASH_REGISTER_UNAVAILABLE"
 ])
 def print_documents(
@@ -899,6 +925,10 @@ def print_documents(
                 correct_price += t.value
             if total_price != correct_price or donation.value < 0:
                 return PriceError(correct_price)
+
+            # check that the chosen payment method can handle payouts
+            if correct_price.value < 0:
+                _check_payment_method_can_payout(connection, payment_method_id)
 
             # create frontpage: we do this here so in case of failure we can
             # still rollback the transaction

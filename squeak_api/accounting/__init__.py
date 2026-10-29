@@ -155,14 +155,29 @@ class PaymentMethod:
 
     id: PaymentMethodId
     name: str
+    can_payout: bool
+    failure_prone: bool
 
-    def __init__(self, id: PaymentMethodId, name: str):
+    def __init__(
+        self, 
+        id: PaymentMethodId, 
+        name: str, 
+        can_payout: bool, 
+        failure_prone: bool
+    ):
         self.id = id
         self.name = name
+        self.can_payout = can_payout
+        self.failure_prone = failure_prone
 
     @staticmethod
     def from_db(row: Any) -> PaymentMethod:
-        return PaymentMethod(PaymentMethodId(row.payment_method_id), row.name)
+        return PaymentMethod(
+            PaymentMethodId(row.payment_method_id), 
+            row.name, 
+            row.can_payout,
+            row.failure_prone
+        )
 
 
 @gql_type

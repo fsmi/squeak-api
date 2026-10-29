@@ -465,6 +465,8 @@ class Query:
             stmt = select(
                 payment_methods.c.payment_method_id,
                 payment_methods.c.name,
+                payment_methods.c.can_payout,
+                payment_methods.c.failure_prone,
             ).select_from(payment_methods)
 
             result = connection.execute(stmt)
@@ -479,6 +481,8 @@ class Query:
             stmt = select(
                 payment_methods.c.payment_method_id,
                 payment_methods.c.name,
+                payment_methods.c.can_payout,
+                payment_methods.c.failure_prone,
             ).select_from(payment_methods).where(payment_methods.c.is_default)
 
             result = connection.execute(stmt).first()

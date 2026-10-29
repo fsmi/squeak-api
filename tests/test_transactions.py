@@ -33,6 +33,7 @@ from .utils.config import override_config
 
 ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
+PAYMENT_METHOD_CANNOT_PAYOUT = uuid.uuid4()
 PRINTER = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
@@ -136,6 +137,13 @@ def setup_data():
                 "payment_method_id": PAYMENT_METHOD,
                 "name": "PAY",
                 "is_default": True,
+                "can_payout": True,
+                "data": {}
+            }, {
+                "payment_method_id": PAYMENT_METHOD_CANNOT_PAYOUT,
+                "name": "NO_PAYOUT",
+                "is_default": False,
+                "can_payout": False,
                 "data": {}
             }],
         )
@@ -144,6 +152,9 @@ def setup_data():
             [{
                 "accounting_position_id": ACCOUNTING_POSITION,
                 "payment_method_id": PAYMENT_METHOD,
+            }, {
+                "accounting_position_id": ACCOUNTING_POSITION,
+                "payment_method_id": PAYMENT_METHOD_CANNOT_PAYOUT,
             }],
         )
         con.execute(
@@ -691,6 +702,7 @@ async def return_deposit_query(
     deposit_id,
     upload_id,
     use_print_endpoint=False,
+    post_process=True,
     price=Money(Decimal(0)),
     force=False,
     pos=ACCOUNTING_POSITION,
@@ -733,7 +745,7 @@ async def return_deposit_query(
             }}
         """
     response = await schema.execute(query, context_value=_context(user))
-    if use_print_endpoint:
+    if use_print_endpoint and post_process:
         _postprocess(response)
     return response
 
@@ -818,6 +830,29 @@ async def test_return_deposit_basic(print_endpoint):
         result = await schema.execute(query, context_value=_context())
         assert result.data["depositsById"] == [None, None, None]
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_return_deposit_payout_not_supported(print_endpoint):
+    result_key = "printDocuments" if print_endpoint else "returnDeposit"
+
+    with database.connect() as con:
+        con.execute(
+            uploads.insert(),
+            [
+                create_upload(UPLOAD_0, DOCUMENT_0, DEPOSIT_0),
+                create_upload(
+                    UPLOAD_1, DOCUMENT_1, state=UploadState.REJECTED
+                ),
+            ],
+        )
+        con.commit()
+
+        value = Money(Decimal(-1))
+        response = await return_deposit_query(
+            DEPOSIT_0, UPLOAD_0, print_endpoint, post_process=False, price=value, pay=PAYMENT_METHOD_CANNOT_PAYOUT
+        )
+        assert response.data[result_key]['errorCode'] == "PAYMENT_METHOD_NEGATIVE_PRICE"
+        
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("print_endpoint", [False, True])

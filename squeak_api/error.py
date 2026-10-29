@@ -129,6 +129,12 @@ class PriceError(Error):
         super().__init__("INCORRECT_PRICE")
         self.correct_price = correct_price
 
+@gql_type
+class PaymentMethodNegativePriceError(Error):
+    """Returned by print endpoints if the used payment method cannot handle negative prices and the price is negative."""
+
+    def __init__(self):
+        super().__init__("PAYMENT_METHOD_NEGATIVE_PRICE")
 
 @gql_type
 class MetadataError(Error):
@@ -308,6 +314,12 @@ define_error(
     "the server might be out of disk space.",
 )
 
+define_error(
+    "PAYMENT_METHOD_NEGATIVE_PRICE",
+    PaymentMethodNegativePriceError,
+    "Returned by print endpoints if the used payment method cannot handle negative prices"
+    "and the price is negative"
+)
 define_error(
     "INCORRECT_PRICE",
     PriceError,
