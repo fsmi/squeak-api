@@ -7,6 +7,8 @@ from sqlalchemy.sql.functions import coalesce
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
 
+from .prometheus.graphql import PrometheusGraphQLExtension
+
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, PaymentMethod, Transaction,
                          TransactionCursor, TransactionSummary)
@@ -598,6 +600,6 @@ schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
     types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
-    extensions=[MASK_ERRORS, InitializeDBSchema],
+    extensions=[MASK_ERRORS, InitializeDBSchema, PrometheusGraphQLExtension],
     config=StrawberryConfig(scalar_map=scalar_map),
 )
