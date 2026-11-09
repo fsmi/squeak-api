@@ -3,7 +3,7 @@ import datetime
 import enum
 import uuid
 
-from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import HSTORE, INET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -252,6 +252,66 @@ class Printers(Base):
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='printer_accounting_position', back_populates='printer')
 
 
+t_stats_fotd = Table(
+    'stats_fotd', Base.metadata,
+    Column('username', Text),
+    Column('total', BigInteger)
+)
+
+
+t_stats_fotm = Table(
+    'stats_fotm', Base.metadata,
+    Column('username', Text),
+    Column('total', BigInteger)
+)
+
+
+t_stats_fotw = Table(
+    'stats_fotw', Base.metadata,
+    Column('username', Text),
+    Column('total', BigInteger)
+)
+
+
+t_stats_foty = Table(
+    'stats_foty', Base.metadata,
+    Column('username', Text),
+    Column('total', BigInteger)
+)
+
+
+t_stats_transactions_by_user_daily = Table(
+    'stats_transactions_by_user_daily', Base.metadata,
+    Column('username', Text),
+    Column('day', Date),
+    Column('total', BigInteger)
+)
+
+
+t_stats_transactions_by_user_monthly = Table(
+    'stats_transactions_by_user_monthly', Base.metadata,
+    Column('username', Text),
+    Column('month', Date),
+    Column('total', BigInteger)
+)
+
+
+t_stats_transactions_by_user_weekly = Table(
+    'stats_transactions_by_user_weekly', Base.metadata,
+    Column('username', Text),
+    Column('week', Date),
+    Column('total', BigInteger)
+)
+
+
+t_stats_transactions_by_user_yearly = Table(
+    'stats_transactions_by_user_yearly', Base.metadata,
+    Column('username', Text),
+    Column('year', Date),
+    Column('total', BigInteger)
+)
+
+
 t_transactions_net_val = Table(
     'transactions_net_val', Base.metadata,
     Column('net_value', Integer),
@@ -449,7 +509,8 @@ class Transactions(Base):
         ForeignKeyConstraint(['username'], ['users.username'], name='transactions_username_fkey'),
         PrimaryKeyConstraint('transaction_id', name='transactions_pkey'),
         UniqueConstraint('public_id', name='transactions_public_id_key'),
-        UniqueConstraint('storno_id', name='transactions_storno_id_key')
+        UniqueConstraint('storno_id', name='transactions_storno_id_key'),
+        Index('transactions_timestamp', 'timestamp')
     )
 
     transaction_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
