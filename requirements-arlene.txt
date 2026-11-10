@@ -1,0 +1,4 @@
+--index-url http://git.fsmi.org/api/packages/arlene/pypi/simple/
+--extra-index-url https://pypi.org/simple
+
+arlene-client==0.4.0.post9.dev0+c1d962f

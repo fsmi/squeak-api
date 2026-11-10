@@ -1,11 +1,22 @@
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
-from arlene_client.arlene_client import ArleneClient  # type: ignore[import]
-from arlene_client.arlene_client import ArleneException  # type: ignore[import]
-from arlene_common.model import InvoiceItem  # type: ignore[import]
-from arlene_common.model import TaxRate as ArleneTax  # type: ignore[import]
+import httpx
+from arlene_client.api.invoices.cancel_invoice import \
+    sync as arlene_cancel_invoice
+from arlene_client.api.invoices.create_invoice import \
+    sync as arlene_create_invoice
+from arlene_client.client import AuthenticatedClient
+from arlene_client.models import ErrorMessage as ArleneErrorMessage
+from arlene_client.models import InvoicePositionCreate as ArleneInvoicePosition
+from arlene_client.models import \
+    InvoicePositionCreateWithId as ArleneInvoicePositionId
+from arlene_client.models import InvoicePostRequest as ArleneInvoiceRequest
+from arlene_client.models import InvoiceResponse as ArleneInvoice
+from arlene_client.models import PaymentMethod as ArlenePaymentMethod
+from arlene_client.models import SaleLocation as ArleneSaleLocation
+from arlene_client.models import TaxRate as ArleneTax
 
 from squeak_api.accounting import TaxRate as SqueakTax
 from squeak_api.accounting import (Transaction,
@@ -17,27 +28,24 @@ from squeak_api.utils.general import check_value_non_empty
 
 from . import AbstractCashRegisterProvider, Invoice
 
-from arlene_common.model import InvoiceCreate as ArleneInvoice  # isort: skip
-
-
 logger = logging.getLogger(__name__)
 
 
 class SqueakInvoice(Invoice):
-    items: List[InvoiceItem]
+    items: list[ArleneInvoicePosition | ArleneInvoicePositionId]
     accounting_position: AccountingPositionId
     payment_method: PaymentMethodId
-    comment: Optional[str]
-    client: ArleneClient
-    arlene_invoice: ArleneInvoice
+    comment: str | None
+    client: AuthenticatedClient
+    arlene_invoice: ArleneInvoice | None
     _reverted: bool
 
     def __init__(
         self,
-        client: ArleneClient,
+        client: AuthenticatedClient,
         accounting_position: AccountingPositionId,
         payment_method: PaymentMethodId,
-        comment: Optional[str],
+        comment: str | None,
     ):
         logger.debug("Initializing a new invoice\n")
         self.accounting_position = accounting_position
@@ -66,17 +74,24 @@ class SqueakInvoice(Invoice):
             )
         assert self.items is not None and len(self.items) != 0
 
-        try:
-            self.arlene_invoice = self.client.create_invoice(
-                _squeak_invoice2arlene_invoice(self)
-            )
+        response = arlene_create_invoice(
+            client=self.client, body=_squeak_invoice2arlene_invoice(self)
+        )
+        if isinstance(response, ArleneErrorMessage):
+            if response.message_enduser:
+                raise ExplicitError(response.message_enduser)
+            else:
+                raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE"))
+        elif isinstance(
+            response, ArleneInvoice
+        ):  # None case not happening because of raise_on_unexpected_status
+            self.arlene_invoice = response
             logger.debug(
                 f"Committed invoice with id '{self.arlene_invoice.invoice_id}'"
-                f"Comment: {self.arlene_invoice.text}" if self.arlene_invoice.text else ""
+                f"Comment: {self.arlene_invoice.text}"
+                if self.arlene_invoice.text
+                else ""
             )
-
-        except ArleneException as e:
-            raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE")) from e
 
     def revert(self) -> None:
         if self.arlene_invoice is None:
@@ -86,27 +101,26 @@ class SqueakInvoice(Invoice):
         if self._reverted:
             logger.warning("Tried to revert an invoice twice", stack_info=True)
             return
-        try:
-            self.client.cancel_invoice(self.arlene_invoice)
-            self._reverted = True
-            logger.info(
-                f"Reverted invoice with id '{self.arlene_invoice.invoice_id}'"
-            )
-        except ArleneException:
-            # revert can be called from an except block for
-            # clean up, so we should log as much information as
-            # we have and continue with clean up
+
+        response = arlene_cancel_invoice(
+            self.arlene_invoice.invoice_id, client=self.client
+        )
+
+        if isinstance(response, ArleneErrorMessage):
             logger.error(
-                "Reverting invoice with id '%s' failed. "
-                "To fix this manual intervention is necessary!\n"
-                "location: %s\n"
-                "timestamp: %s\n"
-                "text: %s",
+                "Reverting invoice with id '%s' failed. text: %s",
                 self.arlene_invoice.invoice_id,
-                self.arlene_invoice.location,
-                self.arlene_invoice.time_bought,
-                self.arlene_invoice.text,
+                response.message,
             )
+            user_error = (
+                f"Reverting invoice with id '{self.arlene_invoice.invoice_id}' failed."
+            )
+            if response.message_enduser:
+                user_error = response.message_enduser
+            raise ExplicitError(user_error)
+
+        self._reverted = True
+        logger.info(f"Reverted invoice with id '{self.arlene_invoice.invoice_id}'")
 
 
 class ArleneProvider(AbstractCashRegisterProvider):
@@ -114,9 +128,9 @@ class ArleneProvider(AbstractCashRegisterProvider):
     Plugin for arlene
     """
 
-    client: ArleneClient
+    client: AuthenticatedClient
 
-    def __init__(self, config: Dict[str, Any], socket: bool = False) -> None:
+    def __init__(self, config: dict[str, Any], socket: bool = False) -> None:
         logger.info("Using Arlene as cash register")
         config = config["arlene"]
         check_value_non_empty(
@@ -125,43 +139,46 @@ class ArleneProvider(AbstractCashRegisterProvider):
 
         check_value_non_empty(config["host"], "arlene::host", "host")
 
-        self.client = ArleneClient(
-            config["host"], config["api-token"], socket=socket
+        httpx_args = {}
+        if socket:
+            httpx_args["transport"] = httpx.HTTPTransport(uds=config["host"])
+        self.client = AuthenticatedClient(
+            base_url=config["host"],
+            token=config["api-token"],
+            raise_on_unexpected_status=True,
+            timeout=httpx.Timeout(None),
+            httpx_args=httpx_args,
         )
 
     def create_invoice(
         self,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        comment: Optional[str] = None
+        comment: str | None = None,
     ) -> SqueakInvoice:
         return SqueakInvoice(
             accounting_position=accounting_position_id,
             payment_method=payment_method_id,
             client=self.client,
-            comment=comment
+            comment=comment,
         )
 
 
 def _squeak_transaction2arlene_invoice_item(
     transaction: Transaction,
-) -> InvoiceItem:
-    return InvoiceItem(
-        name=f"Squeak {str(transaction.transaction_type)}",
+) -> ArleneInvoicePosition:
+    return ArleneInvoicePosition(
+        name=f"Squeak {transaction.transaction_type!s}",
         unit_price=transaction.value.value,
-        tax_rate=_squeak_tax2arlene_tax(
-            transaction.transaction_type.tax_rate()
-        ),
+        tax_rate=_squeak_tax2arlene_tax(transaction.transaction_type.tax_rate()),
     )
 
 
-def _squeak_invoice2arlene_invoice(invoice: SqueakInvoice) -> ArleneInvoice:
+def _squeak_invoice2arlene_invoice(invoice: SqueakInvoice) -> ArleneInvoiceRequest:
     assert isinstance(invoice, SqueakInvoice) and invoice.items is not None
 
     payment_method = _payment_method_id_to_data(invoice.payment_method)
-    accounting_position = _accounting_position_id_to_data(
-        invoice.accounting_position
-    )
+    accounting_position = _accounting_position_id_to_data(invoice.accounting_position)
 
     _key_in_data(
         "arlene_name",
@@ -176,11 +193,11 @@ def _squeak_invoice2arlene_invoice(invoice: SqueakInvoice) -> ArleneInvoice:
         DataKind.ACCOUNTING_POSITION,
     )
 
-    return ArleneInvoice(
-        items=invoice.items,
-        payment_method=payment_method["arlene_name"],
-        location=accounting_position["arlene_name"],
-        text=invoice.comment
+    return ArleneInvoiceRequest(
+        positions=invoice.items,
+        payment_method=ArlenePaymentMethod(payment_method["arlene_name"]),
+        location=ArleneSaleLocation(accounting_position["arlene_name"]),
+        text=invoice.comment,
     )
 
 
@@ -196,9 +213,7 @@ def _squeak_tax2arlene_tax(tax: SqueakTax) -> ArleneTax:
             raise NotImplementedError()
 
 
-def _key_in_data(
-    key: str, data: Dict[str, str], id: UUID, datakind: DataKind
-) -> None:
+def _key_in_data(key: str, data: dict[str, str], id: UUID, datakind: DataKind) -> None:
     if key not in data:
         raise ValueError(
             f"Invalid configuration for {datakind.value} {id}: {key} missing"

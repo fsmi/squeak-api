@@ -11,9 +11,6 @@ pydantic-settings
 sqlacodegen
 prometheus >= 0.26
 
-# when using arlene plugin
-arlene-client-lib @ git+ssh://git@git.fsmi.org/arlene/arlene-client-lib@4664345d9add8f6f6171034873fad25cbfe11fec
-
 # when using the LDAP authentication provider
 #python-ldap
 
