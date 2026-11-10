@@ -143,15 +143,15 @@ class ArleneProvider(AbstractCashRegisterProvider):
 
         check_value_non_empty(config["host"], "arlene::host", "host")
 
-        httpx2_args = {}
+        httpx_args = {}
         if socket:
-            httpx2_args["transport"] = httpx2.HTTPTransport(uds=config["host"])
+            httpx_args["transport"] = httpx2.HTTPTransport(uds=config["host"])
         self.client = AuthenticatedClient(
             base_url=config["host"] if not socket else "http://localhost",
             token=config["api-token"],
             raise_on_unexpected_status=True,
             timeout=httpx2.Timeout(None),
-            httpx2_args=httpx2_args,
+            httpx_args=httpx_args,
         )
 
     def create_invoice(
