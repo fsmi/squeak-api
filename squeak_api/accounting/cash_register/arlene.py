@@ -2,7 +2,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 from arlene_client.api.invoices.cancel_invoice import \
     sync as arlene_cancel_invoice
 from arlene_client.api.invoices.create_invoice import \
@@ -77,7 +77,7 @@ class SqueakInvoice(Invoice):
             response = arlene_create_invoice(
                 client=self.client, body=_squeak_invoice2arlene_invoice(self)
             )
-        except httpx.HTTPError as e:
+        except httpx2.HTTPError as e:
             raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE")) from e
 
         if isinstance(response, ArleneErrorMessage):
@@ -109,7 +109,7 @@ class SqueakInvoice(Invoice):
             response = arlene_cancel_invoice(
                 self.arlene_invoice.invoice_id, client=self.client
             )
-        except httpx.HTTPError as e:
+        except httpx2.HTTPError as e:
             raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE")) from e
 
         if isinstance(response, ArleneErrorMessage):
@@ -143,15 +143,15 @@ class ArleneProvider(AbstractCashRegisterProvider):
 
         check_value_non_empty(config["host"], "arlene::host", "host")
 
-        httpx_args = {}
+        httpx2_args = {}
         if socket:
-            httpx_args["transport"] = httpx.HTTPTransport(uds=config["host"])
+            httpx2_args["transport"] = httpx2.HTTPTransport(uds=config["host"])
         self.client = AuthenticatedClient(
             base_url=config["host"] if not socket else "http://localhost",
             token=config["api-token"],
             raise_on_unexpected_status=True,
-            timeout=httpx.Timeout(None),
-            httpx_args=httpx_args,
+            timeout=httpx2.Timeout(None),
+            httpx2_args=httpx2_args,
         )
 
     def create_invoice(
