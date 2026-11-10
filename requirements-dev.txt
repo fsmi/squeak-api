@@ -20,9 +20,6 @@ python-multipart >= 0.0.5
 # docs
 sphinx
 
-# required for arlene tests
-#arlene-core @ http://git.fsmi.org/api/packages/arlene/pypi/simple/
-
 # docs
 sphinx
 

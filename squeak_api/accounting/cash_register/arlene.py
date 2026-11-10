@@ -147,7 +147,7 @@ class ArleneProvider(AbstractCashRegisterProvider):
         if socket:
             httpx_args["transport"] = httpx.HTTPTransport(uds=config["host"])
         self.client = AuthenticatedClient(
-            base_url=config["host"],
+            base_url=config["host"] if not socket else "http://localhost",
             token=config["api-token"],
             raise_on_unexpected_status=True,
             timeout=httpx.Timeout(None),
