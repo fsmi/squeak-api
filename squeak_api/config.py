@@ -677,8 +677,8 @@ class FilesConfig:
         if serve_via_xsendfile:
             xsendfile = XSendfileConfig._parse(cfg)
 
-        if s.get("download_ip_whitelist", None) is not None: 
-            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in s["download_ip_whitelist"]]
+        if s.get("download-ip-whitelist", None) is not None: 
+            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in s["download-ip-whitelist"]]
         else:
             download_ip_whitelist = None
 
