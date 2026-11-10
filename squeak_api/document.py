@@ -12,7 +12,7 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from squeak_api import cfg
+from . import cfg
 from .files import ORIGINAL, PROCESSED
 from .metadata import (Metadata, MetadataInputPair, MetadataPair,
                        metadata_from_db)
