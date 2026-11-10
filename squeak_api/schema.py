@@ -2,10 +2,11 @@ from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
-from sqlalchemy import func, select, literal, desc, or_, and_  # type: ignore[import]
+from sqlalchemy import func, select, literal, desc, or_, and_, cast,   # type: ignore[import]
 from sqlalchemy.sql.functions import coalesce
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
+from sqlalchemy.dialects.postgresql import INET
 
 from .prometheus.graphql import PrometheusGraphQLExtension
 
@@ -443,17 +444,23 @@ class Query:
         with database.connect() as connection:
 
             client_ip = info.context.request.client.host
-            stmt = select(models.AccountingPositions
-                ).join(
+            stmt = (
+                select(models.AccountingPositions)
+                .join(
                     models.AccountingPositionsIpMapping,
                     models.AccountingPositions.accounting_position_id
                     == models.AccountingPositionsIpMapping.accounting_position_id,
-                ).where(
-                    # Try to find a subnet containing the client ip to properly suggest a default accounting position.
-                    literal(client_ip).op("<<=")(models.AccountingPositionsIpMapping.ip_address)
-                ).order_by(
+                )
+                .where(
+                    cast(literal(client_ip), INET).op("<<=")(
+                        models.AccountingPositionsIpMapping.ip_address
+                    )
+                )
+                .order_by(
                     desc(func.masklen(models.AccountingPositionsIpMapping.ip_address))
-                ).limit(1)
+                )
+                .limit(1)
+            )
             
             result = connection.execute(stmt).all()
             print(result)
