@@ -22,7 +22,8 @@ from squeak_api.accounting import TaxRate as SqueakTax
 from squeak_api.accounting import (Transaction,
                                    _accounting_position_id_to_data,
                                    _payment_method_id_to_data)
-from squeak_api.error import DataKind, ExplicitError, GeneralError, UserError
+from squeak_api.error import (CashRegisterError, DataKind, ExplicitError,
+                              GeneralError, UserError)
 from squeak_api.scalars import AccountingPositionId, PaymentMethodId
 from squeak_api.utils.general import check_value_non_empty
 
@@ -68,20 +69,22 @@ class SqueakInvoice(Invoice):
 
     def commit(self) -> None:
         if self.arlene_invoice is not None:
-            raise ExplicitError(
-                f"Tried to commit invoice \
-                {self.arlene_invoice.invoice_id} twice."
-            )
+            raise ExplicitError(f"Tried to commit invoice \
+                {self.arlene_invoice.invoice_id} twice.")
         assert self.items is not None and len(self.items) != 0
 
-        response = arlene_create_invoice(
-            client=self.client, body=_squeak_invoice2arlene_invoice(self)
-        )
+        try:
+            response = arlene_create_invoice(
+                client=self.client, body=_squeak_invoice2arlene_invoice(self)
+            )
+        except httpx.HTTPError as e:
+            raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE")) from e
+
         if isinstance(response, ArleneErrorMessage):
-            if response.message_enduser:
-                raise ExplicitError(response.message_enduser)
-            else:
-                raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE"))
+            logger.error(f"Creating invoice failed. text: {response.message}")
+            message = response.message_enduser or response.message
+            raise UserError(CashRegisterError(message))
+
         elif isinstance(
             response, ArleneInvoice
         ):  # None case not happening because of raise_on_unexpected_status
@@ -102,9 +105,12 @@ class SqueakInvoice(Invoice):
             logger.warning("Tried to revert an invoice twice", stack_info=True)
             return
 
-        response = arlene_cancel_invoice(
-            self.arlene_invoice.invoice_id, client=self.client
-        )
+        try:
+            response = arlene_cancel_invoice(
+                self.arlene_invoice.invoice_id, client=self.client
+            )
+        except httpx.HTTPError as e:
+            raise UserError(GeneralError("CASH_REGISTER_UNAVAILABLE")) from e
 
         if isinstance(response, ArleneErrorMessage):
             logger.error(
@@ -112,15 +118,13 @@ class SqueakInvoice(Invoice):
                 self.arlene_invoice.invoice_id,
                 response.message,
             )
-            user_error = (
-                f"Reverting invoice with id '{self.arlene_invoice.invoice_id}' failed."
-            )
-            if response.message_enduser:
-                user_error = response.message_enduser
-            raise ExplicitError(user_error)
+            message = response.message_enduser or response.message
+            raise UserError(CashRegisterError(message))
 
         self._reverted = True
-        logger.info(f"Reverted invoice with id '{self.arlene_invoice.invoice_id}'")
+        logger.info(
+            f"Reverted invoice with id '{self.arlene_invoice.invoice_id}'"
+        )
 
 
 class ArleneProvider(AbstractCashRegisterProvider):
@@ -169,16 +173,22 @@ def _squeak_transaction2arlene_invoice_item(
 ) -> ArleneInvoicePosition:
     return ArleneInvoicePosition(
         name=f"Squeak {transaction.transaction_type!s}",
-        unit_price=transaction.value.value,
-        tax_rate=_squeak_tax2arlene_tax(transaction.transaction_type.tax_rate()),
+        unit_price=str(transaction.value.value),
+        tax_rate=_squeak_tax2arlene_tax(
+            transaction.transaction_type.tax_rate()
+        ),
     )
 
 
-def _squeak_invoice2arlene_invoice(invoice: SqueakInvoice) -> ArleneInvoiceRequest:
+def _squeak_invoice2arlene_invoice(
+    invoice: SqueakInvoice,
+) -> ArleneInvoiceRequest:
     assert isinstance(invoice, SqueakInvoice) and invoice.items is not None
 
     payment_method = _payment_method_id_to_data(invoice.payment_method)
-    accounting_position = _accounting_position_id_to_data(invoice.accounting_position)
+    accounting_position = _accounting_position_id_to_data(
+        invoice.accounting_position
+    )
 
     _key_in_data(
         "arlene_name",
@@ -213,7 +223,9 @@ def _squeak_tax2arlene_tax(tax: SqueakTax) -> ArleneTax:
             raise NotImplementedError()
 
 
-def _key_in_data(key: str, data: dict[str, str], id: UUID, datakind: DataKind) -> None:
+def _key_in_data(
+    key: str, data: dict[str, str], id: UUID, datakind: DataKind
+) -> None:
     if key not in data:
         raise ValueError(
             f"Invalid configuration for {datakind.value} {id}: {key} missing"

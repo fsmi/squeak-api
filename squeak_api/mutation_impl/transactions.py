@@ -112,30 +112,24 @@ def _check_valid_payment_method_for_accounting_position(
     if connection.execute(stmt).scalar_one_or_none() is None:
         raise UserError(
             InvalidIdError(
-                DataKind.ACCOUNTING_POSITION,
-                accounting_position_id
+                DataKind.ACCOUNTING_POSITION, accounting_position_id
             )
         )
 
     stmt = (
         select(payment_methods.c.payment_method_id)
         .select_from(payment_methods)
-        .where(
-            payment_methods.c.payment_method_id == payment_method_id
-        )
+        .where(payment_methods.c.payment_method_id == payment_method_id)
     )
     if connection.execute(stmt).scalar_one_or_none() is None:
         raise UserError(
-            InvalidIdError(
-                DataKind.PAYMENT_METHOD,
-                payment_method_id
-            )
+            InvalidIdError(DataKind.PAYMENT_METHOD, payment_method_id)
         )
 
     stmt = (
         select(
             accounting_position_payment_method.c.accounting_position_id,
-            accounting_position_payment_method.c.payment_method_id
+            accounting_position_payment_method.c.payment_method_id,
         )
         .select_from(accounting_position_payment_method)
         .where(
@@ -162,9 +156,7 @@ def _check_valid_accounting_position_for_printer(
     stmt = (
         select(printers.c.printer_id)
         .select_from(printers)
-        .where(
-            printers.c.printer_id == printer_id
-        )
+        .where(printers.c.printer_id == printer_id)
     )
     if connection.execute(stmt).scalar_one_or_none() is None:
         raise UserError(InvalidIdError(DataKind.PRINTER, printer_id))
@@ -175,8 +167,7 @@ def _check_valid_accounting_position_for_printer(
         .select_from(printers)
         .join(
             printer_accounting_position,
-            printers.c.printer_id
-            == printer_accounting_position.c.printer_id,
+            printers.c.printer_id == printer_accounting_position.c.printer_id,
         )
         .where(
             printer_accounting_position.c.printer_id == printer_id,
@@ -260,7 +251,8 @@ def _check_documents_and_compute_pages(
     # check for invalid (or duplicate) ids
     check_id_list_is_valid(
         [row.document_id for row in document_result],
-        document_ids, DataKind.DOCUMENT
+        document_ids,
+        DataKind.DOCUMENT,
     )
 
     # check for missing files
@@ -320,8 +312,7 @@ def _return_deposit_impl(
         # Check that the deposit of the upload is still available.
         # Further, we accept rejected uploads only if "force" is true
         return_is_valid = row.deposit_available and (
-            force or
-            UploadState.from_db_str(row.state) != UploadState.REJECTED
+            force or UploadState.from_db_str(row.state) != UploadState.REJECTED
         )
         # if the transaction is undone, we want to restore the
         # upload state
@@ -389,12 +380,8 @@ def _payout_reward_impl(
         raise UserError(InvalidIdError(DataKind.UPLOAD, upload_id))
 
     # determine whether reward is valid
-    reward_is_valid = (
-        row.reward_available and (
-            force
-            or UploadState.from_db_str(row.state)
-            != UploadState.REJECTED
-        )
+    reward_is_valid = row.reward_available and (
+        force or UploadState.from_db_str(row.state) != UploadState.REJECTED
     )
     logging.debug(
         f"Payout reward for upload {upload_id}: reward_available="
@@ -411,9 +398,7 @@ def _payout_reward_impl(
     )
     connection.execute(stmt)
 
-    value = cfg.rewards.reward_policy.reward_value(
-        upload_id
-    ).inversed()
+    value = cfg.rewards.reward_policy.reward_value(upload_id).inversed()
     lecture_list = _get_associated_lectures(
         connection, upload_lecture, "upload_id", [upload_id]
     )
@@ -488,9 +473,14 @@ def _create_frontpage(
         reverse_pages(output_path)
 
 
-@possible_errors(error_codes=[
-    "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED", "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "DOUBLE_UNDO",
+        "UNDO_TRANSACTION_FAILED",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+    ]
+)
 def undo_transaction(
     context: GQLContext, transaction_id: TransactionId
 ) -> Transaction | GeneralError:
@@ -525,10 +515,14 @@ def undo_transaction(
             return map_error(e, transaction_errors)
 
 
-@possible_errors(error_codes=[
-    "INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE",
-    "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "INVALID_MONETARY_VALUE",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+    ]
+)
 def record_donation(
     context: GQLContext,
     amount: Money,
@@ -565,16 +559,20 @@ def record_donation(
             return map_error(e, transaction_errors)
 
 
-@possible_errors(error_codes=[
-    "INVALID_MONETARY_VALUE", "PAYMENT_METHOD_NOT_AVAILABLE",
-    "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "INVALID_MONETARY_VALUE",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+    ]
+)
 def record_accounting_correction(
     context: GQLContext,
     amount: Money,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
-    comment: Optional[str]
+    comment: Optional[str],
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -593,7 +591,7 @@ def record_accounting_correction(
                 accounting_position_id,
                 payment_method_id,
                 context.actor,
-                comment=comment
+                comment=comment,
             )
             invoice.commit()
             connection.commit()
@@ -606,11 +604,18 @@ def record_accounting_correction(
             return map_error(e, transaction_errors)
 
 
-@possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
-    "STRING_TOO_LARGE", "PAYMENT_METHOD_NOT_AVAILABLE",
-    "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "EMPTY_TAG",
+        "NO_LECTURE_PROVIDED",
+        "INVALID_ID",
+        "DUPLICATE_ID",
+        "STRING_TOO_LARGE",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+    ]
+)
 def create_deposit(
     context: GQLContext,
     data: DepositInput,
@@ -645,10 +650,15 @@ def create_deposit(
             return map_error(e, create_deposit_errors)
 
 
-@possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
-    "STRING_TOO_LARGE"
-])
+@possible_errors(
+    error_codes=[
+        "EMPTY_TAG",
+        "NO_LECTURE_PROVIDED",
+        "INVALID_ID",
+        "DUPLICATE_ID",
+        "STRING_TOO_LARGE",
+    ]
+)
 def update_deposit(
     deposit_id: DepositId, data: DepositUpdateInput
 ) -> Deposit | InvalidIdError | StringTooLargeError | GeneralError:
@@ -667,8 +677,10 @@ def update_deposit(
                     ],
                 )
             update_if_not_empty(
-                connection, deposits,
-                deposits.c.deposit_id == deposit_id, data.to_db()
+                connection,
+                deposits,
+                deposits.c.deposit_id == deposit_id,
+                data.to_db(),
             )
             stmt = (
                 select(
@@ -693,10 +705,17 @@ def update_deposit(
             )
 
 
-@possible_errors(error_codes=[
-    "INVALID_ID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
-    "PAYMENT_METHOD_NOT_AVAILABLE", "CASH_REGISTER_UNAVAILABLE", "PAYMENT_METHOD_NEGATIVE_PRICE"
-])
+@possible_errors(
+    error_codes=[
+        "INVALID_ID",
+        "DEPOSIT_RETURN_INVALID",
+        "UPLOAD_DEPOSIT_MISMATCH",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
+    ]
+)
 def return_deposit(
     context: GQLContext,
     deposit_id: DepositId,
@@ -738,10 +757,16 @@ def return_deposit(
             return map_error(e, return_deposit_errors)
 
 
-@possible_errors(error_codes=[
-    "INVALID_ID", "REWARD_INVALID", "PAYMENT_METHOD_NOT_AVAILABLE", "PAYMENT_METHOD_NEGATIVE_PRICE",
-    "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "INVALID_ID",
+        "REWARD_INVALID",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
+    ]
+)
 def payout_reward(
     context: GQLContext,
     upload_id: UploadId,
@@ -782,14 +807,26 @@ def payout_reward(
             return map_error(e, payout_reward_errors)
 
 
-@possible_errors(error_codes=[
-    "EMPTY_TAG", "NO_LECTURE_PROVIDED", "INVALID_ID", "DUPLICATE_ID",
-    "REWARD_INVALID", "DEPOSIT_RETURN_INVALID", "UPLOAD_DEPOSIT_MISMATCH",
-    "INVALID_MONETARY_VALUE", "STRING_TOO_LARGE",
-    "ACCOUNTING_POSITION_NOT_AVAILABLE", "PAYMENT_METHOD_NOT_AVAILABLE",
-    "INCORRECT_PRICE", "PAYMENT_METHOD_NEGATIVE_PRICE", "FILE_DOES_NOT_EXIST", "PRINTER_UNAVAILABLE",
-    "CASH_REGISTER_UNAVAILABLE"
-])
+@possible_errors(
+    error_codes=[
+        "EMPTY_TAG",
+        "NO_LECTURE_PROVIDED",
+        "INVALID_ID",
+        "DUPLICATE_ID",
+        "REWARD_INVALID",
+        "DEPOSIT_RETURN_INVALID",
+        "UPLOAD_DEPOSIT_MISMATCH",
+        "INVALID_MONETARY_VALUE",
+        "STRING_TOO_LARGE",
+        "ACCOUNTING_POSITION_NOT_AVAILABLE",
+        "PAYMENT_METHOD_NOT_AVAILABLE",
+        "INCORRECT_PRICE",
+        "FILE_DOES_NOT_EXIST",
+        "PRINTER_UNAVAILABLE",
+        "CASH_REGISTER_UNAVAILABLE",
+        "CASH_REGISTER_FAIL",
+    ]
+)
 def print_documents(
     context: GQLContext,
     document_ids: List[DocumentId],
@@ -804,8 +841,13 @@ def print_documents(
     rewards: List[UploadId],
     print_frontpage: bool,
     force_deposits_and_rewards: bool,
-) -> (TransactionList | InvalidIdError
-      | StringTooLargeError | PriceError | GeneralError):
+) -> (
+    TransactionList
+    | InvalidIdError
+    | StringTooLargeError
+    | PriceError
+    | GeneralError
+):
     """Important note: Does not support printing a document multiple times."""
 
     with database.connect() as connection, new_tmp_path() as fp_path:
@@ -941,9 +983,11 @@ def print_documents(
                 assert exam_transaction is not None
                 # t.lectures can not be None as guaranteed by
                 # _create_deposit_impl (but we need to convince mypy)
-                transaction_list = [
-                    (t, (t.lectures or [])[0]) for t in deposit_transactions
-                ] + return_list + reward_list
+                transaction_list = (
+                    [(t, (t.lectures or [])[0]) for t in deposit_transactions]
+                    + return_list
+                    + reward_list
+                )
                 _create_frontpage(
                     tag,
                     exam_price,
@@ -952,7 +996,7 @@ def print_documents(
                     num_pages,
                     transaction_list,
                     donation,
-                    fp_path
+                    fp_path,
                 )
             invoice.commit()
             connection.commit()

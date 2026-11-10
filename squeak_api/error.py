@@ -4,6 +4,7 @@ Contains definitions of all our client-facing errors, which are based on
 error codes. Errors that contain additional information are defined as a more
 specific GQL type with additional fields.
 """
+
 from __future__ import annotations
 
 import logging
@@ -135,6 +136,19 @@ class PaymentMethodNegativePriceError(Error):
 
     def __init__(self):
         super().__init__("PAYMENT_METHOD_NEGATIVE_PRICE")
+
+@gql_type
+class CashRegisterError(Error):
+    """Error that indicates a problem signaled by cash register."""
+
+    enduser_message: str = gql_field(
+        """Message that should be displayed to the end user."""
+    )
+
+    def __init__(self, enduser_message: str):
+        super().__init__("CASH_REGISTER_FAIL")
+        self.enduser_message = enduser_message
+
 
 @gql_type
 class MetadataError(Error):
@@ -473,10 +487,13 @@ define_error(
 define_error(
     "CASH_REGISTER_UNAVAILABLE",
     GeneralError,
-    "Connecting to cash register provider failed."
+    "Connecting to cash register provider failed.",
 )
-
-
+define_error(
+    "CASH_REGISTER_FAIL",
+    CashRegisterError,
+    "Cash register error. Check message.",
+)
 define_error(
     "METADATA_MISSING_KEY",
     MetadataError,
