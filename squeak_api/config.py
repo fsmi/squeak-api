@@ -9,6 +9,7 @@ from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
 from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
+import json
 import ipaddress
 
 from squeak_api.metadata_handling import MetadataHandler
@@ -678,7 +679,7 @@ class FilesConfig:
             xsendfile = XSendfileConfig._parse(cfg)
 
         if s.get("download-ip-whitelist", None) is not None: 
-            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in s["download-ip-whitelist"]]
+            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in json.loads(s["download-ip-whitelist"])]
         else:
             download_ip_whitelist = None
 
