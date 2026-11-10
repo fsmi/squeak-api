@@ -12,7 +12,6 @@ from uuid import UUID
 
 from strawberry.types import Info
 
-from . import cfg
 from .files import ORIGINAL, PROCESSED
 from .metadata import (Metadata, MetadataInputPair, MetadataPair,
                        metadata_from_db)
@@ -105,6 +104,7 @@ class Document:
         authentication header as for GQL endpoints in order to gain access to
         non-downloadable files.
         """
+        from . import cfg
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
         client_ip = info.context.request.client.host
         if self._file_exists and (
