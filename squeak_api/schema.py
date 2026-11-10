@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
 
 import strawberry
-from sqlalchemy import func, select, literal, desc, or_, and_, cast,   # type: ignore[import]
+from sqlalchemy import func, select, literal, desc, or_, and_, cast   # type: ignore[import]
 from sqlalchemy.sql.functions import coalesce
 from strawberry.schema.config import StrawberryConfig
 from strawberry.types import Info
