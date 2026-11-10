@@ -48,7 +48,7 @@
     \begingroup
       \renewcommand{\arraystretch}{1.5}
       \begin{xltabular}{\textwidth}{Xrr}
-        {\sffamily\textbf{Artikel}} & {\sffamily\textbf{MwSt.}} & {\sffamily\textbf{Brutto)}} \\\hline\endhead
+        {\sffamily\textbf{Artikel}} & {\sffamily\textbf{MwSt.}} & {\sffamily\textbf{Brutto}} \\\hline\endhead
         {% for entry in billing %}\relax%
           {% if entry.type == "PRINT" %}Druck von {{ entry.num_pages }} Seiten ({{ entry.num_documents}} Dokumente){% endif %}\relax%
           {% if entry.type == "DEPOSIT" %}Protokollpfand für {{ entry.lecture }}{% endif %}\relax%
@@ -64,8 +64,12 @@
           \\%
         {% endfor %} \hline
         \multicolumn{2}{r}{\relax{\sffamily\textbf{Gesamtbetrag inkl. MwSt.}}} & \textbf{\relax {{ sum.formatted(separator=",") }}\relax}\\\hline
-        {% if full_tax %}\multicolumn{2}{l}{MwSt.\ 19\%}&\relax {{ full_tax.formatted(separator=",") }}\relax\\{% endif %}\relax%
-        {% if reduced_tax %}\multicolumn{2}{l}{MwSt.\ 19\%}&\relax {{ reduced_tax.formatted(separator=",") }}\relax\\{% endif %}\relax%
+        {% if full_tax %}
+        \multicolumn{2}{l}{MwSt.\ 19\%}& {{ full_tax.formatted(separator=",") }}\\
+        {% endif %}
+        {% if reduced_tax %}
+        \multicolumn{2}{l}{MwSt.\ 7\%}& {{ reduced_tax.formatted(separator=",") }}\\
+        {% endif %}
         {% if full_tax or reduced_tax %}\hline{% endif %}\relax%
       \end{xltabular}
     \endgroup
