@@ -9,6 +9,7 @@ from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
 from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
+import ipaddress
 
 from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
@@ -642,6 +643,9 @@ class FilesConfig:
     #: file serving via XSendfile
     xsendfile: Optional[XSendfileConfig]
 
+    #: in which ip subnet the file can be served
+    download_ip_whitelist: Optional[List[str]]
+
     def __init__(
         self,
         *,
@@ -650,6 +654,7 @@ class FilesConfig:
         tmp_path: str,
         file_handler: FileHandler,
         xsendfile: Optional[XSendfileConfig],
+        download_ip_whitelist: Optional[List[ipaddress.IPv4Network | ipaddress.IPv6Network]],
     ):
         check_value_non_empty(tmp_path, "files", "tmp-path")
         self.max_size = max_size
@@ -657,6 +662,7 @@ class FilesConfig:
         self.tmp_path = tmp_path
         self.file_handler = file_handler
         self.xsendfile = xsendfile
+        self.download_ip_whitelist = download_ip_whitelist
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> FilesConfig:
@@ -671,6 +677,12 @@ class FilesConfig:
         if serve_via_xsendfile:
             xsendfile = XSendfileConfig._parse(cfg)
 
+        if s.get("download_ip_whitelist", None) is not None: 
+            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in s["download_ip_whitelist"]]
+        else:
+            download_ip_whitelist = None
+
+
         return FilesConfig(
             max_size=1000 * int(s["max-size"]),
             max_size_public_upload=1000 * int(
@@ -680,6 +692,7 @@ class FilesConfig:
             tmp_path=s["tmp-path"],
             file_handler=file_handler,
             xsendfile=xsendfile,
+            download_ip_whitelist=download_ip_whitelist
         )
 
 

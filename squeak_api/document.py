@@ -12,6 +12,7 @@ from uuid import UUID
 
 from strawberry.types import Info
 
+from squeak_api import cfg
 from .files import ORIGINAL, PROCESSED
 from .metadata import (Metadata, MetadataInputPair, MetadataPair,
                        metadata_from_db)
@@ -21,6 +22,7 @@ from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, Language,
 from .utils.general import get_file_url, none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
+from .utils.ip_subnet import is_ip_in_any_subnet_or_default
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -104,8 +106,11 @@ class Document:
         non-downloadable files.
         """
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
+        client_ip = info.context.request.client.host
         if self._file_exists and (
-            self.downloadable or info.context.actor.has_permissions(perm)
+            self.downloadable and (
+                is_ip_in_any_subnet_or_default(client_ip, cfg.files.download_ip_whitelist, True)
+            ) or info.context.actor.has_permissions(perm)
         ):
             return get_file_url(self.id, PROCESSED)
         else:
