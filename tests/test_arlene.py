@@ -171,7 +171,7 @@ def start_arlene_server():
     )
     with client:
         while True:
-        sleep(0.1)
+            sleep(0.1)
             try:
                 response = get_app_info(client=client)
                 if response.status_code == 200:
