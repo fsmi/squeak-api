@@ -15,6 +15,17 @@ This will create a folder :code:`schema` with the according GraphQL files
 .. _GraphQL: https://graphql.org/
 
 
+Installing Dependencies
+=======================
+
+Some dependecies are stored in a private mypy registry. For access you most likely
+need to create a personal access token on Gitea and use it a password.
+You can find this in your [user settings](https://git.fsmi.org/user/settings/applications).
+
+If you are using uv, run `uv auth login https://git.fsmi.org/api/packages/arlene/pypi/simple/ --token`.
+
+Otherwise checkout the [pip docs](https://pip.pypa.io/en/stable/topics/authentication/) for assistance.
+
 Setup for Test Database
 =======================
 
@@ -50,6 +61,7 @@ The dependencies can be installed with pip:
 .. code::
 
   pip3 install -r requirements.txt
+  pip3 install -r requirements-arlene.txt
   pip3 install uvicorn
 
 Next, we need to configure the test setup for the database as described in the according section.
@@ -121,6 +133,7 @@ The Python dependencies (including developer dependencies) can be installed with
 .. code::
 
   pip3 install -r requirements-dev.txt
+  pip3 install -r requirements-dev-arlene.txt
 
 We use a few tools for static typechecking, linting and more.
 For all source code changes, please run the following command in the top-level directory and fix any occurring errors:
