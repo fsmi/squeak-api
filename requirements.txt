@@ -10,6 +10,7 @@ langcodes >= 3.5
 pydantic-settings
 sqlacodegen
 prometheus_client >= 0.26
+httpx
 
 # when using the LDAP authentication provider
 #python-ldap
