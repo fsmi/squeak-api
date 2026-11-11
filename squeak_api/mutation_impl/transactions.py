@@ -1029,11 +1029,8 @@ def print_documents(
                 # This will (hopefully) resolve any issues regarding timeouting http requests.
                 def start_printing():
                     if needs_frontpage:
-                        with open(fp_path, "rb") as frontpage:
-                            frontpage_content = io.BytesIO(frontpage.read())
-
                         cfg.printing.printer_connection.print_exams(
-                            handler, printer_id, tag, frontpage_content, document_ids
+                            handler, printer_id, tag, fp_path, document_ids
                         )
                     else:
                         cfg.printing.printer_connection.print_exams(
