@@ -9,8 +9,6 @@ import logging
 from datetime import datetime
 from typing import List, Optional, Sequence, Tuple
 from uuid import UUID
-import threading
-import io
 
 from sqlalchemy import Table, func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
@@ -1022,25 +1020,15 @@ def print_documents(
                     f"documents={[str(id) for id in document_ids]}"
                     ")"
                 )
-
-                # Start the printing process in a background thread
-                # this will terminate the http request early, not waiting for the printer
-                # to have received the print job(s).
-                # This will (hopefully) resolve any issues regarding timeouting http requests.
-                def start_printing():
-                    if needs_frontpage:
-                        with open(fp_path, "rb") as frontpage:
-                            frontpage_content = io.BytesIO(frontpage.read())
-
+                if needs_frontpage:
+                    with open(fp_path, "rb") as frontpage:
                         cfg.printing.printer_connection.print_exams(
-                            handler, printer_id, tag, frontpage_content, document_ids
+                            handler, printer_id, tag, frontpage, document_ids
                         )
-                    else:
-                        cfg.printing.printer_connection.print_exams(
-                            handler, printer_id, tag, None, document_ids
-                        )
-
-                threading.Thread(target=start_printing, daemon=True).start()
+                else:
+                    cfg.printing.printer_connection.print_exams(
+                        handler, printer_id, tag, None, document_ids
+                    )
                 logging.info("Print job sent")
             return TransactionList(done_transactions)
 
