@@ -19,6 +19,7 @@ from .context import get_context_for_request
 from .database import document_lecture, documents, lectures
 from .permission import Permission
 from .scalars import DocumentId
+from .utils.ip_subnet import is_ip_in_any_subnet_or_default
 
 
 def handle_file_request_for_document(
@@ -60,6 +61,11 @@ def handle_file_request_for_document(
         # include only the (alphabetically) first lecture of the document
         row = connection.execute(stmt).first()
 
+        context = get_context_for_request(request)
+        client_ip = context.request.client.host
+
+        is_whitelisted_ip = is_ip_in_any_subnet_or_default(client_ip, cfg.files.download_ip_whitelist, True)
+
         # check authentication (for documents that are not publicly
         # downloadable)
         if (
@@ -67,11 +73,13 @@ def handle_file_request_for_document(
             or row is None
             or not row.downloadable
             or not row.public
+            or not is_whitelisted_ip
         ):
             context = get_context_for_request(request)
             access_allowed = context.actor.has_permissions(
                 Permission.ACCESS_INTERNAL_DOCUMENT_DATA
             )
+
             if not access_allowed:
                 return PlainTextResponse(
                     "Authentication required.\n"

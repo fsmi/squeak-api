@@ -106,14 +106,8 @@ class Document:
         """
         from . import cfg
         perm = Permission.ACCESS_INTERNAL_DOCUMENT_DATA
-        client_ip = info.context.request.client.host
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.error(cfg.files.download_ip_whitelist)
         if self._file_exists and (
-            (self.downloadable and
-                is_ip_in_any_subnet_or_default(client_ip, cfg.files.download_ip_whitelist, True)
-            ) or info.context.actor.has_permissions(perm)
+            self.downloadable or info.context.actor.has_permissions(perm)
         ):
             return get_file_url(self.id, PROCESSED)
         else:
