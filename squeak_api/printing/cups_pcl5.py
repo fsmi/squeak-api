@@ -153,20 +153,13 @@ class CupsPCL5(PrinterConnection):
         file_handler: FileHandler,
         id: PrinterId,
         tag: str,
-        frontpage_path: Optional[str],
+        frontpage_file: Optional[IO[bytes]],
         documents: List[DocumentId],
     ) -> None:
         data = _printer_id_to_data(id)
         self._check_data(id, data)
         printer = data["cups_name"]
         user_id = data["user_id"]
-
-        if frontpage_path is None:
-            frontpage_file = None
-        else:
-            with open(frontpage_path, "rb") as frontpage:
-                frontpage_file = frontpage
-
 
         # Get options from database: the options are identified by a special
         # prefix in the printer data
