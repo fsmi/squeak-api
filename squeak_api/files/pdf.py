@@ -76,6 +76,7 @@ def process_pdf_trusted_input(
     def _process(input: Union[str, BinaryIO]) -> int:
         with new_tmp_path() as tmp_path, pikepdf.open(input) as pdf:
             # based on metadata, generate some parts of the pdf
+            logging.debug(f"data is None: {data is None}")
             if data and metadata.should_generate_pdf(data):
                 logging.debug(
                     f"Creating PDF from metadata for type {data.type.value}"

@@ -73,6 +73,7 @@ class TexMetadata(MetadataHandler):
                     template_file,
                     env.get_template(template_file),
                 )
+        
         paths = [dir + file for (dir, file, _) in self.templates.values()]
         self.logger.info(
             f"Successfully read template files: {', '.join(paths)}"
@@ -94,6 +95,7 @@ class TexMetadata(MetadataHandler):
         return self.definition
 
     def should_generate_pdf(self, data: DocumentBasicData) -> bool:
+        logging.debug(f"metadata templates: {str(self.templates.keys())}; len data.metadata: {len(data.metadata)}")
         return data.type in self.templates and len(data.metadata) > 0
 
     def should_update_pdf(
