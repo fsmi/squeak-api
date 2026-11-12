@@ -123,7 +123,8 @@ class TexMetadata(MetadataHandler):
     ) -> None:
         (template_dir, template_file, template) = self.templates[data.type]
         # we need to create a temporary directory to run latexmk
-        with TemporaryDirectory() as tempdir:
+        with TemporaryDirectory(delete=False) as tempdir:
+            self.logger.debug("tex metadata tempdir: ", tempdir)
             shutil.copytree(template_dir, tempdir, dirs_exist_ok=True)
             temp_path = path.join(tempdir, template_file)
 
