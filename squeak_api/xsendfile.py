@@ -106,7 +106,8 @@ def handle_file_request_for_document(
             media_type="application/pdf",
             headers={
                 cfg.files.xsendfile.header: file_path,
-                "Content-Disposition": f'inline; filename="{filename}"'
+                "Content-Disposition": f'inline; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition"
             },
         )
 
@@ -133,7 +134,8 @@ def handle_file_request_without_document(
         media_type="application/pdf",
         headers={
             cfg.files.xsendfile.header: file_path,
-            "Content-Disposition": f'inline; filename="{filename}"'
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "Access-Control-Expose-Headers": "Content-Disposition"
         },
     )
 
