@@ -85,7 +85,8 @@ class FirstNUploads(UploadRewardPolicy):
         # we want to group by lecture and document category
         columns = [document_lecture.c.lecture_id, documents.c.document_type]
         if self.reward_per_language:
-            columns.append(documents.c.language)
+            # languages is an array; unnest it so we get one row per language
+            columns.append(func.unnest(documents.c.languages).label("languages"))
 
         # inner query selects all lecture/document type pairs where no reward
         # is applicable
@@ -110,7 +111,7 @@ class FirstNUploads(UploadRewardPolicy):
             func.array_agg(inner_stmt.c.document_type)
         ]
         if self.reward_per_language:
-            columns_agg.append(func.array_agg(inner_stmt.c.language))
+            columns_agg.append(func.array_agg(inner_stmt.c.languages))
         stmt = (
             select(*columns_agg)
             .select_from(inner_stmt)
@@ -178,7 +179,7 @@ class FirstNUploads(UploadRewardPolicy):
         ]
         if self.reward_per_language:
             category_clauses.append(
-                document_of_upload.c.language == documents.c.language
+                document_of_upload.c.languages == documents.c.languages
             )
 
         inner_stmt = (

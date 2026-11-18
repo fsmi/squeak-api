@@ -267,7 +267,7 @@ def _create_upload(
                 lectureIds: [{lecture_str}],
                 examinerIds: ["{EXAMINER_0}"],
                 {written_exam_data_str},
-                language: "{language}"
+                languages: ["{language}"]
             }}, file: $file) {{
                 ... on DocumentUpload {{ rewardAvailable }}
                 ... on Error {{ errorCode }}
@@ -280,7 +280,6 @@ def _create_upload(
         files={"file": open(MINIMAL_PDF, "rb")},
         assert_no_errors=True,
     )
-    print(response)
     return response.data["createUploadForTag"]
 
 

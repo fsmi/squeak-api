@@ -44,6 +44,7 @@ DOCUMENT_2 = uuid.uuid4()
 DOCUMENT_3 = uuid.uuid4()
 DOCUMENT_4 = uuid.uuid4()
 DOCUMENT_5 = uuid.uuid4()
+DOCUMENT_6 = uuid.uuid4()
 ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
@@ -169,7 +170,7 @@ def setup_data():
                     DOCUMENT_4,
                     exam_date=_future(days=-1),
                     semester="2020SS",
-                    language="en",
+                    languages=["en"],
                     downloadable=True,
                     num_pages=1,
                     data={"solution": "unofficial"},
@@ -186,6 +187,13 @@ def setup_data():
                         "_meta_int": json.dumps(1),
                         "_meta_float": json.dumps(11.0),
                     },
+                ),
+                create_document(
+                    DOCUMENT_6,
+                    exam_date=_future(days=-3),
+                    semester="2020SS",
+                    languages=["en", "de"],
+                    num_pages=1,
                 ),
             ],
         )
@@ -308,6 +316,7 @@ def setup_data():
                 {"document_id": DOCUMENT_3, "lecture_id": LECTURE_1},
                 {"document_id": DOCUMENT_4, "lecture_id": LECTURE_0},
                 {"document_id": DOCUMENT_5, "lecture_id": LECTURE_1},
+                {"document_id": DOCUMENT_6, "lecture_id": LECTURE_0},
             ],
         )
         con.execute(
@@ -319,6 +328,7 @@ def setup_data():
                 {"document_id": DOCUMENT_3, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_4, "examiner_id": EXAMINER_0},
                 {"document_id": DOCUMENT_5, "examiner_id": EXAMINER_0},
+                {"document_id": DOCUMENT_6, "examiner_id": EXAMINER_0},
             ],
         )
         con.execute(
@@ -692,9 +702,10 @@ def test_documents():
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
-    assert d_cursor["totalAvailable"] == 6
+    assert d_cursor["totalAvailable"] == 7
 
     result = _document_filter_query(f'{{examAfter: "{future.isoformat()}"}}')
     d_cursor = result.data["documents"]
@@ -708,9 +719,10 @@ def test_documents():
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
-    assert d_cursor["totalAvailable"] == 3
+    assert d_cursor["totalAvailable"] == 4
 
     result = _document_filter_query('{semesterAfter: "SS21"}')
     d_cursor = result.data["documents"]
@@ -722,10 +734,11 @@ def test_documents():
     ]
     assert d_cursor["cursor"] is None
 
-    result = _document_filter_query('{language: ["en"]}')
+    result = _document_filter_query('{languages: ["en"]}')
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -742,6 +755,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -773,6 +787,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -793,6 +808,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -803,6 +819,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -819,6 +836,7 @@ def test_documents():
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -830,6 +848,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -840,6 +859,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -850,6 +870,7 @@ def test_documents():
     d_cursor = result.data["documents"]
     assert _restrict(d_cursor["results"], ["id"]) == [
         {"id": to_data(DOCUMENT_0)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -860,6 +881,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -870,6 +892,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -889,6 +912,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_2)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -900,6 +924,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_0)},
         {"id": to_data(DOCUMENT_1)},
         {"id": to_data(DOCUMENT_4)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
 
@@ -925,7 +950,7 @@ def test_documents():
         {"id": to_data(DOCUMENT_1)},
     ]
     assert d_cursor["cursor"] is not None
-    assert d_cursor["totalAvailable"] == 6
+    assert d_cursor["totalAvailable"] == 7
     cursor = Cursor.parse(d_cursor["cursor"])
     result = _document_filter_query("", cursor=f'"{cursor}"')
     d_cursor = result.data["documents"]
@@ -934,9 +959,10 @@ def test_documents():
         {"id": to_data(DOCUMENT_3)},
         {"id": to_data(DOCUMENT_4)},
         {"id": to_data(DOCUMENT_5)},
+        {"id": to_data(DOCUMENT_6)},
     ]
     assert d_cursor["cursor"] is None
-    assert d_cursor["totalAvailable"] == 4
+    assert d_cursor["totalAvailable"] == 5
 
     # invalid cursor
     cursor.kind = CursorKind.DEPOSIT
@@ -978,6 +1004,7 @@ def test_documents_metadata():
             {"id": to_data(DOCUMENT_2)},
             {"id": to_data(DOCUMENT_3)},
             {"id": to_data(DOCUMENT_4)},
+            {"id": to_data(DOCUMENT_6)},
         ]
         result = _document_filter_query('{metadataMissesKey: "x"}')
         d_cursor = result.data["documents"]
@@ -988,6 +1015,7 @@ def test_documents_metadata():
             {"id": to_data(DOCUMENT_3)},
             {"id": to_data(DOCUMENT_4)},
             {"id": to_data(DOCUMENT_5)},
+            {"id": to_data(DOCUMENT_6)},
         ]
         result = _document_filter_query(
             '{documentType: [ORAL_REEXAM], metadataHasKey: "semester"}'
@@ -1008,6 +1036,7 @@ def test_documents_metadata():
             {"id": to_data(DOCUMENT_2)},
             {"id": to_data(DOCUMENT_3)},
             {"id": to_data(DOCUMENT_4)},
+            {"id": to_data(DOCUMENT_6)},
         ]
         result = _document_filter_query(
             "{documentType: [ORAL_EXAM, ORAL_REEXAM]},"

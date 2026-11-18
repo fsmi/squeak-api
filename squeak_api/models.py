@@ -4,7 +4,7 @@ import enum
 import uuid
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
-from sqlalchemy.dialects.postgresql import HSTORE, INET
+from sqlalchemy.dialects.postgresql import ARRAY, HSTORE, INET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
@@ -102,7 +102,6 @@ class Documents(Base):
     document_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
     exam_date: Mapped[datetime.date] = mapped_column(Date, nullable=False)
     semester: Mapped[str] = mapped_column(String(6), nullable=False)
-    language: Mapped[str] = mapped_column(String(16), nullable=False)
     public_comment: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''::text"))
     internal_comment: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''::text"))
     document_type: Mapped[DocumentType] = mapped_column(Enum(DocumentType, values_callable=lambda cls: [member.value for member in cls], name='document_type'), nullable=False)
@@ -111,6 +110,7 @@ class Documents(Base):
     rating: Mapped[Rating] = mapped_column(Enum(Rating, values_callable=lambda cls: [member.value for member in cls], name='rating'), nullable=False, server_default=text("'neutral'::rating"))
     last_updated: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
     data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False)
+    languages: Mapped[list[str]] = mapped_column(ARRAY(String(length=16)), nullable=False, server_default=text('(ARRAY[]::character varying[])::character varying(16)[]'))
     published_on: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
 
     examiner: Mapped[list['Examiners']] = relationship('Examiners', secondary='document_examiner', back_populates='document')
@@ -128,7 +128,6 @@ t_documents_unified = Table(
     Column('document_id', Uuid),
     Column('exam_date', Date),
     Column('semester', String(6)),
-    Column('language', String(16)),
     Column('public_comment', Text),
     Column('internal_comment', Text),
     Column('document_type', Enum(DocumentType, values_callable=lambda cls: [member.value for member in cls], name='document_type')),
@@ -137,7 +136,8 @@ t_documents_unified = Table(
     Column('downloadable', Boolean),
     Column('rating', Enum(Rating, values_callable=lambda cls: [member.value for member in cls], name='rating')),
     Column('last_updated', DateTime(True)),
-    Column('data', HSTORE(Text()))
+    Column('data', HSTORE(Text())),
+    Column('languages', ARRAY(String(length=16)))
 )
 
 

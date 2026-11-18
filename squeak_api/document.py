@@ -21,7 +21,6 @@ from .scalars import (Cursor, DocumentId, ExaminerId, FacultyId, Language,
 from .utils.general import get_file_url, none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
-from .utils.ip_subnet import is_ip_in_any_subnet_or_default
 
 # necessary to break cyclic dependency
 if TYPE_CHECKING:
@@ -85,7 +84,7 @@ class Document:
 
     date: datetime.date
     semester: Semester
-    language: Language
+    languages: List[Language]
     public_comment: Optional[str]
 
     @gql_field(perm=Permission.ACCESS_INTERNAL_DOCUMENT_DATA)
@@ -188,7 +187,7 @@ class Document:
         id: DocumentId,
         date: datetime.date,
         semester: Semester,
-        language: Language,
+        languages: List[Language],
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,
@@ -203,7 +202,7 @@ class Document:
             isinstance(id, UUID)
             and isinstance(date, datetime.date)
             and isinstance(semester, Semester)
-            and isinstance(language, Language)
+            and isinstance(languages, List) and all(isinstance(lang, Language) for lang in languages)
             and (not public_comment or isinstance(public_comment, str))
             and (not internal_comment or isinstance(internal_comment, str))
             and isinstance(file_exists, bool)
@@ -217,7 +216,7 @@ class Document:
         self.id = id
         self.date = date
         self.semester = semester
-        self.language = language
+        self.languages = languages
         self.public_comment = public_comment
         self._internal_comment = internal_comment
         self._file_exists = file_exists
@@ -257,7 +256,7 @@ class Document:
     @staticmethod
     def from_db(row: Any) -> Document:
         return document_from_db_values(
-            row.document_id, row.exam_date, row.semester, row.language,
+            row.document_id, row.exam_date, row.semester, row.languages,
             row.public_comment, row.internal_comment, row.document_type,
             row.file_exists, row.num_pages, row.published_on, row.downloadable,
             row.rating, row.last_updated, row.data
@@ -268,7 +267,7 @@ def document_from_db_values(
     id: UUID,
     date: datetime.date,
     semester: str,
-    language: str,
+    languages: List[str],
     public_comment: str,
     internal_comment: str,
     document_type: str,
@@ -298,7 +297,7 @@ def document_from_db_values(
             DocumentId(id),
             date,
             semester_val,
-            Language(language),
+            [Language(lang) for lang in languages],
             public_comment_val,
             internal_comment_val,
             file_exists,
@@ -317,7 +316,7 @@ def document_from_db_values(
             DocumentId(id),
             date,
             semester_val,
-            Language(language),
+            [Language(lang) for lang in languages],
             public_comment_val,
             internal_comment_val,
             file_exists,
@@ -361,7 +360,7 @@ class RestrictedDocumentInput:
 
     date: datetime.date
     semester: Semester
-    language: Language
+    languages: List[Language]
     type: DocumentType
     lecture_ids: List[LectureId]
     examiner_ids: List[ExaminerId]
@@ -378,7 +377,7 @@ class RestrictedDocumentInput:
         return {
             "exam_date": self.date,
             "semester": self.semester.to_db_str(),
-            "language": self.language.tag,
+            "languages": [language.tag for language in self.languages],
             "document_type": self.type.to_db_str(),
             "published_on": None,
             "data": data,
@@ -388,7 +387,7 @@ class RestrictedDocumentInput:
         self,
         date: datetime.date,
         semester: Semester,
-        language: Language,
+        languages: List[Language],
         type: DocumentType,
         lecture_ids: List[LectureId],
         examiner_ids: List[ExaminerId],
@@ -397,7 +396,7 @@ class RestrictedDocumentInput:
     ) -> None:
         self.date = date
         self.semester = semester
-        self.language = language
+        self.languages = languages
         self.type = type
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
@@ -415,7 +414,7 @@ class RestrictedDocumentUpdateInput:
 
     date: Optional[datetime.date]
     semester: Optional[Semester]
-    language: Optional[Language]
+    languages: Optional[List[Language]]
     type: Optional[DocumentType]
     lecture_ids: Optional[List[LectureId]]
     examiner_ids: Optional[List[ExaminerId]]
@@ -435,8 +434,8 @@ class RestrictedDocumentUpdateInput:
             result["exam_date"] = self.date
         if self.semester is not None:
             result["semester"] = self.semester.to_db_str()
-        if self.language is not None:
-            result["language"] = self.language.tag
+        if self.languages is not None:
+            result["languages"] = [language.tag for language in self.languages]
         if self.type is not None:
             result["document_type"] = self.type.to_db_str()
         if self.written_exam_data is not None:
@@ -452,7 +451,7 @@ class RestrictedDocumentUpdateInput:
         self,
         date: Optional[datetime.date] = None,
         semester: Optional[Semester] = None,
-        language: Optional[Language] = None,
+        languages: Optional[List[Language]] = None,
         type: Optional[DocumentType] = None,
         lecture_ids: Optional[List[LectureId]] = None,
         examiner_ids: Optional[List[ExaminerId]] = None,
@@ -462,7 +461,7 @@ class RestrictedDocumentUpdateInput:
     ) -> None:
         self.date = date
         self.semester = semester
-        self.language = language
+        self.languages = languages
         self.type = type
         self.lecture_ids = lecture_ids
         self.examiner_ids = examiner_ids
@@ -481,7 +480,7 @@ class DocumentInput:
 
     date: datetime.date
     semester: Semester
-    language: Language
+    languages: List[Language]
     public_comment: Optional[str]
     internal_comment: Optional[str]
     type: DocumentType
@@ -506,7 +505,7 @@ class DocumentInput:
         return {
             "exam_date": self.date,
             "semester": self.semester.to_db_str(),
-            "language": self.language.tag,
+            "languages": [language.tag for language in self.languages],
             "public_comment": self.public_comment or "",
             "internal_comment": self.internal_comment or "",
             "document_type": self.type.to_db_str(),
@@ -520,7 +519,7 @@ class DocumentInput:
         self,
         date: datetime.date,
         semester: Semester,
-        language: Language,
+        languages: List[Language],
         type: DocumentType,
         public: bool,
         downloadable: bool,
@@ -534,7 +533,7 @@ class DocumentInput:
     ) -> None:
         self.date = date
         self.semester = semester
-        self.language = language
+        self.languages = languages
         self.public_comment = public_comment
         self.internal_comment = internal_comment
         self.type = type
@@ -557,7 +556,7 @@ class DocumentUpdateInput:
 
     date: Optional[datetime.date]
     semester: Optional[Semester]
-    language: Optional[Language]
+    languages: Optional[List[Language]]
     public_comment: Optional[StringUpdateInput]
     internal_comment: Optional[StringUpdateInput]
     type: Optional[DocumentType]
@@ -587,8 +586,8 @@ class DocumentUpdateInput:
             result["exam_date"] = self.date
         if self.semester is not None:
             result["semester"] = self.semester.to_db_str()
-        if self.language is not None:
-            result["language"] = self.language.tag
+        if self.languages is not None:
+            result["languages"] = [language.tag for language in self.languages]
         if self.public_comment is not None:
             result["public_comment"] = self.public_comment.to_db()
         if self.internal_comment is not None:
@@ -612,7 +611,7 @@ class DocumentUpdateInput:
         self,
         date: Optional[datetime.date] = None,
         semester: Optional[Semester] = None,
-        language: Optional[Language] = None,
+        languages: Optional[List[Language]] = None,
         public_comment: Optional[StringUpdateInput] = None,
         internal_comment: Optional[StringUpdateInput] = None,
         type: Optional[DocumentType] = None,
@@ -627,7 +626,7 @@ class DocumentUpdateInput:
     ) -> None:
         self.date = date
         self.semester = semester
-        self.language = language
+        self.languages = languages
         self.public_comment = public_comment
         self.internal_comment = internal_comment
         self.type = type
@@ -1093,7 +1092,7 @@ class WrittenExam(Document):
         id: DocumentId,
         date: datetime.date,
         semester: Semester,
-        language: Language,
+        languages: List[Language],
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,
@@ -1110,7 +1109,7 @@ class WrittenExam(Document):
             id,
             date,
             semester,
-            language,
+            languages,
             public_comment,
             internal_comment,
             file_exists,
@@ -1219,7 +1218,7 @@ class OralExam(Document):
         id: DocumentId,
         date: datetime.date,
         semester: Semester,
-        language: Language,
+        languages: List[Language],
         public_comment: Optional[str],
         internal_comment: Optional[str],
         file_exists: bool,
@@ -1230,12 +1229,12 @@ class OralExam(Document):
         last_updated: datetime.datetime,
         metadata: Dict[str, Metadata],
         oral_type: OralExamType,
-    ):
+    ):        
         super().__init__(
             id,
             date,
             semester,
-            language,
+            languages,
             public_comment,
             internal_comment,
             file_exists,

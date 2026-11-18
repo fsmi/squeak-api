@@ -85,7 +85,7 @@ _upload_fields = """
         id
         date
         semester
-        language
+        languages
         public
         publishedOn
         downloadable
@@ -360,7 +360,7 @@ def upload_query_by_tag(
             createUploadForTag(tag: "{tag}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                language: "{language}",
+                languages: ["{language}"],
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
@@ -634,7 +634,7 @@ def upload_query_by_deposit(
             createUploadForDeposit(depositId: "{deposit}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                language: "de",
+                languages: ["de"],
                 type: ORAL_EXAM,
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}]
@@ -758,7 +758,7 @@ def update_data_query(
         semester_str = f'"{semester}"'
     language_str = "null"
     if language:
-        language_str = f'"{language}"'
+        language_str = f'["{language}"]'
     metadata_str = "null"
     if metadata:
         metadata_str = metadata
@@ -766,7 +766,7 @@ def update_data_query(
     {{
         date: {date_str},
         semester: {semester_str},
-        language: {language_str},
+        languages: {language_str},
         type: {type or "null"},
         lectureIds: {lecture_str},
         examinerIds: {examiner_str},
@@ -854,7 +854,7 @@ def test_update_data_basic(graphql_client):
         result = response.data["updateUploadData"]
         document = result["document"]
         assert result["tag"] == "u0"
-        assert document["language"] == "en"
+        assert document["languages"] == ["en"]
         assert document["id"] == str(DOCUMENT_0)
         assert document["type"] == "ORAL_EXAM"
         assert document["lectures"] == [{"id": str(LECTURE_0)}]
@@ -1434,7 +1434,7 @@ def _preview_query(
     graphql_client,
     lectures,
     examiners,
-    language="de",
+    languages="de",
     type="ORAL_EXAM",
     written_exam_data="null",
     filepath=MINIMAL_PDF,
@@ -1452,7 +1452,7 @@ def _preview_query(
             createPreview(data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                language: {language},
+                languages: ["{languages}"],
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],

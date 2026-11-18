@@ -70,6 +70,20 @@ def in_list_clause(
         return FilterClause(clause)
     return None
 
+def contains_any_clause(
+    column: Any,
+    list: Optional[List[T]],
+    transform: Callable[[T], Any] = lambda x: x,
+) -> Optional[FilterClause]:
+    if list is not None:
+        new_list = [transform(el) for el in list if transform(el) is not None]
+        clause = column.overlap(new_list)
+        if len(new_list) < len(list):
+            # Handle None explicitly, since SQL array containment
+            # does not treat NULL elements as ordinary values.
+            clause = sqlalchemy.or_(clause, column == None)  # noqa: E711
+        return FilterClause(clause)
+    return None
 
 def matching_clause(
     column: Any, pattern: Optional[str]

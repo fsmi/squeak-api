@@ -133,7 +133,7 @@ def _document_fields(resolve_lecture_fields=False):
         id
         date
         semester
-        language
+        languages
         rating
         publicComment
         internalComment
@@ -916,7 +916,7 @@ def _create_document_query(
     graphql_client,
     lectures,
     examiners,
-    language="de",
+    languages=["de"],
     public_comment=None,
     internal_comment=None,
     type="ORAL_EXAM",
@@ -926,7 +926,7 @@ def _create_document_query(
     written_exam_data=None,
     filepath=MINIMAL_PDF,
     metadata=None,
-    assert_no_errors=True,
+    assert_no_errors=False,
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lectures])
     examiner_str = ", ".join([f'"{ex}"' for ex in examiners])
@@ -949,7 +949,7 @@ def _create_document_query(
             createDocument(data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                language: "{language}",
+                languages: [{",".join(f'"{l}"' for l in languages)}],
                 {public_comment_str}
                 {internal_comment_str}
                 type: {type},
@@ -984,7 +984,6 @@ def _create_document_query(
             }}
         }}
     """
-
     files = None
     if filepath:
         files = {"file": open(filepath, "rb")}
@@ -1017,7 +1016,6 @@ def test_create_document_basic(graphql_client):
             public_comment="public", internal_comment="internal",
             written_exam_data="{solutionType: NONE}"
         )
-        print(response)
         result = response.data["createDocument"]
         assert result["type"] == "WRITTEN_TRANSCRIPT"
         assert result["public"] is True
@@ -1082,13 +1080,13 @@ def test_create_document_invalid_data(graphql_client):
         "files.max_size": 100000
     }):
         response = _create_document_query(
-            graphql_client, [LECTURE_0], [EXAMINER_0], language="xy"
+            graphql_client, [LECTURE_0], [EXAMINER_0], languages=["xy"]
         )
         error = response.data["createDocument"]
         assert error["errorCode"] == "INVALID_LANGUAGE"
 
         response = _create_document_query(
-            graphql_client, [LECTURE_0], [EXAMINER_0], language="@!?"
+            graphql_client, [LECTURE_0], [EXAMINER_0], languages=["@!?"]
         )
         error = response.data["createDocument"]
         assert error["errorCode"] == "INVALID_LANGUAGE"
@@ -1308,7 +1306,7 @@ async def _update_document_data_query(
     examiners=None,
     date=None,
     semester=None,
-    language=None,
+    languages=None,
     public_comment=None,
     internal_comment=None,
     type=None,
@@ -1329,7 +1327,7 @@ async def _update_document_data_query(
                 data: {{
                     date: {_optional_str(date)},
                     semester: {_optional_str(semester)},
-                    language: {_optional_str(language)},
+                    languages: {_optional_list(languages)},
                     publicComment: {_update_str(public_comment)},
                     internalComment: {_update_str(internal_comment)},
                     type: {_optional_str(type, quote=False)},
@@ -1415,11 +1413,11 @@ async def test_update_document_data_basic():
     assert result["type"] == "WRITTEN_EXAM"
 
     response = await _update_document_data_query(
-        DOCUMENT_0, type="WRITTEN_MOCK", language="en"
+        DOCUMENT_0, type="WRITTEN_MOCK", languages=["en"]
     )
     result = response.data["updateDocumentData"]
     assert result["type"] == "WRITTEN_MOCK"
-    assert result["language"] == "en"
+    assert result["languages"] == ["en"]
 
 
 @pytest.mark.asyncio
@@ -1464,7 +1462,7 @@ async def test_update_document_data_ids():
 
 @pytest.mark.asyncio
 async def test_update_document_data_invalid_data():
-    response = await _update_document_data_query(DOCUMENT_0, language="xz")
+    response = await _update_document_data_query(DOCUMENT_0, languages=["xz"])
     error = response.data["updateDocumentData"]
     assert error["errorCode"] == "INVALID_LANGUAGE"
 

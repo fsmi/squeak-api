@@ -28,7 +28,7 @@ from .scalars import (AccountingPositionId, BillingPointId, DocumentId,
 from .utils.db_filters import (FilterClause, FilterOperator, comparison_clause,
                                create_filter, from_optional, in_list_clause,
                                matching_clause, possibly_negated,
-                               with_precondition)
+                               with_precondition, contains_any_clause)
 from .utils.gql_annotations import gql_field, gql_input
 
 
@@ -48,7 +48,7 @@ class DocumentFilter:
     exam_after: Optional[datetime.date]
     semester_before: Optional[Semester]
     semester_after: Optional[Semester]
-    language: Optional[List[Language]]
+    languages: Optional[List[Language]]
     published_before: Optional[datetime.date]
     published_after: Optional[datetime.date]
     rating: Optional[List[Rating]]
@@ -135,7 +135,7 @@ class DocumentFilter:
         exam_after: Optional[datetime.date] = None,
         semester_before: Optional[Semester] = None,
         semester_after: Optional[Semester] = None,
-        language: Optional[List[Language]] = None,
+        languages: Optional[List[Language]] = None,
         published_before: Optional[datetime.date] = None,
         published_after: Optional[datetime.date] = None,
         rating: Optional[List[Rating]] = None,
@@ -160,7 +160,7 @@ class DocumentFilter:
         self.exam_after = exam_after
         self.semester_before = semester_before
         self.semester_after = semester_after
-        self.language = language
+        self.languages = languages
         self.published_before = published_before
         self.published_after = published_after
         self.rating = rating
@@ -314,9 +314,9 @@ class DocumentFilter:
                 FilterOperator.GREATER_EQUAL,
                 Semester.to_db_str,
             ),
-            in_list_clause(
-                documents.c.language,
-                self.language,
+            contains_any_clause(
+                documents.c.languages,
+                self.languages,
                 str,
             ),
             comparison_clause(

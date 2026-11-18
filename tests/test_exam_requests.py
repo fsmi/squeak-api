@@ -193,7 +193,7 @@ def _create_request_query(
                 data: {{
                     date: "2022-01-01",
                     semester: "WS 2021",
-                    language: "{language}",
+                    languages: ["{language}"],
                     publicComment: {public_comment_str},
                     internalComment: {internal_comment_str},
                     type: {type},

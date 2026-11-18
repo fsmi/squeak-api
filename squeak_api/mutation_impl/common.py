@@ -84,10 +84,10 @@ def check_id_list_is_valid(
         raise UserError(GeneralError("DUPLICATE_ID"))
 
 
-def check_language_is_valid(language: Language) -> None:
-    if language not in cfg.documents.allowed_languages:
-        raise UserError(GeneralError("INVALID_LANGUAGE"))
-
+def check_language_is_valid(languages: List[Language]) -> None:
+    for lang in languages:
+        if lang not in cfg.documents.allowed_languages:
+            raise UserError(GeneralError("INVALID_LANGUAGE"))
 
 def delete_by_id(
     connection: Connection,
@@ -106,7 +106,7 @@ def insert_document_with_file(
     max_file_size: int,
 ) -> DocumentId:
     with new_tmp_path() as result, new_tmp_path() as original:
-        check_language_is_valid(input.language)
+        check_language_is_valid(input.languages)
         metadata = metadata_from_input(input.type, input.metadata or [])
         num_pages = 0
         if file:
@@ -118,6 +118,7 @@ def insert_document_with_file(
         # insert database row with metadata
         row = input.to_db()
         row["data"] = dict(row.get("data", {}), **metadata_to_db(metadata))
+
         stmt = documents.insert().values(
             **row, num_pages=num_pages
         ).returning(documents.c.document_id)
@@ -134,7 +135,7 @@ def insert_document_with_file(
             cfg.files.file_handler.set_file(document_id, original, ORIGINAL)
             cfg.printing.printer_connection.document_updated(
                 cfg.files.file_handler, document_id
-            )
+            )        
         assert isinstance(document_id, UUID)
         return DocumentId(document_id)
 
@@ -164,10 +165,9 @@ def update_document_data_impl(
         document_id, type, metadata,
         allow_empty=cfg.documents.metadata_opt_out_allowed,
     )
-    # check that the language is valid
-    if update.language is not None:
-        check_language_is_valid(update.language)
-
+    # check that the languages are valid
+    if update.languages is not None:
+        check_language_is_valid(update.languages)
     # construct the row
     new_row = update.to_db()
     new_row["data"] = dict(**new_row.get("data", old_data), **metadata)
@@ -341,7 +341,7 @@ def _read_document_row(
             documents.c.document_id,
             documents.c.exam_date,
             documents.c.semester,
-            documents.c.language,
+            documents.c.languages,
             documents.c.public_comment,
             documents.c.internal_comment,
             documents.c.document_type,
