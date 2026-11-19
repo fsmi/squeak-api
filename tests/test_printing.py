@@ -229,3 +229,41 @@ def test_print_to_pdf():
 
         with open(TEXTFILE, "rb") as txt, pytest.raises(ValueError):
             cups_conn.print_exams(file_handler, PRINTER_3, "Err", txt, [])
+
+import time
+def test_prepare_documents_for_printing():
+    # this test is only executed if the cups-pdf package is installed and
+    # configured such that a printer "PDF" is available (which is the default)
+    cups_pcl5 = pytest.importorskip("squeak_api.printing.cups_pcl5")
+
+    cups_conn = cups_pcl5.CupsPCL5(
+        {
+            "options-prefix-frontpage": "",
+            "options-prefix-documents": "",
+            "duplex": "True",
+        }
+    )
+
+    with tempdir():
+        file_handler = DefaultFileHandler({
+            "file-path": ".", "media-base-url": ""
+        })
+
+        doc_1 = uuid.uuid4()
+        doc_2 = uuid.uuid4()
+        with open(MINIMAL_PDF, "rb") as minimal, open(
+            DOCUMENT_PDF, "rb"
+        ) as document:
+            file_handler.set_file(doc_1, minimal.read())
+            file_handler.set_file(doc_2, document.read())
+
+        start_time = time.time_ns()
+        cups_conn.prepare_document(file_handler, doc_1)
+        time_1 = time.time_ns() - start_time
+        cups_conn.prepare_document(file_handler, doc_2)
+
+        start_time = time.time_ns()
+        cups_conn.prepare_document(file_handler, doc_1)
+        time_2 = time.time_ns() - start_time
+        # in the last case, the file should already exist and be a lot faster
+        assert time_1 / time_2 > 1.5

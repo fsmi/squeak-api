@@ -52,6 +52,15 @@ class FileHandler(ABC):
         pass
 
     @abstractmethod
+    def file_exists(
+        self, document_id: DocumentId, suffix: str = PROCESSED
+    ) -> bool:
+        """
+        Checks wether the requested file exists.
+        """
+        pass
+
+    @abstractmethod
     def delete_file(self, id: DocumentId, suffix: str = PROCESSED) -> None:
         """
         Deletes the file for the specified document id. If the file does not

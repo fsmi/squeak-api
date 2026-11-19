@@ -29,3 +29,6 @@ class DoNothingPrinter(PrinterConnection):
         for d in documents:
             with file_handler.get_file(d) as file:
                 file.read()
+
+    def prepare_document(self, file_handler, document_id):
+        pass

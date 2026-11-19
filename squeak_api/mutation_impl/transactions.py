@@ -47,6 +47,7 @@ create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 payout_reward_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
+prepare_print_errors = (InvalidIdError,GeneralError)
 print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError,GeneralError)
 
 
@@ -1058,3 +1059,35 @@ def print_documents(
                 connection.commit()
                 undo_invoice.commit()
             return map_error(e, print_errors)
+
+def prepare_documents_for_printing(
+    document_ids: List[DocumentId],
+) -> InvalidIdError | GeneralError:
+    if len(document_ids) == 0:
+        return
+    print(document_ids)
+    with database.connect() as connection:
+        try:
+            # check that documents are valid and have associated files
+            _check_documents_and_compute_pages(
+                connection, document_ids
+            )
+            connection.commit()
+            # print the files
+            handler = cfg.files.file_handler
+            print(handler, cfg.printing.printer_connection)
+            for id in document_ids:
+                logging.info(
+                    f"Starting to prepare document id {id} for printing"
+                )
+                cfg.printing.printer_connection.prepare_document(
+                    handler, id
+                )
+                logging.info(
+                    f"Finished preparing document id {id} for printing"
+                )
+            logging.info("Print job sent")
+            return None
+
+        except Exception as e:
+            return map_error(e, prepare_print_errors)

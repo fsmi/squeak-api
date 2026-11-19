@@ -46,6 +46,9 @@ class DefaultFileHandler(FileHandler):
         else:
             shutil.move(input, self._path(id) + suffix)
 
+    def file_exists(self, id: DocumentId, suffix: str = PROCESSED) -> bool:
+        return Path(self._path(id) + suffix).is_file()
+
     def get_file(self, id: DocumentId, suffix: str = PROCESSED) -> IO[bytes]:
         return open(self._path(id) + suffix, "rb")
 

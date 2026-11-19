@@ -184,6 +184,10 @@ PrintResult: Any = Annotated[
     Union[TransactionList, *transactions.print_errors],
     strawberry.union("PrintResult"),
 ]
+PreparePrintResult: Any = Annotated[
+    Union[None, *transactions.prepare_print_errors],
+    strawberry.union("PreparePrintResult"),
+]
 CreateBillingPointResult: Any = Annotated[
     Union[BillingPoint, *finance.create_billing_point_errors],
     strawberry.union("CreateBillingPointResult"),
@@ -1009,6 +1013,20 @@ class Mutation:
             rewards,
             print_frontpage,
             force_deposits_and_rewards,
+        )
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
+                  impl=transactions.print_documents)
+    def prepare_documents_for_printing(
+        self,
+        document_ids: List[DocumentId],
+    ) -> PreparePrintResult:
+        """
+        Prepares each given document for printing.
+        This aims to speed up printing after the documents have been sent to the print mutation.
+        """
+        return transactions.prepare_documents_for_printing(
+            document_ids
         )
 
     @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,

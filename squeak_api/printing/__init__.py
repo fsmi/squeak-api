@@ -55,6 +55,14 @@ class PrinterConnection(ABC):
         """
         pass
 
+    def prepare_document(
+        self, file_handler: FileHandler, document_id: DocumentId
+    ) -> None:
+        """
+        Prepare the provided document for printing.
+        """
+        pass
+
 
 def _printer_id_to_data(id: PrinterId) -> Dict[str, str]:
     return uuid_to_data(printers, id, "printer_id", DataKind.PRINTER)

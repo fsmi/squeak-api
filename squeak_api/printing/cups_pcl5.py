@@ -128,12 +128,7 @@ class CupsPCL5(PrinterConnection):
             return file_handler.get_file(document_id, CACHED_FILE)
 
         except FileNotFoundError:
-            logging.debug(f"Creating PCL5 file for document {document_id}")
-            with (
-                file_handler.get_file(document_id) as doc,
-                _convert_pdf_to_pcl5(doc, self.duplex) as result,
-            ):
-                file_handler.set_file(document_id, result.read(), CACHED_FILE)
+            self.prepare_document(file_handler, document_id)
             return file_handler.get_file(document_id, CACHED_FILE)
 
     def printer_available(self, id: PrinterId) -> bool:
@@ -218,3 +213,19 @@ class CupsPCL5(PrinterConnection):
         self, file_handler: FileHandler, document_id: DocumentId
     ) -> None:
         file_handler.delete_file(document_id, CACHED_FILE)
+
+    def prepare_document(
+        self, file_handler: FileHandler, document_id: DocumentId
+    ) -> None:
+        print("lkhsdf")
+        if file_handler.file_exists(document_id):
+            return
+        
+        logging.debug(f"Creating PCL5 file for document {document_id}")
+        with (
+            file_handler.get_file(document_id) as doc,
+            _convert_pdf_to_pcl5(doc, self.duplex) as result,
+        ):
+            file_handler.set_file(document_id, result.read(), CACHED_FILE)
+        logging.debug(f"Finished Creating PCL5 file for document {document_id}")
+        

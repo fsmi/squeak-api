@@ -693,3 +693,57 @@ async def test_undo_printing():
         _check_transactions(
             con, Money(Decimal(6)), n_prints=3, n_deposits=3, n_donations=3
         )
+
+async def prepare_documents_query(
+    documents: List[DocumentId],
+):
+    document_str = ", ".join(f'"{doc}"' for doc in documents)
+    query = f"""
+        mutation {{
+            prepareDocumentsForPrinting(
+                documentIds: [{document_str}],
+            ) {{
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_prepare_documents():
+    printer = DoNothingPrinter({})
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+    }), setup_tmpdir(), database.connect() as con:
+        response = await prepare_documents_query(
+            [DOCUMENT_0],
+        )
+        assert response.data["prepareDocumentsForPrinting"] == None
+        assert response.errors == None
+
+        response = await prepare_documents_query(
+            [DOCUMENT_0, DOCUMENT_1],
+        )
+        assert response.data["prepareDocumentsForPrinting"] == None
+        assert response.errors == None
+
+        response = await prepare_documents_query(
+            [],
+        )
+        assert response.data["prepareDocumentsForPrinting"] == None
+        assert response.errors == None
