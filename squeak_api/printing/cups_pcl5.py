@@ -217,7 +217,7 @@ class CupsPCL5(PrinterConnection):
     def prepare_document(
         self, file_handler: FileHandler, document_id: DocumentId
     ) -> None:
-        if file_handler.file_exists(document_id):
+        if file_handler.file_exists(document_id, CACHED_FILE):
             return
         
         logging.debug(f"Creating PCL5 file for document {document_id}")
