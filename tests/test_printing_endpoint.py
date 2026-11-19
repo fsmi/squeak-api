@@ -711,6 +711,9 @@ async def prepare_documents_query(
                 ... on Error {{
                     errorCode
                 }}
+                ... on DocumentIdList {{
+                    documentIds
+                }}
             }}
         }}
     """
@@ -733,17 +736,18 @@ async def test_prepare_documents():
         response = await prepare_documents_query(
             [DOCUMENT_0],
         )
-        assert response.data["prepareDocumentsForPrinting"] == None
+        print(response)
+        assert response.data["prepareDocumentsForPrinting"]["documentIds"] == [str(DOCUMENT_0)]
         assert response.errors == None
 
         response = await prepare_documents_query(
             [DOCUMENT_0, DOCUMENT_1],
         )
-        assert response.data["prepareDocumentsForPrinting"] == None
+        assert response.data["prepareDocumentsForPrinting"]["documentIds"] == [str(DOCUMENT_0), str(DOCUMENT_1)]
         assert response.errors == None
 
         response = await prepare_documents_query(
             [],
         )
-        assert response.data["prepareDocumentsForPrinting"] == None
+        assert response.data["prepareDocumentsForPrinting"]["documentIds"] == []
         assert response.errors == None

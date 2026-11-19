@@ -34,6 +34,18 @@ from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       TransactionId, Upload, UploadId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
+@gql_type
+class DocumentIdList:
+    """
+    A list of document Ids. Needed for endpoints that return either multiple
+    DocumentIds or an error, as lists can not be used directly in GQL unions.
+    """
+
+    def __init__(self, document_ids: List[DocumentId]):
+        self.document_ids = document_ids
+
+    document_ids: List[DocumentId]
+
 # similar to scalars, strawberry unions are not recognized by mypy,
 # thus we need 'Any'
 LectureResult: Any = Annotated[
@@ -185,7 +197,7 @@ PrintResult: Any = Annotated[
     strawberry.union("PrintResult"),
 ]
 PreparePrintResult: Any = Annotated[
-    Union[None, *transactions.prepare_print_errors],
+    Union[DocumentIdList, *transactions.prepare_print_errors],
     strawberry.union("PreparePrintResult"),
 ]
 CreateBillingPointResult: Any = Annotated[
@@ -1016,7 +1028,7 @@ class Mutation:
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
-                  impl=transactions.print_documents)
+                  impl=transactions.prepare_documents_for_printing)
     def prepare_documents_for_printing(
         self,
         document_ids: List[DocumentId],
@@ -1025,9 +1037,10 @@ class Mutation:
         Prepares each given document for printing.
         This aims to speed up printing after the documents have been sent to the print mutation.
         """
-        return transactions.prepare_documents_for_printing(
+        result = transactions.prepare_documents_for_printing(
             document_ids
         )
+        return DocumentIdList(result)
 
     @gql_mutation(perm=Permission.MODIFY_FINANCE_DATA,
                   impl=finance.create_billing_point)

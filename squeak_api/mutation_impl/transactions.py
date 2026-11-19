@@ -1060,11 +1060,14 @@ def print_documents(
                 undo_invoice.commit()
             return map_error(e, print_errors)
 
+@possible_errors(
+    error_codes=["INVALID_ID"]
+)
 def prepare_documents_for_printing(
     document_ids: List[DocumentId],
-) -> InvalidIdError | GeneralError:
+) -> List[DocumentId] | InvalidIdError | GeneralError:
     if len(document_ids) == 0:
-        return
+        return []
     print(document_ids)
     with database.connect() as connection:
         try:
@@ -1087,7 +1090,7 @@ def prepare_documents_for_printing(
                     f"Finished preparing document id {id} for printing"
                 )
             logging.info("Print job sent")
-            return None
+            return document_ids
 
         except Exception as e:
             return map_error(e, prepare_print_errors)
