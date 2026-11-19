@@ -19,6 +19,7 @@ from squeak_api.database import (accounting_position_payment_method,
                                  printer_accounting_position, printers,
                                  uploads, users)
 from squeak_api.error import DataKind
+from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
@@ -30,6 +31,7 @@ from .test_db import (create_deposit, create_document, create_examiner,
                       create_lecture, create_upload, setup_db)
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
+from .test_printing_endpoint import FrontpageGeneratorMock, print_query, setup_tmpdir
 
 ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
@@ -455,6 +457,86 @@ async def test_donation_accounting_correction(print_endpoint):
     error = response.data["recordAccountingCorrection"]
     assert error["errorCode"] == "INVALID_MONETARY_VALUE"
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("print_endpoint", [False, True])
+async def test_sales_stats_correct(print_endpoint):
+    printer = DoNothingPrinter({})
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.reverse_frontpage_orientation": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+        "rewards.reward_policy": RewardTestPolicy(None),
+    }), setup_tmpdir(ids = [DOCUMENT_0]), database.connect() as con:
+        result_key = "printDocuments" if print_endpoint else "recordDonation"
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, 
+            accounting_position_id=ACCOUNTING_POSITION, paymend_method_id=PAYMENT_METHOD,
+            printer_id=PRINTER
+        )
+        assert response.data["printDocuments"]["transactions"][0]["value"] == 10000
+        assert response.data["printDocuments"]["transactions"][0]["transactionType"] == TransactionType.EXAM_PRINTED.name
+
+        response = await donation_query(Money(Decimal(1)), print_endpoint)
+        result = response.data[result_key]
+        assert result["value"] == Money(Decimal(1)).serialize()
+        assert result["transactionType"] == TransactionType.DONATION.name
+
+        query = f"""
+            query SalesStats {{
+                salesStats(input: {{ timePeriod: DAILY }}) {{
+                    totalSales
+                    username
+                }}
+            }}
+        """
+        response = await schema.execute(query, context_value=_context())
+        assert response.data["salesStats"]["username"] == "user"
+        assert response.data["salesStats"]["totalSales"] == 110000
+
+        query = f"""
+            query SalesStats {{
+                salesStats(input: {{ timePeriod: WEEKLY }}) {{
+                    totalSales
+                    username
+                }}
+            }}
+        """
+        response = await schema.execute(query, context_value=_context())
+        assert response.data["salesStats"]["username"] == "user"
+        assert response.data["salesStats"]["totalSales"] == 110000
+
+        query = f"""
+            query SalesStats {{
+                salesStats(input: {{ timePeriod: MONTHLY }}) {{
+                    totalSales
+                    username
+                }}
+            }}
+        """
+        response = await schema.execute(query, context_value=_context())
+        assert response.data["salesStats"]["username"] == "user"
+        assert response.data["salesStats"]["totalSales"] == 110000
+
+        query = f"""
+            query SalesStats {{
+                salesStats(input: {{ timePeriod: YEARLY }}) {{
+                    totalSales
+                    username
+                }}
+            }}
+        """
+        response = await schema.execute(query, context_value=_context())
+        assert response.data["salesStats"]["username"] == "user"
+        assert response.data["salesStats"]["totalSales"] == 110000
+        # TODO:
+        # more advanced and more complicated sales stats testing.
 
 def _deposit_deleted(con, deposit_id):
     stmt = (

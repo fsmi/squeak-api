@@ -229,13 +229,12 @@ def setup_data():
 
 
 @contextmanager
-def setup_tmpdir():
+def setup_tmpdir(ids = [DOCUMENT_0, DOCUMENT_1, DOCUMENT_2]):
     with tempdir() as tmpdir:
         with open(MINIMAL_PDF, "rb") as file:
             content = file.read()
-            cfg.files.file_handler.set_file(DOCUMENT_0, content)
-            cfg.files.file_handler.set_file(DOCUMENT_1, content)
-            cfg.files.file_handler.set_file(DOCUMENT_2, content)
+            for id in ids:
+                cfg.files.file_handler.set_file(id, content)
         yield tmpdir
 
 

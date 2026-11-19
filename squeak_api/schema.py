@@ -35,6 +35,7 @@ from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     UploadCursor)
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
+from .sales_stats import SalesStats, SalesStatsInput, query_sales_stats
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
                       RequestId, TransactionId, UploadId, scalar_map)
 from .utils.gql_annotations import gql_field, gql_type
@@ -601,6 +602,18 @@ class Query:
         """
 
         return filter_queries.information_banner_query(filters, cursor, count)
+
+    @gql_field(perm=Permission.QUERY_SALES_STATS)
+    def sales_stats(
+        self, 
+        input: SalesStatsInput
+    ) -> Optional[SalesStats]:
+        """
+            Returns the sales stats corresonding to the specified input.
+            May return nothing if no sales matching the  are recorded 
+        """
+        result = query_sales_stats(input)
+        return result
 
 
 schema = strawberry.Schema(
