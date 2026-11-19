@@ -217,7 +217,6 @@ class CupsPCL5(PrinterConnection):
     def prepare_document(
         self, file_handler: FileHandler, document_id: DocumentId
     ) -> None:
-        print("lkhsdf")
         if file_handler.file_exists(document_id):
             return
         

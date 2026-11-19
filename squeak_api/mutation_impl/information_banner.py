@@ -112,7 +112,6 @@ def update_information_banner(
             return result
 
         except Exception as e:
-            print(e)
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.INFORMATION_BANNER, id)
             return map_error(

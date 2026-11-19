@@ -464,7 +464,6 @@ class Query:
             )
             
             result = connection.execute(stmt).all()
-            print(result)
             return AccountingPosition.from_db(result[0]) if not result == [] else None
 
     @gql_field

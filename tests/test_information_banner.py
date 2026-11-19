@@ -357,7 +357,6 @@ async def test_information_banner():
         }}
     """
     banner3 = (await schema.execute(mutationUpdate3, context_value=_context())).data['updateInformationBanner']
-    print(banner3)
     assert banner3['startTime'] == "2026-06-11T07:32:42.907424+00:00"
     assert banner3['endTime'] == None
     assert banner3['visibleAfter'] == "2026-06-11T04:32:42.907424+00:00"

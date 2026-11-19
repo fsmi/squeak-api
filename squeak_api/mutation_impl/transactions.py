@@ -1068,7 +1068,6 @@ def prepare_documents_for_printing(
 ) -> List[DocumentId] | InvalidIdError | GeneralError:
     if len(document_ids) == 0:
         return []
-    print(document_ids)
     with database.connect() as connection:
         try:
             # check that documents are valid and have associated files
@@ -1078,7 +1077,6 @@ def prepare_documents_for_printing(
             connection.commit()
             # print the files
             handler = cfg.files.file_handler
-            print(handler, cfg.printing.printer_connection)
             for id in document_ids:
                 logging.info(
                     f"Starting to prepare document id {id} for printing"

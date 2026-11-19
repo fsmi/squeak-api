@@ -161,8 +161,6 @@ def transactions_by_id(
 
         mapping = {}
         for index, row in enumerate(result):
-            print(index)
             mapping[row.public_id] = Transaction.from_db(row)
-        print("after mapping")
 
     return [mapping.get(id) for id in ids]

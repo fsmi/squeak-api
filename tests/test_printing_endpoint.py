@@ -736,7 +736,6 @@ async def test_prepare_documents():
         response = await prepare_documents_query(
             [DOCUMENT_0],
         )
-        print(response)
         assert response.data["prepareDocumentsForPrinting"]["documentIds"] == [str(DOCUMENT_0)]
         assert response.errors == None
 
