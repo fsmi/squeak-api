@@ -21,6 +21,13 @@ from .error_mapper import DatabaseErrorMapper
 from .scalars import Money
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
 
+from typing import TYPE_CHECKING, Annotated
+import strawberry
+if TYPE_CHECKING:
+    # prevent circular import issues as we need those imports only for type checking
+    # use strawberry lazy type imports using annotated to resolve those types later on.
+    from squeak_api.accounting import Transaction, PaymentMethodId
+
 
 class ErrorInfo:
     def __init__(self, msg: str, e_type: type, client_notes: str):
@@ -70,6 +77,47 @@ class GeneralError(Error):
     def __init__(self, error_code: str):
         super().__init__(error_code)
 
+@gql_type
+class TransactionAbortedError(Error):
+    """
+        A general error happened after a transaction was already committed, e.g. after printing some documents during the print process,
+        causing transactions to be undone immediately, possibly with a different payment method.
+    """
+    reason: Optional[Error] = gql_field(
+        """The underlying error"""
+    )
+    error_message: Optional[str] = gql_field(
+        """The error message if no further reason is specified"""
+    )
+    aborted_transactions: List[Annotated["Transaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
+        """The already created, but undone transactions"""
+    )
+    undo_transactions: List[Annotated["Transaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
+        """The transactions created to undo the previously created ones"""
+    )
+    payment_method_id: Annotated["PaymentMethodId", strawberry.lazy("squeak_api.accounting")] = gql_field(
+        """The payment method used to pay the original transactions."""
+    )
+    undo_payment_method_id: Annotated["PaymentMethodId", strawberry.lazy("squeak_api.accounting")] = gql_field(
+        """The payment method used to undo the transactions. May differ from the original one and the user should be made aware of this."""
+    )
+
+    def __init__(
+        self,
+        aborted_transactions: List[Transaction],
+        undo_transactions: List[Transaction],
+        payment_method_id: PaymentMethodId,
+        undo_payment_method_id: PaymentMethodId,
+        reason: Optional[Error] = None,
+        error_message: Optional[str] = None
+    ):
+        super().__init__("CRITICAL_PRINTING_ERROR")
+        self.reason = reason
+        self.error_message = error_message
+        self.aborted_transactions = aborted_transactions
+        self.undo_transactions = undo_transactions
+        self.payment_method_id = payment_method_id
+        self.undo_payment_method_id = undo_payment_method_id
 
 @gql_type
 class InvalidIdError(Error):
@@ -171,7 +219,6 @@ class MetadataError(Error):
         self.key = key
         self.expected_type = expected_type
 
-
 @gql_enum
 class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
@@ -232,6 +279,12 @@ def define_error(
     errors[error_code] = ErrorInfo(msg, error_type, client_notes)
 
 
+define_error(
+    "CRITICAL_PRINTING_ERROR",
+    TransactionAbortedError,
+    "Some unrecoverable error occured during printing, causing a best-effort attempt on recovering a valid financial state."
+    "Inspect the made transactions for outstanding financial issues such as paying back using another payment method as mentioned."
+)
 define_error(
     "INVALID_ID",
     InvalidIdError,

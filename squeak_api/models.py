@@ -224,7 +224,8 @@ class PaymentMethods(Base):
     __table_args__ = (
         PrimaryKeyConstraint('payment_method_id', name='payment_methods_pkey'),
         UniqueConstraint('name', name='payment_methods_name_key'),
-        Index('unique_default_payment_method', 'is_default', postgresql_where='is_default', unique=True)
+        Index('unique_default_payment_method', 'is_default', postgresql_where='is_default', unique=True),
+        Index('unique_default_payout_method', 'is_default_payout', postgresql_where='is_default_payout', unique=True)
     )
 
     payment_method_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -233,6 +234,7 @@ class PaymentMethods(Base):
     data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False)
     can_payout: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
     failure_prone: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
+    is_default_payout: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
 
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='accounting_position_payment_method', back_populates='payment_method')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='payment_method')

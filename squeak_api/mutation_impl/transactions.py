@@ -30,7 +30,7 @@ from squeak_api.database import (accounting_position_payment_method,
                                  upload_lecture, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError, PaymentMethodNegativePriceError,
-                              PriceError, StringTooLargeError, UserError,
+                              PriceError, StringTooLargeError, UserError, TransactionAbortedError, 
                               map_error, possible_errors)
 from squeak_api.files.pdf import reverse_pages
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
@@ -40,6 +40,7 @@ from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
                                 TransactionId, UploadId)
 from squeak_api.utils.general import new_tmp_path
+from squeak_api.query_impl.id_queries import transactions_by_id
 
 from .common import check_id_list_is_valid, delete_by_id
 
@@ -49,8 +50,7 @@ update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 payout_reward_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 prepare_print_errors = (InvalidIdError,GeneralError)
-print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError,GeneralError)
-
+print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError)
 
 def _get_associated_lectures(
     connection: Connection,
@@ -74,12 +74,27 @@ def _get_associated_lectures(
         )
         .where(relation_table.c[id_column].in_(id_list))
     )
-    return [Lecture.from_db(row) for row in connection.execute(stmt)]
+    return [Lecture.from_db(row) for row in connection.execute(stmt)]   
 
-def _check_payment_method_can_payout(
+def _default_payout_payment_method(
+    connection: Connection,
+) -> PaymentMethodId | None:
+    # check that the chosen payment method can handle negative prices
+    stmt = (
+        select(
+            payment_methods.c.payment_method_id,
+            payment_methods.c.name,
+            payment_methods.c.can_payout,
+            payment_methods.c.failure_prone,
+        )
+        .where(payment_methods.c.is_default_payout == True)
+    )
+    return PaymentMethodId(id) if (id := connection.execute(stmt).scalar()) else None
+
+def _payment_method_can_payout(
     connection: Connection,
     payment_method_id: PaymentMethodId,
-) -> None:
+) -> bool | None:
     # check that the chosen payment method can handle negative prices
     stmt = (
         select(
@@ -92,8 +107,16 @@ def _check_payment_method_can_payout(
     )
 
     row = connection.execute(stmt).mappings().first()
-    method = PaymentMethod.from_db(row) if row is not None else None
-    if method is None or not method.can_payout:
+    if row is not None:
+        return PaymentMethod.from_db(row).can_payout
+    return None
+
+def _check_payment_method_can_payout(
+    connection: Connection,
+    payment_method_id: PaymentMethodId,
+) -> None:
+    can_payout = _payment_method_can_payout(connection, payment_method_id)
+    if can_payout is None or can_payout == False:
         raise UserError(PaymentMethodNegativePriceError())
 
 def _check_valid_payment_method_for_accounting_position(
@@ -834,6 +857,7 @@ def payout_reward(
         "PRINTER_UNAVAILABLE",
         "CASH_REGISTER_UNAVAILABLE",
         "CASH_REGISTER_FAIL",
+        "CRITICAL_PRINTING_ERROR",
     ]
 )
 def print_documents(
@@ -855,6 +879,7 @@ def print_documents(
     | InvalidIdError
     | StringTooLargeError
     | PriceError
+    | TransactionAbortedError
     | GeneralError
 ):
     """Important note: Does not support printing a document multiple times."""
@@ -1047,6 +1072,7 @@ def print_documents(
                 connection.rollback()
                 if invoice is not None:
                     invoice.revert()
+                return map_error(e, print_errors)
             else:
                 # This is best effort only!!
                 # There is really not much we can do if the connection
@@ -1058,16 +1084,48 @@ def print_documents(
                         for t in done_transactions
                     ]}"""
                 )
+                logging.error(f"Encountered exception: {e}")
+
+                # use another payment method if this one isn't capable of a payout
+                undo_payment_method_id = payment_method_id
+                if (not _payment_method_can_payout(connection, payment_method_id) 
+                    and (default_payout := _default_payout_payment_method(connection)) is not None):
+                    undo_payment_method_id = default_payout
                 undo_invoice = cfg.accounting.cash_register.create_invoice(
-                    accounting_position_id, payment_method_id
+                    accounting_position_id, undo_payment_method_id
                 )
+                undo_transactions = []
+                aborted_transactions = []
                 for transaction in done_transactions:
-                    operations.undo_transaction(
-                        connection, undo_invoice, transaction.id, context.actor
+                    undo_transactions.append(
+                        operations.undo_transaction(
+                            connection, undo_invoice, transaction.id, context.actor, undo_payment_method_id
+                        )
                     )
                 connection.commit()
+
+                aborted_transactions = transactions_by_id([transaction.id for transaction in done_transactions])
                 undo_invoice.commit()
-            return map_error(e, print_errors)
+
+                error = None
+                error_message = None
+                try:
+                    error = map_error(e, print_errors)
+                except:
+                    # as this will most likely be a critical issue requiring manual and timely intervention
+                    # and as the users capable of printing are trustworthy, we just return the exception message to the client.
+                    # For those reasons it is okay to potentially reveal critical, secret information.
+                    # Just to clarify: In the current implementation, there won't be any confidential information in part of any exception catchable here.
+                    error_message = str(e)
+                return TransactionAbortedError(
+                    reason=error,
+                    error_message=error_message,
+                    aborted_transactions=aborted_transactions,
+                    undo_transactions=undo_transactions,
+                    payment_method_id=payment_method_id,
+                    undo_payment_method_id=undo_payment_method_id
+                )
+
 
 @possible_errors(
     error_codes=["INVALID_ID"]

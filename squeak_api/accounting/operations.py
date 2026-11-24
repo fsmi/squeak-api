@@ -126,6 +126,7 @@ def undo_transaction(
     invoice: Invoice,
     transaction_id: TransactionId,
     actor: Actor,
+    payment_method_id: Optional[PaymentMethodId] = None,
 ) -> Transaction:
     # read the data of the transaction
     stmt = (
@@ -171,7 +172,7 @@ def undo_transaction(
         Money.from_db(row.value).inversed(),
         TransactionType.from_db_str(row.transaction_type),
         row.accounting_position_id,
-        row.payment_method_id,
+        payment_method_id or row.payment_method_id,
         actor,
         row.user_identifier,
         undo_data=new_undo_data,

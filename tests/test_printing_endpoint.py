@@ -39,6 +39,8 @@ PRINTER_0 = uuid.uuid4()
 PRINTER_1 = uuid.uuid4()
 ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
+PAYMENT_METHOD_2 = uuid.uuid4()
+PAYMENT_METHOD_3 = uuid.uuid4()
 DOCUMENT_0 = uuid.uuid4()
 DOCUMENT_1 = uuid.uuid4()
 DOCUMENT_2 = uuid.uuid4()
@@ -134,13 +136,23 @@ def setup_data():
                 "name": "PAY",
                 "is_default": True,
                 "data": {},
+            }, {
+                "payment_method_id": PAYMENT_METHOD_2,
+                "name": "CARD",
+                "is_default": False,
+                "can_payout": False,
+                "data": {},
             }],
         )
+        
         con.execute(
             accounting_position_payment_method.insert(),
             [{
                 "accounting_position_id": ACCOUNTING_POSITION,
                 "payment_method_id": PAYMENT_METHOD,
+            }, {
+                "accounting_position_id": ACCOUNTING_POSITION,
+                "payment_method_id": PAYMENT_METHOD_2,
             }],
         )
         con.execute(
@@ -325,6 +337,25 @@ async def print_query(
                     errorCode
                     correctPrice
                 }}
+                ...on TransactionAbortedError {{
+                    errorCode
+                    msg
+                    paymentMethodId
+                    reason {{
+                        errorCode
+                        msg
+                    }}
+                    errorMessage
+                    undoPaymentMethodId
+                    undoTransactions {{
+                        id
+                        isStorno
+                    }}
+                    abortedTransactions {{
+                        id
+                        isUndone
+                    }}
+                }}
                 ... on Error {{
                     errorCode
                 }}
@@ -502,6 +533,7 @@ async def test_printing_errors():
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), tag=""
         )
+        print(response)
         error = response.data["printDocuments"]
         assert error["errorCode"] == "EMPTY_TAG"
         _check_transactions(con, Money(Decimal(0)))
@@ -628,32 +660,76 @@ async def test_printing_errors():
             def print_exams(
                 self, file_handler, id, tag, frontpage_file, exam_files
             ) -> None:
-                raise RuntimeError()
+                raise RuntimeError("Some critical error happened")
 
         with override_config({
             "printing.printer_connection": InvalidPrinter({}),
         }):
-            # it is an internal error if printing fails
-            response = await print_query(
+            response = (await print_query(
                 [DOCUMENT_0], [], Money(Decimal("0.1"))
-            )
-            assert response.data is None
-            assert str(response.errors[0]).startswith("Internal error")
+            )).data['printDocuments']
+
+            assert response['errorCode'] == 'CRITICAL_PRINTING_ERROR'
+            assert response['paymentMethodId'] == str(PAYMENT_METHOD)
+            assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
+            assert len(response['abortedTransactions']) == 1
+            assert len(response['undoTransactions']) == 1
+            assert response['undoTransactions'][0]['isStorno']
+            assert response['abortedTransactions'][0]['isUndone']
+            assert response['errorMessage'] == "Some critical error happened"
             # the transactions are already created but then undone
             _check_transactions(con, Money(Decimal(0)), n_prints=2)
 
-            response = await print_query(
+            response = (await print_query(
                 [DOCUMENT_0],
                 [[LECTURE_0]],
                 Money(Decimal("6")),
                 donation=Money(Decimal("0.9")),
-            )
-            assert response.data is None
-            assert str(response.errors[0]).startswith("Internal error")
+            )).data['printDocuments']
+            assert response['errorCode'] == 'CRITICAL_PRINTING_ERROR'
+            assert response['paymentMethodId'] == str(PAYMENT_METHOD)
+            assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
+            assert response['errorMessage'] == "Some critical error happened"
             # the transactions are already created but then undone
             _check_transactions(
                 con, Money(Decimal(0)), n_prints=4, n_deposits=2, n_donations=2
             )
+
+            # setup a payment method for default payout
+            con.execute(
+                payment_methods.insert(),
+                [{
+                    "payment_method_id": PAYMENT_METHOD_3,
+                    "name": "FALLBACK",
+                    "is_default": False,
+                    "can_payout": True,
+                    "is_default_payout": True,
+                    "data": {},
+                }],
+            )
+            
+            con.execute(
+                accounting_position_payment_method.insert(),
+                [{
+                    "accounting_position_id": ACCOUNTING_POSITION,
+                    "payment_method_id": PAYMENT_METHOD_3,
+                }],
+            )
+            con.commit()
+
+            # it is an internal error if printing fails
+            response = (await print_query(
+                [DOCUMENT_0], [], Money(Decimal("0.1")), paymend_method_id=PAYMENT_METHOD_2
+            )).data['printDocuments']
+
+            assert response['errorCode'] == 'CRITICAL_PRINTING_ERROR'
+            assert response['paymentMethodId'] == str(PAYMENT_METHOD_2)
+            assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD_3)
+            assert len(response['abortedTransactions']) == 1
+            assert len(response['undoTransactions']) == 1
+            assert response['undoTransactions'][0]['isStorno']
+            assert response['abortedTransactions'][0]['isUndone']
+            assert response['errorMessage'] == "Some critical error happened"
 
 
 @pytest.mark.asyncio
