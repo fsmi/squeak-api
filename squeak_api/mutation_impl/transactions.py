@@ -18,6 +18,7 @@ from squeak_api import cfg, database
 from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod,
                                    TransactionType, UndoOperation, operations)
 from squeak_api.accounting.cash_register import Invoice
+from squeak_api.files import FileHandler
 from squeak_api.accounting.operations import record_transaction
 from squeak_api.context import GQLContext
 from squeak_api.database import (accounting_position_payment_method,
@@ -237,6 +238,7 @@ def _create_deposit_impl(
 def _check_documents_and_compute_pages(
     connection: Connection,
     document_ids: List[DocumentId],
+    file_handler: FileHandler
 ) -> int:
     stmt = (
         select(
@@ -259,6 +261,12 @@ def _check_documents_and_compute_pages(
     # check for missing files
     for row in document_result:
         if not row.file_exists:
+            raise UserError(GeneralError("FILE_DOES_NOT_EXIST"))
+
+    # check for missing files
+    for id in document_ids:
+        if not file_handler.file_exists(id):
+            logging.error(f"Document {id} does not have a file saved, even though db says otherwise")
             raise UserError(GeneralError("FILE_DOES_NOT_EXIST"))
 
     # check that the price is correct
@@ -868,9 +876,10 @@ def print_documents(
             involves_printing = len(document_ids) > 0
             num_pages = 0
             if involves_printing:
+                handler = cfg.files.file_handler
                 # check that documents are valid and have associated files
                 num_pages = _check_documents_and_compute_pages(
-                    connection, document_ids
+                    connection, document_ids, handler
                 )
                 # check that the printer is available
                 if not cfg.printing.printer_connection.printer_available(
@@ -1071,12 +1080,12 @@ def prepare_documents_for_printing(
     with database.connect() as connection:
         try:
             # check that documents are valid and have associated files
+            handler = cfg.files.file_handler
             _check_documents_and_compute_pages(
-                connection, document_ids
+                connection, document_ids, handler
             )
             connection.commit()
             # print the files
-            handler = cfg.files.file_handler
             for id in document_ids:
                 logging.info(
                     f"Starting to prepare document id {id} for printing"
