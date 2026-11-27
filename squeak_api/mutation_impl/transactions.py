@@ -1045,8 +1045,6 @@ def print_documents(
         except Exception as e:
             if len(done_transactions) == 0:
                 connection.rollback()
-                if invoice is not None:
-                    invoice.revert()
             else:
                 # This is best effort only!!
                 # There is really not much we can do if the connection
@@ -1058,6 +1056,8 @@ def print_documents(
                         for t in done_transactions
                     ]}"""
                 )
+                # we record the transactions as the money movement, but we dont commit the undo invoce.
+                # instead revert the original invoice.
                 undo_invoice = cfg.accounting.cash_register.create_invoice(
                     accounting_position_id, payment_method_id
                 )
@@ -1066,7 +1066,9 @@ def print_documents(
                         connection, undo_invoice, transaction.id, context.actor
                     )
                 connection.commit()
-                undo_invoice.commit()
+            if invoice is not None:
+                invoice.revert()
+            
             return map_error(e, print_errors)
 
 @possible_errors(
