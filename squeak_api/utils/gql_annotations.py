@@ -41,13 +41,13 @@ class APIPermission(BasePermission):
         return info.context.actor.has_permissions(self.perm)
 
 
-def gql_type(
-    cls: Optional[type] = None,
+def gql_type[T: type](
+    cls: Optional[T] = None,
     *,
     name: Optional[str] = None,
     is_input: bool = False,
     is_interface: bool = False,
-) -> Any:
+) -> T:
     """Can be used instead of strawberry.type to include docstrings."""
 
     def wrap(cls: type) -> Any:
@@ -69,23 +69,23 @@ def gql_type(
     return wrap(cls)
 
 
-def gql_interface(
-    cls: Optional[type] = None, *, name: Optional[str] = None
-) -> Any:
+def gql_interface[T: type](
+    cls: Optional[T] = None, *, name: Optional[str] = None
+) -> T:
     """Can be used instead of strawberry.interface to include docstrings."""
     return gql_type(cls, name=name, is_interface=True)
 
 
-def gql_input(
-    cls: Optional[type] = None, *, name: Optional[str] = None
-) -> Any:
+def gql_input[T: type](
+    cls: Optional[T] = None, *, name: Optional[str] = None
+) -> T:
     """Can be used instead of strawberry.input to include docstrings."""
     return gql_type(cls, name=name, is_input=True)
 
 
-def gql_enum(
-    cls: Optional[EnumMeta] = None, *, name: Optional[str] = None
-) -> Any:
+def gql_enum[T: EnumMeta](
+    cls: Optional[T] = None, *, name: Optional[str] = None
+) -> T:
     """
     Can be used instead of strawberry.enum to include docstrings.
     """

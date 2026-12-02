@@ -25,7 +25,8 @@ from squeak_api.files import FileHandler  # type: ignore[import]
 from squeak_api.scalars import DocumentId, PrinterId
 from squeak_api.utils.general import bool_from_str
 
-from . import PrinterConnection, _printer_id_to_data
+from . import PrinterConnection, PrintJobStateDescription,  _printer_id_to_data
+from .job import PrintJobState
 
 CACHED_FILE = "-cached.pcl"
 
@@ -150,7 +151,7 @@ class CupsPCL5(PrinterConnection):
         tag: str,
         frontpage_file: Optional[IO[bytes]],
         documents: List[DocumentId],
-    ) -> None:
+    ) -> int:
         data = _printer_id_to_data(id)
         self._check_data(id, data)
         printer = data["cups_name"]
@@ -208,6 +209,58 @@ class CupsPCL5(PrinterConnection):
                 send_document(conn, binary, fp_options)
 
         conn.finishDocument(printer)
+        return job_id
+
+    def cancel_print(self, id, job_id):
+        try:
+            conn = cups.Connection()
+            conn.cancelJob(job_id)
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to cancel print job {job_id} at printer {id}: {e}")
+            return False
+
+    def get_print_state(self, id, job_id):
+        try:
+            conn = cups.Connection()
+            attrs = conn.getJobAttributes(job_id, requested_attributes=["job-state", "job-state-reason", "printer-state-message", "job-media-sheets-completed"])
+            job_state = attrs.get('job-state', None)
+            reason = attrs.get("job-state-reason", None)
+            message = attrs.get("printer-state-message", None)
+            pages_printed = attrs.get("job-media-sheets-completed", None)
+            state = None
+            if job_state is None:
+                return PrintJobStateDescription(PrintJobState.UNKNOWN)
+            if job_state == 3:
+                state = PrintJobState.PENDING
+            elif job_state == 4:
+                state = PrintJobState.HELD
+            elif job_state == 5:
+                state = PrintJobState.PROCESSING
+            elif job_state == 6:
+                state = PrintJobState.STOPPED
+            elif job_state == 7:
+                state = PrintJobState.CANCELLED
+            elif job_state == 8:
+                state = PrintJobState.ABORTED
+            elif job_state == 9:
+                state = PrintJobState.FINISHED
+            else:
+                self.logger.info(f"printer {id}, job {job_id} encountered job-state not specified in RFC8011. State: {job_state}, reason: {reason}")
+                return PrintJobStateDescription(PrintJobState.UNKNOWN)
+            return PrintJobStateDescription(state, reason, message, pages_printed)
+        except Exception as e:
+            self.logger.error(f"Failed to get state of print job {job_id} at printer {id}: {e}")
+            return PrintJobStateDescription(PrintJobState.UNKNOWN)
+
+    def get_job_progress(self, id, job_id):
+        try:
+            conn = cups.Connection()
+            attrs = conn.getJobAttributes(job_id, requested_attributes=[""])
+            return attrs.get('"job-media-sheets-completed"', None)
+        except Exception as e:
+            self.logger.error(f"Failed to get job progress of print job {job_id} at printer {id}: {e}")
+            return None
 
     def document_updated(
         self, file_handler: FileHandler, document_id: DocumentId

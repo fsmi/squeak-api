@@ -20,6 +20,7 @@ from squeak_api.database import (accounting_position_payment_method,
                                  uploads, users)
 from squeak_api.error import DataKind
 from squeak_api.printing.simple import DoNothingPrinter
+from squeak_api.printing.job import PrintJobWorker
 from squeak_api.order import UploadState
 from squeak_api.permission import Permission
 from squeak_api.rewards.no_rewards import NoRewards
@@ -110,8 +111,8 @@ user = Actor(User("user", "name"))
 cash_register = DummyProvider(None)
 
 
-def _context(user=user):
-    return context_with_permissions(_all_permissions, user and user.user)
+def _context(user=user, worker: Optional[PrintJobWorker] = None):
+    return context_with_permissions(_all_permissions, user and user.user, print_worker=worker)
 
 
 # use function scope to avoid interference of database values
@@ -241,7 +242,7 @@ def setup_data():
         con.commit()
 
 
-async def undo_query(transaction_id):
+async def undo_query(transaction_id, print_worker: Optional[PrintJobWorker] = None):
     query = f"""
         mutation {{
             undoTransaction(transactionId: "{transaction_id}") {{
@@ -260,7 +261,11 @@ async def undo_query(transaction_id):
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
 
 @pytest.mark.asyncio
@@ -362,7 +367,7 @@ def _postprocess(response):
         response.data["printDocuments"] = data["transactions"][0]
 
 
-async def donation_query(amount: Money, use_print_endpoint=False):
+async def donation_query(amount: Money, use_print_endpoint=False, print_worker: Optional[PrintJobWorker] = None):
     if not use_print_endpoint:
         query = f"""
             mutation {{
@@ -394,13 +399,16 @@ async def donation_query(amount: Money, use_print_endpoint=False):
                 }}
             }}
         """
-    response = await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    response = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
     if use_print_endpoint:
         _postprocess(response)
     return response
 
 
-async def acc_correction_query(amount: Money):
+async def acc_correction_query(amount: Money, print_worker: Optional[PrintJobWorker] = None):
     query = f"""
         mutation {{
             recordAccountingCorrection(amount: "{amount.serialize()}",
@@ -416,7 +424,11 @@ async def acc_correction_query(amount: Money):
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
 
 @pytest.mark.asyncio
@@ -555,6 +567,7 @@ async def create_deposit_query(
     comment: Optional[str] = None,
     pos: AccountingPositionId = ACCOUNTING_POSITION,
     pay: PaymentMethodId = PAYMENT_METHOD,
+    print_worker: Optional[PrintJobWorker] = None
 ):
     lecture_str = ", ".join([f'"{lec}"' for lec in lecture_ids])
     if not use_print_endpoint:
@@ -587,7 +600,10 @@ async def create_deposit_query(
                 }}
             }}
         """
-    response = await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    response = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
     if use_print_endpoint:
         _postprocess(response)
     return response
@@ -674,6 +690,7 @@ async def update_deposit_query(
     tag: Optional[str] = None,
     lecture_ids: Optional[List[LectureId]] = None,
     comment: Optional[Dict[str, str]] = None,
+    print_worker: Optional[PrintJobWorker] = None
 ):
     tag_str = "null"
     if tag is not None:
@@ -710,7 +727,11 @@ async def update_deposit_query(
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    response = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
+    return response
 
 
 @pytest.mark.asyncio
@@ -789,7 +810,8 @@ async def return_deposit_query(
     force=False,
     pos=ACCOUNTING_POSITION,
     pay=PAYMENT_METHOD,
-    user=user
+    user=user,
+    print_worker: Optional[PrintJobWorker] = None
 ):
     upload_id_str = "null"
     if upload_id:
@@ -826,7 +848,10 @@ async def return_deposit_query(
                 }}
             }}
         """
-    response = await schema.execute(query, context_value=_context(user))
+    worker = print_worker or PrintJobWorker()
+    response = await schema.execute(query, context_value=_context(user=user, worker=worker))
+    if print_worker is None:
+        worker.shutdown()
     if use_print_endpoint and post_process:
         _postprocess(response)
     return response
@@ -1099,6 +1124,7 @@ async def reward_query(
     force=False,
     pos=ACCOUNTING_POSITION,
     pay=PAYMENT_METHOD,
+    print_worker: Optional[PrintJobWorker] = None
 ):
     upload_id_str = "null"
     if upload_id:
@@ -1131,7 +1157,10 @@ async def reward_query(
                 }}
             }}
         """
-    response = await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    response = await schema.execute(query, context_value=_context(worker=worker))
+    if print_worker is None:
+        worker.shutdown()
     if use_print_endpoint:
         _postprocess(response)
     return response

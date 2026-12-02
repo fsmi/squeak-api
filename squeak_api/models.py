@@ -32,11 +32,15 @@ class OrderState(str, enum.Enum):
 
 
 class PrintJobState(str, enum.Enum):
+    UNKNOWN = 'unknown'
     WAITING = 'waiting'
-    PROCESSING = 'processing'
     PENDING = 'pending'
-    PRINTED = 'printed'
+    HELD = 'held'
+    PROCESSING = 'processing'
+    STOPPED = 'stopped'
+    CANCELLED = 'cancelled'
     ABORTED = 'aborted'
+    FINISHED = 'finished'
 
 
 class Rating(str, enum.Enum):
@@ -125,6 +129,7 @@ class Documents(Base):
     examiner: Mapped[list['Examiners']] = relationship('Examiners', secondary='document_examiner', back_populates='document')
     order: Mapped[list['Orders']] = relationship('Orders', secondary='order_document', back_populates='document')
     lecture: Mapped[list['Lectures']] = relationship('Lectures', secondary='document_lecture', back_populates='document')
+    print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_job_documents', back_populates='document')
     exam_requests: Mapped['ExamRequests'] = relationship('ExamRequests', uselist=False, back_populates='document')
     uploads: Mapped['Uploads'] = relationship('Uploads', uselist=False, back_populates='document')
 
@@ -262,6 +267,7 @@ class Printers(Base):
     data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False)
 
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='printer_accounting_position', back_populates='printer')
+    print_jobs: Mapped[list['PrintJobs']] = relationship('PrintJobs', back_populates='printer')
 
 
 t_stats_fotd = Table(
@@ -348,8 +354,10 @@ t_unhandled_failed_print_jobs = Table(
     'unhandled_failed_print_jobs', Base.metadata,
     Column('print_job_id', Uuid),
     Column('job_state', Enum(PrintJobState, values_callable=lambda cls: [member.value for member in cls], name='print_job_state')),
-    Column('timestamp', DateTime(True)),
-    Column('username', Text)
+    Column('created', DateTime(True)),
+    Column('username', Text),
+    Column('printer_id', Uuid),
+    Column('print_job_data', Text)
 )
 
 
@@ -514,16 +522,21 @@ t_order_document = Table(
 class PrintJobs(Base):
     __tablename__ = 'print_jobs'
     __table_args__ = (
+        ForeignKeyConstraint(['printer_id'], ['printers.printer_id'], name='print_jobs_printer_id_fkey'),
         ForeignKeyConstraint(['username'], ['users.username'], name='print_jobs_username_fkey'),
         PrimaryKeyConstraint('print_job_id', name='print_jobs_pkey')
     )
 
     print_job_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
     job_state: Mapped[PrintJobState] = mapped_column(Enum(PrintJobState, values_callable=lambda cls: [member.value for member in cls], name='print_job_state'), nullable=False, server_default=text("'waiting'::print_job_state"))
-    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
-    username: Mapped[Optional[str]] = mapped_column(Text)
+    created: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
+    username: Mapped[str] = mapped_column(Text, nullable=False)
+    printer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    print_job_data: Mapped[Optional[str]] = mapped_column(Text)
 
-    users: Mapped[Optional['Users']] = relationship('Users', back_populates='print_jobs')
+    document: Mapped[list['Documents']] = relationship('Documents', secondary='print_job_documents', back_populates='print_job')
+    printer: Mapped['Printers'] = relationship('Printers', back_populates='print_jobs')
+    users: Mapped['Users'] = relationship('Users', back_populates='print_jobs')
     transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='print_job_transactions', back_populates='print_job')
     prepared_undo_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', secondary='print_jobs_undo_transactions', back_populates='print_job')
 
@@ -647,7 +660,7 @@ class PreparedUndoTransactions(Base):
     taxes: Mapped[int] = mapped_column(Integer, nullable=False)
     transaction_type: Mapped[TransactionType] = mapped_column(Enum(TransactionType, values_callable=lambda cls: [member.value for member in cls], name='transaction_type'), nullable=False)
     accounting_position_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    undo_data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False)
+    resolved_manually: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
     created_transaction: Mapped[Optional[int]] = mapped_column(Integer)
     payment_method_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
     username: Mapped[Optional[str]] = mapped_column(Text)
@@ -658,6 +671,16 @@ class PreparedUndoTransactions(Base):
     transaction: Mapped['Transactions'] = relationship('Transactions', foreign_keys=[transaction_id], back_populates='prepared_undo_transactions_transaction')
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='prepared_undo_transactions')
     print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_jobs_undo_transactions', back_populates='prepared_undo_transaction')
+
+
+t_print_job_documents = Table(
+    'print_job_documents', Base.metadata,
+    Column('print_job_id', Uuid, primary_key=True),
+    Column('document_id', Uuid, primary_key=True),
+    ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='print_job_documents_document_id_fkey'),
+    ForeignKeyConstraint(['print_job_id'], ['print_jobs.print_job_id'], name='print_job_documents_print_job_id_fkey'),
+    PrimaryKeyConstraint('print_job_id', 'document_id', name='print_job_documents_pkey')
+)
 
 
 t_print_job_transactions = Table(

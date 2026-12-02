@@ -26,7 +26,7 @@ import strawberry
 if TYPE_CHECKING:
     # prevent circular import issues as we need those imports only for type checking
     # use strawberry lazy type imports using annotated to resolve those types later on.
-    from squeak_api.accounting import Transaction, PaymentMethodId
+    from squeak_api.accounting import Transaction, PaymentMethodId, PreparedUndoTransaction
 
 
 class ErrorInfo:
@@ -92,7 +92,7 @@ class TransactionAbortedError(Error):
     aborted_transactions: List[Annotated["Transaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
         """The already created, but undone transactions"""
     )
-    undo_transactions: List[Annotated["Transaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
+    undo_transactions: List[Annotated["PreparedUndoTransaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
         """The transactions created to undo the previously created ones"""
     )
     payment_method_id: Annotated["PaymentMethodId", strawberry.lazy("squeak_api.accounting")] = gql_field(
@@ -118,6 +118,7 @@ class TransactionAbortedError(Error):
         self.undo_transactions = undo_transactions
         self.payment_method_id = payment_method_id
         self.undo_payment_method_id = undo_payment_method_id
+
 
 @gql_type
 class InvalidIdError(Error):
@@ -236,6 +237,7 @@ class DataKind(Enum):
     PAYMENT_METHOD = "PAYMENT_METHOD"
     BILLING_POINT = "BILLING_POINT"
     INFORMATION_BANNER = "INFORMATION_BANNER"
+    PRINT_JOB = "PRINT_JOB"
 
 
 class ExplicitError(Exception):
@@ -541,6 +543,36 @@ define_error(
     "CASH_REGISTER_UNAVAILABLE",
     GeneralError,
     "Connecting to cash register provider failed.",
+)
+define_error(
+    "PRINT_JOB_FORBIDDEN",
+    GeneralError,
+    "There is a unresolved, failed print job present. You need to resolve it first before submitting a new one.",
+)
+define_error(
+    "PRINT_JOB_ALREADY_FINISHED",
+    GeneralError,
+    "The print job is already cancelled, failed or finished.",
+)
+define_error(
+    "PRINT_JOB_NOT_FINISHED",
+    GeneralError,
+    "The result of the requested print job is not available. Try again later after the job has finished.",
+)
+define_error(
+    "PRINT_JOB_CANCEL_FAILED",
+    GeneralError,
+    "The requested print job couldn't be cancelled.",
+)
+define_error(
+    "MIXED_ACCOUNTING_POSITIONS_IN_UNDO",
+    GeneralError,
+    "The given undo statements belong to multiple accounting positions. Handle each separately.",
+)
+define_error(
+    "MIXED_PAYMENT_METHODS_IN_UNDO",
+    GeneralError,
+    "The given undo statements have multiple payment methods specified. Handle each separately.",
 )
 define_error(
     "CASH_REGISTER_FAIL",

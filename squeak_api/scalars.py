@@ -74,11 +74,17 @@ _define_id_scalar(PaymentMethodId)
 TransactionId = NewType("TransactionId", UUID)
 _define_id_scalar(TransactionId)
 
+PreparedUndoTransactionId = NewType("PreparedUndoTransactionId", UUID)
+_define_id_scalar(PreparedUndoTransactionId)
+
 BillingPointId = NewType("BillingPointId", UUID)
 _define_id_scalar(BillingPointId)
 
 InformationBannerId = NewType("InformationBannerId", UUID)
 _define_id_scalar(InformationBannerId)
+
+PrintJobId = NewType("PrintJobId", UUID)
+_define_id_scalar(PrintJobId)
 
 Url = NewType("Url", str)
 scalar_map[Url] = strawberry.scalar(

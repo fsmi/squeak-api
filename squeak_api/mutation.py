@@ -21,17 +21,19 @@ from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        LectureInput, LectureUpdateInput, OralExam, Preview,
                        RestrictedDocumentInput, RestrictedDocumentUpdateInput,
                        WrittenExam)
+from .error import TransactionAbortedError, UserError, ExplicitError
 from .information_banner import InformationBanner, InformationBannerTextInput, InformationBannerType
 from .mutation_impl import (core_data, exam_requests, finance, login, orders,
                             transactions, uploads, information_banner)
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     ExamRequest, Order, RequestState, ReturnDepositInput,
                     UploadStateInput)
+from .printing import PrintJobSuccess
 from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
-                      TransactionId, Upload, UploadId)
+                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 @gql_type
@@ -195,6 +197,26 @@ PayoutRewardResult: Any = Annotated[
 PrintResult: Any = Annotated[
     Union[TransactionList, *transactions.print_errors],
     strawberry.union("PrintResult"),
+]
+PrintJobResult: Any = Annotated[
+    Union[PrintJobSuccess, *transactions.print_errors],
+    strawberry.union("PrintJobResult"),
+]
+CancelPrintJobResult: Any = Annotated[
+    Union[None, *transactions.cancel_print_errors],
+    strawberry.union("CancelPrintJobResult"),
+]
+FinalizePrintJobResult: Any = Annotated[
+    Union[None, *transactions.finalize_print_errors],
+    strawberry.union("FinalizePrintJobResult"),
+]
+MarkPrintJobFinishedResult: Any = Annotated[
+    Union[None, *transactions.mark_print_finished_errors],
+    strawberry.union("MarkPrintJobFinishedResult"),
+]
+FinalizePreparedUndoTransactionResult: Any = Annotated[
+    Union[TransactionList, *transactions.finalize_prepared_undo_transaction_errors],
+    strawberry.union("FinalizePreparedUndoTransactionResult"),
 ]
 PreparePrintResult: Any = Annotated[
     Union[DocumentIdList, *transactions.prepare_print_errors],
@@ -1026,6 +1048,112 @@ class Mutation:
             print_frontpage,
             force_deposits_and_rewards,
         )
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
+                  impl=transactions.print_documents)
+    def submit_print_documents_job(
+        self,
+        info: Info[GQLContext, Any],
+        document_ids: List[DocumentId],
+        deposits: List[List[LectureId]],
+        tag: str,
+        total_price: Money,
+        printer_id: PrinterId,
+        accounting_position_id: AccountingPositionId,
+        payment_method_id: PaymentMethodId,
+        donation: Money = Money(Decimal(0)),
+        returned_deposits: List[ReturnDepositInput] = [],
+        rewards: List[UploadId] = [],
+        print_frontpage: bool = True,
+        force_deposits_and_rewards: bool = False,
+    ) -> PrintJobResult:
+        """
+        See the documentation of the (synchronous) print_documents mutation.
+        """
+        return transactions.print_documents(
+            info.context,
+            document_ids,
+            deposits,
+            tag,
+            total_price,
+            printer_id,
+            accounting_position_id,
+            payment_method_id,
+            donation,
+            returned_deposits,
+            rewards,
+            print_frontpage,
+            force_deposits_and_rewards,
+            job=True
+        )   
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.print_documents)
+    def cancel_print_documents_job(
+        self,
+        info: Info[GQLContext, Any],
+        print_job_id: PrintJobId
+    ) -> CancelPrintJobResult:
+        """
+        Attempt to cancel a print job currently present.
+        The return will indicate whether the job was successfully cancelled or not.
+        
+        Note: As in general with print jobs, the client is required to query the result of the print job successfully.
+        Otherwise the user may be prohipited from creating another print job.
+        """
+        return transactions.cancel_print_job(info.context, print_job_id)
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.finalize_print_documents_job)
+    def finalize_print_documents_job(
+        self,
+        info: Info[GQLContext, Any],
+        print_job_id: PrintJobId
+    ) -> FinalizePrintJobResult:
+        """
+        Attempt to cancel a print job currently present.
+        The return will indicate whether the job was successfully cancelled or not.
+        
+        Note: As in general with print jobs, the client is required to query the result of the print job successfully.
+        Otherwise the user may be prohipited from creating another print job.
+        """
+        return transactions.finalize_print_documents_job(info.context, print_job_id)
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS,impl=transactions.mark_print_documents_job_as_finished)
+    def mark_print_documents_job_as_finished(
+        self,
+        info: Info[GQLContext, Any],
+        print_job_id: PrintJobId
+    ) -> MarkPrintJobFinishedResult:
+        """
+        Attempt to cancel a print job currently present.
+        The return will indicate whether the job was successfully cancelled or not.
+        
+        Note: As in general with print jobs, the client is required to query the result of the print job successfully.
+        Otherwise the user may be prohipited from creating another print job.
+        """
+        return transactions.mark_print_documents_job_as_finished(info.context, print_job_id)
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.finalize_prepared_undo_transactions)
+    def finalize_prepared_undo_transactions(
+        info: Info[GQLContext, Any],
+        transaction_ids: List[PreparedUndoTransactionId],
+        payment_method_id: Optional[PaymentMethodId] = None,
+        print_job_id: Optional[PrintJobId] = None
+    ) -> FinalizePreparedUndoTransactionResult:
+        """
+        Attempts to finalize prepared undo transactions, that is actually undo the transactions.
+        If a print_job_id is supplied, there is also an attempt to revert the actual invoice created during prior printing.
+        This may however fail. In this case (or if no print job was specified), a new invoice will be created to correct the transactions.
+        """
+        result = transactions.finalize_prepared_undo_transactions(
+            info.context,
+            transaction_ids,
+            payment_method_id,
+            print_job_id
+        )
+        if isinstance(result, List):
+            return TransactionList(result)
+        else:
+            return result
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
                   impl=transactions.prepare_documents_for_printing)

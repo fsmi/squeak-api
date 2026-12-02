@@ -21,10 +21,11 @@ from squeak_api.error import DataKind
 from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
 from squeak_api.printing.simple import DoNothingPrinter
+from squeak_api.printing.job import PrintJobWorker
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                UploadId)
+                                UploadId, PreparedUndoTransactionId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 
@@ -61,9 +62,13 @@ _all_permissions = [p for p in Permission.__members__.values()]
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
+@pytest.fixture
+async def print_worker():
+    async with PrintJobWorker() as worker:
+        yield worker
 
-def _context():
-    return context_with_permissions(_all_permissions, User("user", "Name"))
+def _context(print_worker):
+    return context_with_permissions(_all_permissions, User("user", "Name"), print_worker)
 
 
 def _restrict(
@@ -258,7 +263,7 @@ class RewardTestPolicy(NoRewards):
         return Money(Decimal(2))
 
 
-async def undo_query(transaction_id):
+async def undo_query(transaction_id, worker: Optional[PrintJobWorker] = None):
     query = f"""
         mutation {{
             undoTransaction(transactionId: "{transaction_id}") {{
@@ -275,7 +280,12 @@ async def undo_query(transaction_id):
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
 
 async def print_query(
@@ -290,6 +300,7 @@ async def print_query(
     returned_deposits: List[Tuple[DepositId, UploadId]] = [],
     rewards: List[UploadId] = [],
     print_frontpage: bool = True,
+    print_worker: Optional[PrintJobWorker] = None
 ):
     document_str = ", ".join(f'"{doc}"' for doc in documents)
     deposit_str = ", ".join(
@@ -349,7 +360,6 @@ async def print_query(
                     undoPaymentMethodId
                     undoTransactions {{
                         id
-                        isStorno
                     }}
                     abortedTransactions {{
                         id
@@ -362,8 +372,89 @@ async def print_query(
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
+async def finalize_prepared_undo_transactions(
+    transaction_ids: List[PreparedUndoTransactionId],
+    payment_method_id: Optional[PaymentMethodId] = None,
+    print_job_id: Optional[PrintJobId] = None,
+    print_worker: Optional[PrintJobWorker] = None
+):
+    transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
+    payment_method_str = f"""paymentMethodId: "{payment_method_id},""" if payment_method_id is not None else ""
+    print_job_str = f"""paymentMethodId: "{print_job_id},""" if print_job_id is not None else ""
+    query = f"""
+        mutation {{
+            finalizePreparedUndoTransactions(
+                transactionIds: [{transaction_str}],
+                {payment_method_str}
+                {print_job_str}
+            ) {{
+                ... on TransactionList {{
+                    transactions {{
+                        id
+                        value
+                        netValue
+                        taxes
+                        associatedTag
+                        comment
+                        transactionType
+                        timestamp
+                        isUndone
+                        username
+                        lectures {{
+                            id
+                            displayName
+                            validated
+                            comment
+                            aliases
+                            faculty {{
+                                id
+                                displayName
+                            }}
+                            availableRewards {{
+                                documentType
+                                language
+                            }}
+                        }}
+                        isStorno
+                        serialId
+                        user {{
+                            username
+                            displayName
+                        }}
+                        accountingPosition {{
+                            id
+                            name
+                            billingPoints {{
+                                id
+                                timestamp
+                            }}
+                        }}
+                    }}
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    msg
+                    dataKind
+                    invalidId
+                }}
+                ... on GeneralError {{
+                    errorCode
+                    msg
+                }}
+            }}
+        }}
+    """
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
 class FrontpageGeneratorMock(FrontpageGenerator):
     def __init__(self):
@@ -533,7 +624,6 @@ async def test_printing_errors():
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), tag=""
         )
-        print(response)
         error = response.data["printDocuments"]
         assert error["errorCode"] == "EMPTY_TAG"
         _check_transactions(con, Money(Decimal(0)))
@@ -667,16 +757,23 @@ async def test_printing_errors():
         }):
             response = (await print_query(
                 [DOCUMENT_0], [], Money(Decimal("0.1"))
-            )).data['printDocuments']
+            ))
+            response = response.data['printDocuments']
 
             assert response['errorCode'] == 'CRITICAL_PRINTING_ERROR'
             assert response['paymentMethodId'] == str(PAYMENT_METHOD)
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
             assert len(response['abortedTransactions']) == 1
             assert len(response['undoTransactions']) == 1
-            assert response['undoTransactions'][0]['isStorno']
-            assert response['abortedTransactions'][0]['isUndone']
+            assert not response['abortedTransactions'][0]['isUndone']
             assert response['errorMessage'] == "Some critical error happened"
+            # _check_transactions(con, Money(Decimal("0.1")), n_prints=2)
+
+            ids = [transaction['id'] for transaction in response['undoTransactions']]
+            undo_response = (await finalize_prepared_undo_transactions(ids)).data['finalizePreparedUndoTransactions']
+            assert len(undo_response['transactions']) == 1
+            assert undo_response['transactions'][0]['isStorno']
+
             # the transactions are already created but then undone
             _check_transactions(con, Money(Decimal(0)), n_prints=2)
 
@@ -690,6 +787,11 @@ async def test_printing_errors():
             assert response['paymentMethodId'] == str(PAYMENT_METHOD)
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
             assert response['errorMessage'] == "Some critical error happened"
+
+            ids = [transaction['id'] for transaction in response['undoTransactions']]
+            undo_response = (await finalize_prepared_undo_transactions(ids)).data['finalizePreparedUndoTransactions']
+            assert undo_response['transactions'][0]['isStorno']
+
             # the transactions are already created but then undone
             _check_transactions(
                 con, Money(Decimal(0)), n_prints=4, n_deposits=2, n_donations=2
@@ -727,9 +829,14 @@ async def test_printing_errors():
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD_3)
             assert len(response['abortedTransactions']) == 1
             assert len(response['undoTransactions']) == 1
-            assert response['undoTransactions'][0]['isStorno']
-            assert response['abortedTransactions'][0]['isUndone']
+            # assert response['undoTransactions'][0]['isStorno']
+            assert not response['abortedTransactions'][0]['isUndone']
             assert response['errorMessage'] == "Some critical error happened"
+
+            ids = [transaction['id'] for transaction in response['undoTransactions']]
+            undo_response = (await finalize_prepared_undo_transactions(ids)).data['finalizePreparedUndoTransactions']
+            assert undo_response['transactions'][0]['isStorno']
+            _check_transactions(con, Money(Decimal(0)), n_prints=6, n_deposits=2, n_donations=2)
 
 
 @pytest.mark.asyncio
@@ -772,6 +879,7 @@ async def test_undo_printing():
 
 async def prepare_documents_query(
     documents: List[DocumentId],
+    worker: Optional[PrintJobWorker] = None
 ):
     document_str = ", ".join(f'"{doc}"' for doc in documents)
     query = f"""
@@ -793,7 +901,11 @@ async def prepare_documents_query(
             }}
         }}
     """
-    return await schema.execute(query, context_value=_context())
+    worker = print_worker or PrintJobWorker()
+    result = await schema.execute(query, context_value=_context(worker))
+    if print_worker is None:
+        worker.shutdown()
+    return result
 
 
 @pytest.mark.asyncio

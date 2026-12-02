@@ -10,13 +10,14 @@ from sqlalchemy import func, select, desc  # type: ignore[import]
 from sqlalchemy.sql.schema import Table  # type: ignore[import]
 
 from . import database
-from .accounting import AccountingPosition, BillingPoint
+from .accounting import AccountingPosition, BillingPoint, PaymentMethod, Transaction
 from .auth import UserData
 from .database import (accounting_positions, billing_points, deposit_lecture,
                        deposits, document_examiner, document_lecture,
                        documents, exam_requests, examiners, faculties,
                        lecture_alias, lectures, order_document, order_examiner,
                        order_lecture, transactions, uploads, users)
+from . import models
 from .document import (Document, Examiner, Faculty, Lecture,
                        document_from_db_values)
 from squeak_api import models
@@ -24,7 +25,8 @@ from .order import Deposit
 from .information_banner import InformationBannerText
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, LectureId, OrderId, RequestId,
-                      UploadId, InformationBannerId)
+                      UploadId, InformationBannerId, PreparedUndoTransactionId,
+                      PrintJobId)
 from .utils.general import none_if_empty
 
 
@@ -415,6 +417,45 @@ async def load_accounting_position_of_transaction(
 
     return [mapping[id] for id in keys]
 
+async def load_accounting_positions_of_prepared_undo_transactions(
+    keys: List[PreparedUndoTransactionId],
+) -> List[AccountingPosition]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.PreparedUndoTransactions.prepared_undo_transaction_id,
+                models.AccountingPositions
+            )
+            .join(models.PreparedUndoTransactions.accounting_position)
+            .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.transaction_id] = AccountingPosition.from_db(row)
+
+    return [mapping[id] for id in keys]
+
+async def load_payment_methods_of_prepared_undo_transactions(
+    keys: List[PreparedUndoTransactionId],
+) -> List[PaymentMethod]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.PreparedUndoTransactions.prepared_undo_transaction_id,
+                models.PaymentMethods
+            )
+            .join(models.PreparedUndoTransactions.payment_method)
+            .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.transaction_id] = PaymentMethod.from_db(row)
+
+    return [mapping[id] for id in keys]
 
 async def calculate_num_documents_and_pages_of_order(
     keys: List[OrderId],
@@ -478,6 +519,116 @@ async def load_billing_points_of_accounting_position(
 
     return [(mapping.get(id) or []) for id in keys]
 
+async def load_documents_of_print_job(
+    ids: List[PrintJobId]
+) -> List[Document]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.t_print_job_documents.c.print_job_id,
+                func.array_agg(documents.c.document_id),
+                func.array_agg(documents.c.exam_date),
+                func.array_agg(documents.c.semester),
+                func.array_agg(documents.c.languages),
+                func.array_agg(documents.c.public_comment),
+                func.array_agg(documents.c.internal_comment),
+                func.array_agg(documents.c.document_type),
+                func.array_agg(documents.c.file_exists),
+                func.array_agg(documents.c.num_pages),
+                func.array_agg(documents.c.published_on),
+                func.array_agg(documents.c.downloadable),
+                func.array_agg(documents.c.rating),
+                func.array_agg(documents.c.last_updated),
+                # hstore_to_json is needed to work around
+                # an hstore parsing bug in sqlalchemy
+                func.array_agg(func.hstore_to_json(documents.c.data)),
+            )
+            .select_from(
+                models.t_print_job_documents.join(
+                    documents,
+                    models.t_print_job_documents.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(models.t_print_job_documents.c.print_job_id.in_(ids))
+            .group_by(models.t_print_job_documents.c.print_job_id)
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (
+            o_id, id_list, date_list, semester_list, language_list,
+            public_comment_list, internal_comment_list, document_type_list,
+            file_list, num_pages_list, published_on_list, downloadable_list,
+            rating_list, last_updated_list, data_list
+        ) in result:
+            mapping[o_id] = [
+                document_from_db_values(
+                    id, date, semester, language, p_comm, i_comm, d_type,
+                    f_exists, n_pages, p_on, downloadable, rating, l_updated,
+                    data
+                )
+                for id, (date, semester, language, p_comm, i_comm, d_type,
+                         f_exists, n_pages, p_on, downloadable, rating,
+                         l_updated, data)
+                in _into_tuples(
+                    id_list, date_list, semester_list, language_list,
+                    public_comment_list, internal_comment_list,
+                    document_type_list, file_list, num_pages_list,
+                    published_on_list, downloadable_list, rating_list,
+                    last_updated_list, data_list
+                )
+            ]
+
+    return [mapping[id] for id in ids]
+
+async def load_transactions_of_print_job(
+    ids: List[PrintJobId]
+) -> List[Transaction]:
+    with database.connect() as connection:
+        stmt = (
+            select(models.PrintJobs.print_job_id, models.Transactions)
+            .select_from(models.PrintJobs)
+            .join(models.PrintJobs.transaction)
+            .where(models.PrintJobs.print_job_id.in_(ids))
+        )
+        rows = connection.execute(stmt).all()
+
+        mapping = {}
+        for row in rows:
+            transaction = Transaction.from_db(row)
+            mapping[row.print_job_id] = transaction
+
+    return [mapping[id] for id in ids]
+
+async def load_num_pages_of_print_job(
+    ids: List[PrintJobId]
+) -> List[int]:
+    """
+    Returns number of pages.
+    """
+
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.PrintJobs.print_job_id,
+                func.sum(documents.c.num_pages),
+            )
+            .select_from(
+                models.t_print_job_documents.join(
+                    documents,
+                    models.t_print_job_documents.c.document_id == documents.c.document_id,
+                )
+            )
+            .where(models.PrintJobs.print_job_id.in_(ids))
+            .group_by(models.PrintJobs.print_job_id)
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for (print_job_id, num_pages) in result:
+            mapping[print_job_id] = num_pages
+
+    return [mapping[id] for id in ids]
 
 async def load_user_data_from_username(
     usernames: List[str],

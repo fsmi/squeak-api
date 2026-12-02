@@ -9,9 +9,10 @@ from starlette.websockets import WebSocket
 from strawberry.asgi import GraphQL
 from strawberry.dataloader import DataLoader
 from strawberry.schema import Schema
+from strawberry.subscriptions import MULTIPART_SUBSCRIPTION_PROTOCOL
 
 from . import cfg, database
-from .accounting import AccountingPosition, BillingPoint
+from .accounting import AccountingPosition, BillingPoint, PaymentMethod, Transaction
 from .auth import Actor, User, UserData
 from .document import Document, Examiner, Faculty, Lecture, RewardCategory
 from .information_banner import InformationBannerText
@@ -24,10 +25,17 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_examiners_of_document, load_examiners_of_order,
                       load_faculty_of_lecture, load_lectures_of_deposit,
                       load_lectures_of_document, load_lectures_of_order,
-                      load_user_data_from_username, load_texts_of_information_banner)
+                      load_user_data_from_username, load_texts_of_information_banner,
+                      load_accounting_positions_of_prepared_undo_transactions,
+                      load_payment_methods_of_prepared_undo_transactions,
+                      load_documents_of_print_job, load_transactions_of_print_job,
+                      load_num_pages_of_print_job)
 from .order import Deposit
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
-                      OrderId, RequestId, UploadId, InformationBannerId)
+                      OrderId, RequestId, UploadId, InformationBannerId, PrintJobId)
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from .printing.job import PrintJobWorker
 
 
 @dataclass
@@ -38,6 +46,7 @@ class GQLContext:
     """
     request: Request
     actor: Actor
+    print_worker: PrintJobWorker
     lectures_of_document: DataLoader[DocumentId, List[Lecture]]
     examiners_of_document: DataLoader[DocumentId, List[Examiner]]
     faculty_of_document: DataLoader[DocumentId, Faculty]
@@ -58,9 +67,16 @@ class GQLContext:
     ]
     user_data: DataLoader[str, UserData]
     texts_of_information_banner: DataLoader[InformationBannerId, List[InformationBannerText]]
+    payment_methods_of_prepared_undo_transactions: DataLoader[int, PaymentMethod]
+    accounting_positions_of_prepared_undo_transactions: DataLoader[int, AccountingPosition]
+    documents_of_print_job: DataLoader[PrintJobId, List[Document]]
+    transactions_of_print_job: DataLoader[PrintJobId, List[Transaction]]
+    num_pages_of_print_job: DataLoader[PrintJobId, int]
+    
 
 
-def create_context(actor: Actor, request: Request) -> GQLContext:
+def create_context(actor: Actor, request: Request, print_worker: Optional[PrintJobWorker] = None) -> GQLContext:
+    print_worker = print_worker or request.app.state.print_worker
     lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
     examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
@@ -83,6 +99,11 @@ def create_context(actor: Actor, request: Request) -> GQLContext:
     )
     user_data = DataLoader(load_fn=load_user_data_from_username)
     texts_of_information_banner = DataLoader(load_fn=load_texts_of_information_banner)
+    payment_methods_of_prepared_undo_transactions = DataLoader(load_fn=load_payment_methods_of_prepared_undo_transactions)
+    accounting_positions_of_prepared_undo_transactions = DataLoader(load_fn=load_accounting_positions_of_prepared_undo_transactions)
+    documents_of_print_job = DataLoader(load_fn=load_documents_of_print_job)
+    transactions_of_print_job = DataLoader(load_fn=load_transactions_of_print_job)
+    num_pages_of_print_job = DataLoader(load_fn=load_num_pages_of_print_job)
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -113,6 +134,7 @@ def create_context(actor: Actor, request: Request) -> GQLContext:
     return GQLContext(
         request,
         actor,
+        print_worker,
         lectures_of_document,
         examiners_of_document,
         faculty_of_document,
@@ -131,10 +153,15 @@ def create_context(actor: Actor, request: Request) -> GQLContext:
         billing_points_of_accounting_position,
         user_data,
         texts_of_information_banner,
+        payment_methods_of_prepared_undo_transactions,
+        accounting_positions_of_prepared_undo_transactions,
+        documents_of_print_job,
+        transactions_of_print_job,
+        num_pages_of_print_job,
     )
 
 
-def get_context_for_request(request: Union[Request, WebSocket]) -> GQLContext:
+def get_context_for_request(request: Union[Request, WebSocket], print_worker:Optional[PrintJobWorker] = None) -> GQLContext:
     user = None
     if "authorization" in request.headers:
         header = request.headers["authorization"]
@@ -158,7 +185,7 @@ def get_context_for_request(request: Union[Request, WebSocket]) -> GQLContext:
                 # Cannot decode JWT or it is expired, ignore it.
                 pass
 
-    return create_context(Actor(user), request)
+    return create_context(Actor(user), request, print_worker)
 
 
 class GraphQLWithContext(GraphQL[GQLContext, Any]):
@@ -166,17 +193,19 @@ class GraphQLWithContext(GraphQL[GQLContext, Any]):
     Represents a GQL application. Modifies the :code:`GraphQL` base class to
     initialize our custom context for requests.
     """
+    worker: Optional[PrintJobWorker]
 
-    def __init__(self, schema: Schema):
+    def __init__(self, schema: Schema, worker: Optional[PrintJobWorker] = None):
         # Strawberrys GraphiQL is implemented through an html file
         # that loads external resources
         super().__init__(
-            schema=schema, graphql_ide=None, multipart_uploads_enabled=True
+            schema=schema, graphql_ide=None, multipart_uploads_enabled=True, subscription_protocols=[MULTIPART_SUBSCRIPTION_PROTOCOL]
         )
+        self.worker = worker
 
     async def get_context(
         self,
         request: Union[Request, WebSocket],
         response: Union[Response, WebSocket],
     ) -> GQLContext:
-        return get_context_for_request(request)
+        return get_context_for_request(request, print_worker=self.worker)

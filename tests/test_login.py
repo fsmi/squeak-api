@@ -2,6 +2,7 @@ import logging
 from typing import List, Tuple
 
 import pytest
+from unittest.mock import MagicMock
 from sqlalchemy import select  # type: ignore[import]
 from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
@@ -127,7 +128,7 @@ def test_unauthorized_query():
     with override_config({
         "auth.default_permissions": set()
     }):
-        context = GraphQLWithContext(schema)
+        context = GraphQLWithContext(schema, worker=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # send an unauthorized query
@@ -152,7 +153,7 @@ def test_invalid_token():
     with override_config({
         "auth.default_permissions": set()
     }):
-        context = GraphQLWithContext(schema)
+        context = GraphQLWithContext(schema, worker=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # send an query with invalid token
@@ -191,7 +192,7 @@ def test_authorized_query():
         "auth.provider": EmptyAuthProvider({}),
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
-        context = GraphQLWithContext(schema)
+        context = GraphQLWithContext(schema, worker=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # Try to log in. As this test uses the EmptyAuthProvider, the mutation
@@ -248,7 +249,7 @@ def test_authorized_query_with_group_mapping():
         "auth.token_expiry": 0,
         "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
-        context = GraphQLWithContext(schema)
+        context = GraphQLWithContext(schema, worker=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # Log in. This should return a user with "query-documents" permission.

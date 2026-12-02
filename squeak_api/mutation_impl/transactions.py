@@ -14,12 +14,12 @@ from sqlalchemy import Table, func, select  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
-from squeak_api import cfg, database
+from squeak_api import cfg, database, models
 from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod,
                                    TransactionType, UndoOperation, operations)
 from squeak_api.accounting.cash_register import Invoice
 from squeak_api.files import FileHandler
-from squeak_api.accounting.operations import record_transaction
+from squeak_api.accounting.operations import record_transaction, payment_method_can_payout
 from squeak_api.context import GQLContext
 from squeak_api.database import (accounting_position_payment_method,
                                  accounting_positions, deposit_lecture,
@@ -30,7 +30,7 @@ from squeak_api.database import (accounting_position_payment_method,
                                  upload_lecture, uploads)
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError, PaymentMethodNegativePriceError,
-                              PriceError, StringTooLargeError, UserError, TransactionAbortedError, 
+                              PriceError, StringTooLargeError, UserError, TransactionAbortedError, ExplicitError,
                               map_error, possible_errors)
 from squeak_api.files.pdf import reverse_pages
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
@@ -38,7 +38,7 @@ from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               ReturnDepositInput, UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                TransactionId, UploadId)
+                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId)
 from squeak_api.utils.general import new_tmp_path
 from squeak_api.query_impl.id_queries import transactions_by_id
 
@@ -50,7 +50,12 @@ update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 payout_reward_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 prepare_print_errors = (InvalidIdError,GeneralError)
-print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError)
+cancel_print_errors = (InvalidIdError, GeneralError)
+finalize_print_errors = (InvalidIdError, TransactionAbortedError, GeneralError)
+mark_print_finished_errors = (InvalidIdError, GeneralError)
+finalize_prepared_undo_transaction_errors = (InvalidIdError, GeneralError)
+
+from squeak_api.printing.job import print_errors, FailedPrintRollbackInfo
 
 def _get_associated_lectures(
     connection: Connection,
@@ -76,46 +81,11 @@ def _get_associated_lectures(
     )
     return [Lecture.from_db(row) for row in connection.execute(stmt)]   
 
-def _default_payout_payment_method(
-    connection: Connection,
-) -> PaymentMethodId | None:
-    # check that the chosen payment method can handle negative prices
-    stmt = (
-        select(
-            payment_methods.c.payment_method_id,
-            payment_methods.c.name,
-            payment_methods.c.can_payout,
-            payment_methods.c.failure_prone,
-        )
-        .where(payment_methods.c.is_default_payout == True)
-    )
-    return PaymentMethodId(id) if (id := connection.execute(stmt).scalar()) else None
-
-def _payment_method_can_payout(
-    connection: Connection,
-    payment_method_id: PaymentMethodId,
-) -> bool | None:
-    # check that the chosen payment method can handle negative prices
-    stmt = (
-        select(
-            payment_methods.c.payment_method_id,
-            payment_methods.c.name,
-            payment_methods.c.can_payout,
-            payment_methods.c.failure_prone,
-        )
-        .where(payment_methods.c.payment_method_id == payment_method_id)
-    )
-
-    row = connection.execute(stmt).mappings().first()
-    if row is not None:
-        return PaymentMethod.from_db(row).can_payout
-    return None
-
 def _check_payment_method_can_payout(
     connection: Connection,
     payment_method_id: PaymentMethodId,
 ) -> None:
-    can_payout = _payment_method_can_payout(connection, payment_method_id)
+    can_payout = payment_method_can_payout(connection, payment_method_id)
     if can_payout is None or can_payout == False:
         raise UserError(PaymentMethodNegativePriceError())
 
@@ -448,63 +418,6 @@ def _payout_reward_impl(
     )
     return result, lecture_list[0]
 
-
-def _create_frontpage(
-    tag: str,
-    exam_price: Money,
-    exam_transaction: Transaction,
-    num_documents: int,
-    num_pages: int,
-    further_transactions: List[Tuple[Transaction, Lecture]],
-    donation: Money,
-    output_path: str,
-) -> None:
-    logging.debug(
-        "Creating frontpage: print_billing="
-        f"{cfg.printing.print_billing}, reverse_orientation="
-        f"{cfg.printing.reverse_frontpage_orientation}"
-    )
-
-    billing = None
-    if cfg.printing.print_billing:
-        exam_entry = BillingEntry.print(
-            exam_price,
-            exam_transaction.net_value,
-            exam_transaction.transaction_type.tax_rate(),
-            num_documents,
-            num_pages,
-        )
-        entries = [exam_entry]
-
-        for t, lecture in further_transactions:
-            if t.transaction_type == TransactionType.DEPOSIT_TAKEN:
-                entry_type = EntryType.DEPOSIT
-            elif t.transaction_type == TransactionType.DEPOSIT_RETURNED:
-                entry_type = EntryType.RETURN_DEPOSIT
-            else:
-                assert t.transaction_type == TransactionType.REWARD
-                entry_type = EntryType.REWARD
-            entry = BillingEntry.general(
-                entry_type,
-                t.value,
-                t.net_value,
-                t.transaction_type.tax_rate(),
-                lecture.display_name,
-            )
-            entries.append(entry)
-
-        if donation.value > 0:
-            donation_entry = BillingEntry.donation(donation)
-            entries.append(donation_entry)
-        billing = BillingInformation(datetime.now(), entries)
-
-    cfg.printing.frontpage_generator.create_frontpage(
-        tag, output_path, billing
-    )
-    if cfg.printing.reverse_frontpage_orientation:
-        reverse_pages(output_path)
-
-
 @possible_errors(
     error_codes=[
         "DOUBLE_UNDO",
@@ -536,6 +449,7 @@ def undo_transaction(
             result = operations.undo_transaction(
                 connection, invoice, transaction_id, context.actor
             )
+
             invoice.commit()
             connection.commit()
             return result
@@ -852,6 +766,7 @@ def payout_reward(
         "STRING_TOO_LARGE",
         "ACCOUNTING_POSITION_NOT_AVAILABLE",
         "PAYMENT_METHOD_NOT_AVAILABLE",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
         "INCORRECT_PRICE",
         "FILE_DOES_NOT_EXIST",
         "PRINTER_UNAVAILABLE",
@@ -874,8 +789,10 @@ def print_documents(
     rewards: List[UploadId],
     print_frontpage: bool,
     force_deposits_and_rewards: bool,
+    job: Optional[bool] = False
 ) -> (
     TransactionList
+    | PrintJobId
     | InvalidIdError
     | StringTooLargeError
     | PriceError
@@ -884,9 +801,10 @@ def print_documents(
 ):
     """Important note: Does not support printing a document multiple times."""
 
-    with database.connect() as connection, new_tmp_path() as fp_path:
+    with database.connect() as connection:
         done_transactions = []
         invoice = None
+        printer_name = None
         try:
             _check_valid_payment_method_for_accounting_position(
                 connection, accounting_position_id, payment_method_id
@@ -897,235 +815,287 @@ def print_documents(
             invoice = cfg.accounting.cash_register.create_invoice(
                 accounting_position_id, payment_method_id
             )
+        except Exception as e:
+            connection.rollback()
+            if invoice is not None:
+                invoice.revert()
+            return map_error(e, print_errors)
 
-            involves_printing = len(document_ids) > 0
-            num_pages = 0
-            if involves_printing:
-                handler = cfg.files.file_handler
-                # check that documents are valid and have associated files
-                num_pages = _check_documents_and_compute_pages(
-                    connection, document_ids, handler
+        involves_printing = len(document_ids) > 0
+        num_pages = 0
+
+        with context.print_worker.job(invoice, context.actor) as print_job:
+            try:
+                if involves_printing:
+                    handler = cfg.files.file_handler
+                    # check that documents are valid and have associated files
+                    num_pages = _check_documents_and_compute_pages(
+                        connection, document_ids, handler
+                    )
+                    # check that the printer is available
+                    if not cfg.printing.printer_connection.printer_available(
+                        printer_id
+                    ):
+                        raise UserError(GeneralError("PRINTER_UNAVAILABLE"))
+
+                logging.debug("Start recording transactions")
+                exam_transaction = None
+                prices = cfg.pricing.price.calculate_price(
+                    len(document_ids), num_pages, len(deposits)
                 )
-                # check that the printer is available
-                if not cfg.printing.printer_connection.printer_available(
-                    printer_id
-                ):
-                    return GeneralError("PRINTER_UNAVAILABLE")
+                if involves_printing:
+                    # create transaction for printing
+                    exam_price = prices.exams
+                    associated_lectures = _get_associated_lectures(
+                        connection, document_lecture, "document_id", document_ids
+                    )
+                    exam_transaction = record_transaction(
+                        connection,
+                        invoice,
+                        exam_price,
+                        TransactionType.EXAM_PRINTED,
+                        accounting_position_id,
+                        payment_method_id,
+                        context.actor,
+                        tag,
+                        associated_lectures,
+                    )
 
-            logging.debug("Start recording transactions")
-            exam_transaction = None
-            prices = cfg.pricing.price.calculate_price(
-                len(document_ids), num_pages, len(deposits)
-            )
-            if involves_printing:
-                # create transaction for printing
-                exam_price = prices.exams
-                associated_lectures = _get_associated_lectures(
-                    connection, document_lecture, "document_id", document_ids
-                )
-                exam_transaction = record_transaction(
-                    connection,
-                    invoice,
-                    exam_price,
-                    TransactionType.EXAM_PRINTED,
-                    accounting_position_id,
-                    payment_method_id,
-                    context.actor,
-                    tag,
-                    associated_lectures,
-                )
+                    # set all parameters related to the print job
+                    print_job.tag = tag
+                    print_job.printer_id = printer_id
+                    print_job.document_ids = document_ids
+                    print_job.logging_info.num_pages = num_pages
+                    print_job.logging_info.printer_name = printer_name
+                    print_job.logging_info.total_price = total_price
+                    print_job.logging_info.lectures = [lecture.display_name for lecture in associated_lectures]
 
-            # Note: The follosing uses separate SQL queries for each
-            # deposit/reward. This should be okay, as the print endpoint
-            # is expected to be comparatively slow
 
-            # create new deposits and according transactions
-            deposit_transactions = [
-                _create_deposit_impl(
-                    context,
-                    connection,
-                    invoice,
-                    DepositInput(tag, lecture_list),
-                    accounting_position_id,
-                    payment_method_id,
-                )
-                for lecture_list in deposits
-            ]
+                # Note: The follosing uses separate SQL queries for each
+                # deposit/reward. This should be okay, as the print endpoint
+                # is expected to be comparatively slow
 
-            # return deposits and create according transactions
-            return_list = [
-                _return_deposit_impl(
-                    context,
-                    connection,
-                    invoice,
-                    rd.deposit_id,
-                    rd.upload_id,
-                    accounting_position_id,
-                    payment_method_id,
-                    force_deposits_and_rewards,
-                )
-                for rd in returned_deposits
-            ]
+                # create new deposits and according transactions
+                deposit_transactions = [
+                    _create_deposit_impl(
+                        context,
+                        connection,
+                        invoice,
+                        DepositInput(tag, lecture_list),
+                        accounting_position_id,
+                        payment_method_id,
+                    )
+                    for lecture_list in deposits
+                ]
 
-            # payout rewards and create according transactions
-            reward_list = [
-                _payout_reward_impl(
-                    context,
-                    connection,
-                    invoice,
-                    upload_id,
-                    accounting_position_id,
-                    payment_method_id,
-                    force_deposits_and_rewards,
-                )
-                for upload_id in rewards
-            ]
+                # return deposits and create according transactions
+                return_list = [
+                    _return_deposit_impl(
+                        context,
+                        connection,
+                        invoice,
+                        rd.deposit_id,
+                        rd.upload_id,
+                        accounting_position_id,
+                        payment_method_id,
+                        force_deposits_and_rewards,
+                    )
+                    for rd in returned_deposits
+                ]
 
-            # create transaction for donation
-            if donation.value > 0:
-                donation_transaction = record_transaction(
-                    connection,
-                    invoice,
-                    donation,
-                    TransactionType.DONATION,
-                    accounting_position_id,
-                    payment_method_id,
-                    context.actor,
-                    tag,
-                )
+                # payout rewards and create according transactions
+                reward_list = [
+                    _payout_reward_impl(
+                        context,
+                        connection,
+                        invoice,
+                        upload_id,
+                        accounting_position_id,
+                        payment_method_id,
+                        force_deposits_and_rewards,
+                    )
+                    for upload_id in rewards
+                ]
 
-            # check that the price is correct - we do this after creating
-            # the transactions, so we don't need to precompute the prices
-            # for deposit return/reward
-            correct_price = prices.total + donation
-            for t, _ in return_list + reward_list:
-                correct_price += t.value
-            if total_price != correct_price or donation.value < 0:
-                return PriceError(correct_price)
+                # create transaction for donation
+                if donation.value > 0:
+                    donation_transaction = record_transaction(
+                        connection,
+                        invoice,
+                        donation,
+                        TransactionType.DONATION,
+                        accounting_position_id,
+                        payment_method_id,
+                        context.actor,
+                        tag,
+                    )
 
-            # check that the chosen payment method can handle payouts
-            if correct_price.value < 0:
-                _check_payment_method_can_payout(connection, payment_method_id)
+                # check that the price is correct - we do this after creating
+                # the transactions, so we don't need to precompute the prices
+                # for deposit return/reward
+                correct_price = prices.total + donation
+                for t, _ in return_list + reward_list:
+                    correct_price += t.value
+                if total_price != correct_price or donation.value < 0:
+                    raise UserError(PriceError(correct_price))
 
-            # create frontpage: we do this here so in case of failure we can
-            # still rollback the transaction
-            needs_frontpage = (
-                involves_printing
-                and print_frontpage
-                and cfg.printing.print_frontpage
-            )
-            if needs_frontpage:
-                assert exam_transaction is not None
-                # t.lectures can not be None as guaranteed by
-                # _create_deposit_impl (but we need to convince mypy)
-                transaction_list = (
-                    [(t, (t.lectures or [])[0]) for t in deposit_transactions]
-                    + return_list
-                    + reward_list
-                )
-                _create_frontpage(
-                    tag,
-                    exam_price,
-                    exam_transaction,
-                    len(document_ids),
-                    num_pages,
-                    transaction_list,
-                    donation,
-                    fp_path,
-                )
-            invoice.commit()
-            connection.commit()
+                # check that the chosen payment method can handle payouts
+                if correct_price.value < 0:
+                    _check_payment_method_can_payout(connection, payment_method_id)
 
-            # set done transactions to allow undoing them if the printing fails
-            if exam_transaction is not None:
-                done_transactions.append(exam_transaction)
-            done_transactions += deposit_transactions
-            done_transactions += [t for t, _ in return_list]
-            done_transactions += [t for t, _ in reward_list]
-            if donation.value > 0:
-                done_transactions.append(donation_transaction)
-
-            if involves_printing:
-                # print the files
-                handler = cfg.files.file_handler
-                logging.info(
-                    f"Starting print job on {printer_name} (lectures="
-                    f"{[l.display_name for l in associated_lectures]}, "
-                    f"num_pages={num_pages}, total_price={total_price}, "
-                    f"documents={[str(id) for id in document_ids]}"
-                    ")"
+                # create frontpage: we do this here so in case of failure we can
+                # still rollback the transaction
+                needs_frontpage = (
+                    involves_printing
+                    and print_frontpage
+                    and cfg.printing.print_frontpage
                 )
                 if needs_frontpage:
-                    with open(fp_path, "rb") as frontpage:
-                        cfg.printing.printer_connection.print_exams(
-                            handler, printer_id, tag, frontpage, document_ids
-                        )
-                else:
-                    cfg.printing.printer_connection.print_exams(
-                        handler, printer_id, tag, None, document_ids
+                    assert exam_transaction is not None
+                    # t.lectures can not be None as guaranteed by
+                    # _create_deposit_impl (but we need to convince mypy)
+                    transaction_list = (
+                        [(t, (t.lectures or [])[0]) for t in deposit_transactions]
+                        + return_list
+                        + reward_list
                     )
-                logging.info("Print job sent")
-            return TransactionList(done_transactions)
+                    print_job.set_frontpage(
+                        exam_price,
+                        exam_transaction,
+                        len(document_ids),
+                        num_pages,
+                        transaction_list,
+                        donation,
+                    )
 
-        except Exception as e:
-            if len(done_transactions) == 0:
+                invoice.commit()
+                connection.commit()
+
+                # set done transactions to allow undoing them if the printing fails
+                if exam_transaction is not None:
+                    done_transactions.append(exam_transaction)
+                done_transactions += deposit_transactions
+                done_transactions += [t for t, _ in return_list]
+                done_transactions += [t for t, _ in reward_list]
+                if donation.value > 0:
+                    done_transactions.append(donation_transaction)
+
+                print_job.rollback_info = FailedPrintRollbackInfo(
+                    context.actor,
+                    done_transactions,
+                    payment_method_id,
+                    accounting_position_id
+                )
+                
+                if involves_printing:
+                    if not job:
+                        # do_sync will either return None on success or an error
+                        # on success we return the transactions made as always done
+                        return print_job.do_sync() or TransactionList(done_transactions)
+                    else:
+                        print_job.submit()
+                        # we do not call do_sync -> job will be picked up by worker in background task
+                        # return the id for the client to pick it up
+                        return print_job.id
+                else:
+                    return TransactionList(done_transactions)
+            except Exception as e:
+                # Any transaction failing will either happen before printing, everything can be undone
+                # or during printing (or submission), in which case the print worker will handle the error accordingly.
+                # So here we will only be able to get errors prior to anything print-related,
+                # thus we can correcly rollback everything.
+                # If an error during submission happens, the client retrieves the error on further interactions just like a normal printing error.
                 connection.rollback()
+                logging.error(
+                    f"Error during print job setup: async printing = {job}"
+                    f"{e}"
+                )
                 if invoice is not None:
                     invoice.revert()
                 return map_error(e, print_errors)
+
+@possible_errors(
+    error_codes=[
+        "INVALID_ID", "PRINT_JOB_CANCEL_FAILED"
+    ]
+)
+def cancel_print_job(
+    context: GQLContext,
+    print_job_id: PrintJobId
+) -> None | InvalidIdError | GeneralError:
+    if context.print_worker.cancel_job(print_job_id):
+        return GeneralError("PRINT_JOB_CANCEL_FAILED")
+
+@possible_errors(
+    error_codes=["INVALID_ID", "PRINT_JOB_NOT_FINISHED"]
+)
+def finalize_print_documents_job(
+    context: GQLContext,
+    print_job_id: PrintJobId
+) -> List[Transaction] | InvalidIdError | GeneralError | TransactionAbortedError:
+    return context.print_worker.retrieve_job_result(print_job_id)
+
+@possible_errors(
+    error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED"]
+)
+def mark_print_documents_job_as_finished(
+    context: GQLContext,
+    print_job_id: PrintJobId
+) -> None | InvalidIdError | GeneralError:
+    context.print_worker.mark_job_as_finished(print_job_id)
+
+@possible_errors(
+    error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED", "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"]
+)
+def finalize_prepared_undo_transactions(
+    context: GQLContext,
+    transaction_ids: List[PreparedUndoTransactionId],
+    payment_method_id: Optional[PaymentMethodId],
+    print_job_id: Optional[PrintJobId]
+) -> List[Transaction] | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        new_invoice = False
+        try:
+            ids = operations.get_accounting_positions_of_prepared_undo_transactions(connection, transaction_ids)
+            if len(set(ids)) != 1:
+                return GeneralError("MIXED_ACCOUNTING_POSITIONS_IN_UNDO")
+            accounting_position_id = ids[0]
+            if payment_method_id is None:
+                ids = operations.get_payment_methods_of_prepared_undo_transactions(connection, transaction_ids)
+                if len(set(ids)) != 1:
+                    return GeneralError("MIXED_PAYMENT_METHODS_IN_UNDO")
+                payment_method_id = ids[0]
+            invoice = context.print_worker.job_invoices.get(print_job_id)
+            if invoice is not None:
+                invoice.revert()
+                invoice = None
             else:
-                # This is best effort only!!
-                # There is really not much we can do if the connection
-                # or invoice commits fail
-                logging.error(
-                    "Printing failed after database commit - undoing "
-                    f"""transactions: {[
-                        (t.id, str(t.value), t.transaction_type.value)
-                        for t in done_transactions
-                    ]}"""
-                )
-                logging.error(f"Encountered exception: {e}")
+                # create a new undo-invoice
+                invoice = cfg.accounting.cash_register.create_invoice(accounting_position_id, payment_method_id)
+                new_invoice = True
 
-                # use another payment method if this one isn't capable of a payout
-                undo_payment_method_id = payment_method_id
-                if (not _payment_method_can_payout(connection, payment_method_id) 
-                    and (default_payout := _default_payout_payment_method(connection)) is not None):
-                    undo_payment_method_id = default_payout
-                undo_invoice = cfg.accounting.cash_register.create_invoice(
-                    accounting_position_id, undo_payment_method_id
-                )
-                undo_transactions = []
-                aborted_transactions = []
-                for transaction in done_transactions:
-                    undo_transactions.append(
-                        operations.undo_transaction(
-                            connection, undo_invoice, transaction.id, context.actor, undo_payment_method_id
-                        )
-                    )
-                connection.commit()
-
-                aborted_transactions = transactions_by_id([transaction.id for transaction in done_transactions])
-                undo_invoice.commit()
-
-                error = None
-                error_message = None
-                try:
-                    error = map_error(e, print_errors)
-                except:
-                    # as this will most likely be a critical issue requiring manual and timely intervention
-                    # and as the users capable of printing are trustworthy, we just return the exception message to the client.
-                    # For those reasons it is okay to potentially reveal critical, secret information.
-                    # Just to clarify: In the current implementation, there won't be any confidential information in part of any exception catchable here.
-                    error_message = str(e)
-                return TransactionAbortedError(
-                    reason=error,
-                    error_message=error_message,
-                    aborted_transactions=aborted_transactions,
-                    undo_transactions=undo_transactions,
-                    payment_method_id=payment_method_id,
-                    undo_payment_method_id=undo_payment_method_id
-                )
-
+            stmt = (
+                select(models.PreparedUndoTransactions.prepared_undo_transaction_id, models.Transactions.undo_data)
+                .select_from(models.Transactions)
+                .join(models.PreparedUndoTransactions.transaction)
+                .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(transaction_ids))
+            )
+            rows = connection.execute(stmt).all()
+            undo_data_mapping = { row.prepared_undo_transaction_id: row.undo_data for row in rows }
+            undone_transactions = []
+            for transaction_id in transaction_ids:
+                transaction = operations.finalize_undo_transaction(connection, transaction_id, undo_data_mapping[transaction_id], payment_method_id, invoice)
+                undone_transactions.append(transaction)
+            connection.commit()
+            if new_invoice:
+                invoice.commit()
+            return undone_transactions
+        except Exception as e:
+            logging.error(e)
+            connection.rollback()
+            if new_invoice:
+                invoice.revert()
+            return map_error(e, print_errors)
 
 @possible_errors(
     error_codes=["INVALID_ID"]

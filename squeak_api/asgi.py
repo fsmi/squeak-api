@@ -1,11 +1,15 @@
 import logging
+from contextlib import asynccontextmanager
+from concurrent.futures import ThreadPoolExecutor
 
 from prometheus_client import make_asgi_app
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.middleware.cors import CORSMiddleware
+
 from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 from squeak_api.prometheus.http import PrometheusHTTPMiddleware
+from squeak_api.printing.job import PrintJobWorker
 
 from . import cfg, initialize, integrity_check
 from .context import GraphQLWithContext
@@ -35,10 +39,27 @@ if cfg.files.xsendfile:
         xsendfile_route(ORIGINAL),
         xsendfile_route(PREVIEW),
     ]
-application = Starlette(routes=routes)
+
+@asynccontextmanager
+async def lifespan(app: Starlette):
+    worker = PrintJobWorker(ThreadPoolExecutor(max_workers=6))
+    app.state.print_worker = worker
+
+    try:
+        yield
+    finally:
+        worker.shutdown()
+
+application = Starlette(routes=routes, lifespan=lifespan)
 application.mount("/metrics", make_asgi_app())
 application.add_middleware(PrometheusHTTPMiddleware)
-
+from starlette.middleware.cors import CORSMiddleware
+application.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 # application.add_event_handler(
 #     "startup", lambda: logging.info("Startup complete")
 # )
