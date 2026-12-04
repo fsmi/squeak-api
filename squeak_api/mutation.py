@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union
+from uuid import UUID
 
 import strawberry
 from strawberry.types import Info
@@ -207,7 +208,7 @@ CancelPrintJobResult: Any = Annotated[
     strawberry.union("CancelPrintJobResult"),
 ]
 FinalizePrintJobResult: Any = Annotated[
-    Union[None, *transactions.finalize_print_errors],
+    Union[TransactionList, *transactions.finalize_print_errors],
     strawberry.union("FinalizePrintJobResult"),
 ]
 MarkPrintJobFinishedResult: Any = Annotated[
@@ -989,7 +990,7 @@ class Mutation:
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
                   impl=transactions.print_documents)
-    def print_documents(
+    async def print_documents(
         self,
         info: Info[GQLContext, Any],
         document_ids: List[DocumentId],
@@ -1033,7 +1034,7 @@ class Mutation:
         deposits/rewards and one for the donation (if not zero). Returns a
         list of the created transactions or an according error.
         """
-        return transactions.print_documents(
+        return await transactions.print_documents(
             info.context,
             document_ids,
             deposits,
@@ -1051,7 +1052,7 @@ class Mutation:
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
                   impl=transactions.print_documents)
-    def submit_print_documents_job(
+    async def submit_print_documents_job(
         self,
         info: Info[GQLContext, Any],
         document_ids: List[DocumentId],
@@ -1070,7 +1071,7 @@ class Mutation:
         """
         See the documentation of the (synchronous) print_documents mutation.
         """
-        return transactions.print_documents(
+        result = await transactions.print_documents(
             info.context,
             document_ids,
             deposits,
@@ -1085,7 +1086,10 @@ class Mutation:
             print_frontpage,
             force_deposits_and_rewards,
             job=True
-        )   
+        )
+        if isinstance(result, UUID):
+            return PrintJobSuccess(result)
+        return result
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.print_documents)
     def cancel_print_documents_job(
@@ -1115,7 +1119,11 @@ class Mutation:
         Note: As in general with print jobs, the client is required to query the result of the print job successfully.
         Otherwise the user may be prohipited from creating another print job.
         """
-        return transactions.finalize_print_documents_job(info.context, print_job_id)
+        result = transactions.finalize_print_documents_job(info.context, print_job_id)
+        if isinstance(result, List):
+            return TransactionList(result)
+        else:
+            return result
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,impl=transactions.mark_print_documents_job_as_finished)
     def mark_print_documents_job_as_finished(

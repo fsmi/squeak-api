@@ -42,7 +42,7 @@ if cfg.files.xsendfile:
 
 @asynccontextmanager
 async def lifespan(app: Starlette):
-    worker = PrintJobWorker(ThreadPoolExecutor(max_workers=6))
+    worker = PrintJobWorker(max_workers=6)
     app.state.print_worker = worker
 
     try:

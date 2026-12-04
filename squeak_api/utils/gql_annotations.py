@@ -169,7 +169,7 @@ def gql_field(
     :param perm: permission that is required to access this field
     """
 
-    return _field_or_mutation(resolver_or_doc, name, perm, False, impl)
+    return _field_or_mutation_or_subscription(resolver_or_doc, name, perm, False, False, impl)
 
 
 @overload
@@ -209,14 +209,69 @@ def gql_mutation(
     :param impl: function annotated with "possible_errors" that is used to
         automatically add the error codes to the documentation
     """
-    return _field_or_mutation(resolver_or_doc, name, perm, True, impl)
+    return _field_or_mutation_or_subscription(resolver_or_doc, name, perm, True, False, impl)
+
+@overload
+def gql_subscription(
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+    impl: Any = None,
+) -> Callable[[T], StrawberryField]:
+    ...
 
 
-def _field_or_mutation(
+@overload
+def gql_subscription(
+    resolver_or_doc: str,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+    impl: Any = None,
+) -> Any:
+    ...
+
+
+@overload
+def gql_subscription(
+    resolver_or_doc: VariadicCallable,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+    impl: Any = None,
+) -> StrawberryField:
+    ...
+
+
+def gql_subscription(
+    resolver_or_doc: Optional[Union[str, VariadicCallable]] = None,
+    *,
+    name: Optional[str] = None,
+    perm: Optional[Permission] = None,
+    impl: Any = None,
+) -> Any:
+    """
+    Can be used instead of strawberry.subscription to include docstrings
+    on functions.
+
+    Alternatively, it can be used on the right side of a field declaration
+    with the docstring as the first parameter.
+
+    :param name: explicitly sets the GQL name of the subscription
+    :param perm: permission that is required to access this subscription
+    :param impl: function annotated with "possible_errors" that is used to
+        automatically add the error codes to the documentation
+    """
+    return _field_or_mutation_or_subscription(
+        resolver_or_doc, name, perm, False, True, impl
+    )
+
+def _field_or_mutation_or_subscription(
     resolver_or_doc: Optional[Union[str, VariadicCallable]],
     name: Optional[str],
     perm: Optional[Permission],
     is_mutation: bool,
+    is_subscription: bool,
     impl: Any,
 ) -> Any:
     """Provides the implementation for gql_field and gql_mutation."""
@@ -224,6 +279,8 @@ def _field_or_mutation(
     strawberry_decorator: VariadicCallable = strawberry.field
     if is_mutation:
         strawberry_decorator = strawberry.mutation
+    if is_subscription:
+        strawberry_decorator = strawberry.subscription
 
     error_codes = []
     if impl is not None:

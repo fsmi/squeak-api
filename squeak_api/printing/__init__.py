@@ -118,9 +118,9 @@ class PrintJobStateDescription:
     def __init__(
         self,
         state: PrintJobState,
-        reason: Optional[str],
-        message: Optional[str],
-        pages_printed: Optional[str],
+        reason: Optional[str] = None,
+        message: Optional[str] = None,
+        pages_printed: Optional[str] = None,
     ):
         self.state = state
         self.reason = reason
@@ -130,6 +130,9 @@ class PrintJobStateDescription:
 @gql_type
 class PrintJobSuccess:
     id: PrintJobId
+
+    def __init__(self, id: UUID):
+        self.id = id
 
 @gql_type
 class PrintJob:
@@ -171,16 +174,19 @@ class PrintJob:
 
     @gql_field
     async def num_pages(self, info: Info[GQLContext, Any]) -> int:
-        loader = info.context.num_documents_and_pages_of_print_job
-        return (await loader.load(self.id))[1]
+        loader = info.context.num_pages_of_print_job
+        result = await loader.load(self.id)
+        return result
 
     @gql_field
     async def documents(self, info: Info[GQLContext, Any]) -> List[Document]:
-        return await info.context.documents_of_print_job.load(self.id)
+        result = await info.context.documents_of_print_job.load(self.id)
+        return result
 
     @gql_field
     async def transactions(self, info: Info[GQLContext, Any]) -> List[Transaction]:
-        return await info.context.transactions_of_print_job.load(self.id)
+        result = await info.context.transactions_of_print_job.load(self.id)
+        return result
 
     
     def __init__(
@@ -219,9 +225,18 @@ class PrintJob:
     def from_db(row: Any) -> PrintJob:
         return PrintJob(
             PrintJobId(row.print_job_id),
-            PrintJobState.from_db_str(row.state),
+            PrintJobState.from_db_str(row.job_state),
             row.created,
             row.username,
+        )
+
+    @staticmethod
+    def from_model(model: models.PrintJobs) -> PrintJob:
+        return PrintJob(
+            model.print_job_id,
+            PrintJobState.from_db_str(model.job_state.value),
+            model.created,
+            model.username
         )
 
 @gql_enum

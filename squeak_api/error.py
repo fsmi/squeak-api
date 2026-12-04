@@ -842,20 +842,20 @@ def map_error(
 
 
 F = TypeVar("F", bound=Callable[..., Any])
-
+T = TypeVar("T")
 
 @overload
-def possible_errors(function: F, *, error_codes: List[str]) -> F:
+def possible_errors(function: F, *, error_codes: List[str], exclude_error_types: Tuple[T]) -> F:
     ...
 
 
 @overload
-def possible_errors(*, error_codes: List[str]) -> Callable[[F], F]:
+def possible_errors(*, error_codes: List[str], exclude_error_types: Tuple[T]) -> Callable[[F], F]:
     ...
 
 
 def possible_errors(
-    function: Optional[Callable[..., Any]] = None, *, error_codes: List[str]
+    function: Optional[Callable[..., Any]] = None, *, error_codes: List[str], exclude_error_types: Tuple[T] = ()
 ) -> Any:
     """
     A decorator to annotate the possible errors for the implementation of an
@@ -875,6 +875,7 @@ def possible_errors(
     def check_for_error(result: Any) -> Any:
         if (
             isinstance(result, Error)
+            and not isinstance(result, exclude_error_types)
             and result.error_code not in error_codes
         ):
             raise ValueError(

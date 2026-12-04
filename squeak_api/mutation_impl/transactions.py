@@ -773,9 +773,11 @@ def payout_reward(
         "CASH_REGISTER_UNAVAILABLE",
         "CASH_REGISTER_FAIL",
         "CRITICAL_PRINTING_ERROR",
-    ]
+        "PRINT_JOB_FORBIDDEN"
+    ],
+    exclude_error_types=(TransactionAbortedError)
 )
-def print_documents(
+async def print_documents(
     context: GQLContext,
     document_ids: List[DocumentId],
     deposits: List[List[LectureId]],
@@ -800,7 +802,6 @@ def print_documents(
     | GeneralError
 ):
     """Important note: Does not support printing a document multiple times."""
-
     with database.connect() as connection:
         done_transactions = []
         invoice = None
@@ -824,8 +825,8 @@ def print_documents(
         involves_printing = len(document_ids) > 0
         num_pages = 0
 
-        with context.print_worker.job(invoice, context.actor) as print_job:
-            try:
+        try:
+            async with context.print_worker.job(invoice, context.actor) as print_job:
                 if involves_printing:
                     handler = cfg.files.file_handler
                     # check that documents are valid and have associated files
@@ -999,20 +1000,20 @@ def print_documents(
                         return print_job.id
                 else:
                     return TransactionList(done_transactions)
-            except Exception as e:
-                # Any transaction failing will either happen before printing, everything can be undone
-                # or during printing (or submission), in which case the print worker will handle the error accordingly.
-                # So here we will only be able to get errors prior to anything print-related,
-                # thus we can correcly rollback everything.
-                # If an error during submission happens, the client retrieves the error on further interactions just like a normal printing error.
-                connection.rollback()
-                logging.error(
-                    f"Error during print job setup: async printing = {job}"
-                    f"{e}"
-                )
-                if invoice is not None:
-                    invoice.revert()
-                return map_error(e, print_errors)
+        except Exception as e:
+            # Any transaction failing will either happen before printing, everything can be undone
+            # or during printing (or submission), in which case the print worker will handle the error accordingly.
+            # So here we will only be able to get errors prior to anything print-related,
+            # thus we can correcly rollback everything.
+            # If an error during submission happens, the client retrieves the error on further interactions just like a normal printing error.
+            connection.rollback()
+            logging.error(
+                f"Error during print job setup: async printing = {job}. "
+                f"{e}"
+            )
+            if invoice is not None:
+                invoice.revert()
+            return map_error(e, print_errors)
 
 @possible_errors(
     error_codes=[
@@ -1023,17 +1024,21 @@ def cancel_print_job(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> None | InvalidIdError | GeneralError:
-    if context.print_worker.cancel_job(print_job_id):
+    if not context.print_worker.cancel_job(print_job_id):
         return GeneralError("PRINT_JOB_CANCEL_FAILED")
-
 @possible_errors(
-    error_codes=["INVALID_ID", "PRINT_JOB_NOT_FINISHED"]
+    error_codes=[
+        "INVALID_ID", 
+        "PRINT_JOB_NOT_FINISHED",
+    ],
+    exclude_error_types=(TransactionAbortedError)
 )
 def finalize_print_documents_job(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> List[Transaction] | InvalidIdError | GeneralError | TransactionAbortedError:
-    return context.print_worker.retrieve_job_result(print_job_id)
+    r = context.print_worker.retrieve_job_result(print_job_id)
+    return r
 
 @possible_errors(
     error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED"]
@@ -1042,7 +1047,7 @@ def mark_print_documents_job_as_finished(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> None | InvalidIdError | GeneralError:
-    context.print_worker.mark_job_as_finished(print_job_id)
+    return context.print_worker.mark_job_as_finished(print_job_id)
 
 @possible_errors(
     error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED", "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"]

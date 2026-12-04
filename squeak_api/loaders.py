@@ -583,22 +583,26 @@ async def load_documents_of_print_job(
 
 async def load_transactions_of_print_job(
     ids: List[PrintJobId]
-) -> List[Transaction]:
+) -> List[List[Transaction]]:
     with database.connect() as connection:
         stmt = (
-            select(models.PrintJobs.print_job_id, models.Transactions)
-            .select_from(models.PrintJobs)
-            .join(models.PrintJobs.transaction)
-            .where(models.PrintJobs.print_job_id.in_(ids))
+            select(models.t_print_job_transactions.c.print_job_id, models.t_transactions_net_val)
+            .select_from(
+                models.t_transactions_net_val
+                .join(models.t_print_job_transactions, models.t_transactions_net_val.c.transaction_id==models.t_print_job_transactions.c.transaction_id)
+            )
+            .where(models.t_print_job_transactions.c.print_job_id.in_(ids))
         )
         rows = connection.execute(stmt).all()
 
         mapping = {}
         for row in rows:
             transaction = Transaction.from_db(row)
-            mapping[row.print_job_id] = transaction
+            if row.print_job_id not in mapping:
+                mapping[row.print_job_id] = []
+            mapping[row.print_job_id].append(transaction)
 
-    return [mapping[id] for id in ids]
+    return list([mapping[id] for id in ids])
 
 async def load_num_pages_of_print_job(
     ids: List[PrintJobId]
@@ -606,11 +610,10 @@ async def load_num_pages_of_print_job(
     """
     Returns number of pages.
     """
-
     with database.connect() as connection:
         stmt = (
             select(
-                models.PrintJobs.print_job_id,
+                models.t_print_job_documents.c.print_job_id,
                 func.sum(documents.c.num_pages),
             )
             .select_from(
@@ -619,11 +622,10 @@ async def load_num_pages_of_print_job(
                     models.t_print_job_documents.c.document_id == documents.c.document_id,
                 )
             )
-            .where(models.PrintJobs.print_job_id.in_(ids))
-            .group_by(models.PrintJobs.print_job_id)
+            .where(models.t_print_job_documents.c.print_job_id.in_(ids))
+            .group_by(models.t_print_job_documents.c.print_job_id)
         )
         result = connection.execute(stmt)
-
         mapping = {}
         for (print_job_id, num_pages) in result:
             mapping[print_job_id] = num_pages

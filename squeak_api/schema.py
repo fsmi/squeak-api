@@ -34,13 +34,13 @@ from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, TaskCursor,
                     UploadCursor)
-from .printing import PrintJob, query_users_open_print_jobs
+from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .sales_stats import SalesStats, SalesStatsInput, query_sales_stats
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
                       RequestId, TransactionId, UploadId, PrintJobId, scalar_map)
-from .utils.gql_annotations import gql_field, gql_type
+from .utils.gql_annotations import gql_field, gql_type, gql_subscription
 from .utils.mask_errors import MASK_ERRORS
 
 PriceResult: Any = Annotated[
@@ -624,31 +624,35 @@ class Query:
         """
             Returns all currently open print jobs of the user.
         """
-        result = query_users_open_print_jobs(info.context.actor.user.username)
+        with database.connect() as connection:
+            result = query_users_open_print_jobs(connection, info.context.actor.user.username)
         return result
 
 @gql_type
-class Subscriptions:
-    @gql_field(perm=Permission.PRINT_DOCUMENTS)
+class Subscription:
+    @gql_subscription(perm=Permission.PRINT_DOCUMENTS)
     async def print_job_state(
         self,
         info: Info[GQLContext, Any],
         print_job_id: PrintJobId
-    ) -> AsyncGenerator[Optional[PrintJob]]:
+    ) -> AsyncGenerator[Optional[PrintJobStateDescription]]:
         queue = Queue()
         subscribed = info.context.print_worker.subscribe_to_job(print_job_id, queue)
         if not subscribed:
             yield None
         try:
             while True:
-                yield await queue.get()
+                res = await queue.get()
+                if res == None:
+                    break
+                yield res
         finally:
             info.context.print_worker.unsubscribe_to_job(print_job_id, queue)
 
 schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
-    subscription=Subscriptions,
+    subscription=Subscription,
     types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
     extensions=[MASK_ERRORS, InitializeDBSchema, PrometheusGraphQLExtension],
     config=StrawberryConfig(scalar_map=scalar_map),

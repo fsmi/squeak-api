@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS prepared_undo_transactions (
 	accounting_position_id uuid REFERENCES accounting_positions NOT NULL,
 	payment_method_id uuid REFERENCES payment_methods,
 	username text REFERENCES users,
-    resolved_manually boolean NOT NULL DEFAULT 'f'
+    resolved boolean NOT NULL DEFAULT 'f'
 );
 
 CREATE OR REPLACE FUNCTION finalize_prepared_undo_transaction(
@@ -85,7 +85,7 @@ CREATE OR REPLACE FUNCTION finalize_prepared_undo_transaction(
             RETURNING transactions.transaction_id
             INTO storno_transaction_id;
         UPDATE prepared_undo_transactions 
-            SET created_transaction = storno_transaction_id 
+            SET created_transaction = storno_transaction_id, resolved = 't'
             WHERE prepared_undo_transaction_id = put_id;
         -- UPDATE transactions 
         --     SET storno_id = storno_transaction_id 
@@ -105,6 +105,6 @@ CREATE VIEW unhandled_failed_print_jobs AS
     FROM print_jobs
     INNER JOIN print_jobs_undo_transactions USING(print_job_id)
     INNER JOIN prepared_undo_transactions ut USING(prepared_undo_transaction_id)
-    WHERE job_state = 'aborted' OR job_state = 'cancelled'
+    WHERE (job_state = 'aborted' OR job_state = 'cancelled')
     AND ut.created_transaction IS NULL
-    AND resolved_manually = 'f';
+    AND resolved = 'f';

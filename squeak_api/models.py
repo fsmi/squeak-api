@@ -660,7 +660,7 @@ class PreparedUndoTransactions(Base):
     taxes: Mapped[int] = mapped_column(Integer, nullable=False)
     transaction_type: Mapped[TransactionType] = mapped_column(Enum(TransactionType, values_callable=lambda cls: [member.value for member in cls], name='transaction_type'), nullable=False)
     accounting_position_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    resolved_manually: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
+    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
     created_transaction: Mapped[Optional[int]] = mapped_column(Integer)
     payment_method_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
     username: Mapped[Optional[str]] = mapped_column(Text)
