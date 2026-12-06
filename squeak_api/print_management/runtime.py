@@ -9,6 +9,7 @@ import time
 import logging
 import subprocess
 import sys
+import threading
 
 from multiprocessing.connection import Client, Connection
 
@@ -74,15 +75,14 @@ def _spawn(config_file: str) -> None:
         return 
     _last_spawn_time = time.monotonic()
     logging.info("starting squeak management process")
-    subprocess.Popen(
+    p = subprocess.Popen(
         [sys.executable, "-m", MANAGEMENT_MODULE, "--watch-pid", str(pid()), "--config-file", str(config_file)],
         cwd=str(Path(__file__).resolve().parents[2]),
         start_new_session=True,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
         text=True
     )
+    threading.Thread(target=p.wait, daemon=True, name="spawn-reaper").start()
 
 def connect(config_file: str = "config.cfg", timeout: float = 5.0) -> Connection:
     key = authkey()
