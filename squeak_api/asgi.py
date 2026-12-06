@@ -9,7 +9,8 @@ from starlette.middleware.cors import CORSMiddleware
 
 from squeak_api.files import ORIGINAL, PREVIEW, PROCESSED
 from squeak_api.prometheus.http import PrometheusHTTPMiddleware
-from squeak_api.printing.job import PrintJobWorker
+from squeak_api.print_management.client import PrintManagementClient
+import asyncio
 
 from . import cfg, initialize, integrity_check
 from .context import GraphQLWithContext
@@ -42,13 +43,11 @@ if cfg.files.xsendfile:
 
 @asynccontextmanager
 async def lifespan(app: Starlette):
-    worker = PrintJobWorker(max_workers=6)
+    worker = PrintManagementClient()
+    await asyncio.to_thread(worker.ping)
     app.state.print_worker = worker
+    yield
 
-    try:
-        yield
-    finally:
-        worker.shutdown()
 
 application = Starlette(routes=routes, lifespan=lifespan)
 application.mount("/metrics", make_asgi_app())

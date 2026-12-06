@@ -44,6 +44,8 @@ from squeak_api.query_impl.id_queries import transactions_by_id
 
 from .common import check_id_list_is_valid, delete_by_id
 
+from squeak_api.print_management import FailedPrintRollbackInfo
+
 transaction_errors = (GeneralError,)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
@@ -54,8 +56,7 @@ cancel_print_errors = (InvalidIdError, GeneralError)
 finalize_print_errors = (InvalidIdError, TransactionAbortedError, GeneralError)
 mark_print_finished_errors = (InvalidIdError, GeneralError)
 finalize_prepared_undo_transaction_errors = (InvalidIdError, GeneralError)
-
-from squeak_api.printing.job import print_errors, FailedPrintRollbackInfo
+print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError)
 
 def _get_associated_lectures(
     connection: Connection,
@@ -813,20 +814,22 @@ async def print_documents(
             printer_name = _check_valid_accounting_position_for_printer(
                 connection, printer_id, accounting_position_id
             )
-            invoice = cfg.accounting.cash_register.create_invoice(
-                accounting_position_id, payment_method_id
-            )
         except Exception as e:
             connection.rollback()
-            if invoice is not None:
-                invoice.revert()
             return map_error(e, print_errors)
 
         involves_printing = len(document_ids) > 0
         num_pages = 0
-
+        print_management = context.print_management
+        invoice: Optional[Invoice] = None
         try:
-            async with context.print_worker.job(invoice, context.actor) as print_job:
+            async with print_management.job(
+                accounting_position_id, 
+                payment_method_id,
+                context.actor
+            ) as (print_job, _invoice):
+                invoice = _invoice
+                
                 if involves_printing:
                     handler = cfg.files.file_handler
                     # check that documents are valid and have associated files
@@ -1005,7 +1008,7 @@ async def print_documents(
             # or during printing (or submission), in which case the print worker will handle the error accordingly.
             # So here we will only be able to get errors prior to anything print-related,
             # thus we can correcly rollback everything.
-            # If an error during submission happens, the client retrieves the error on further interactions just like a normal printing error.
+            # If an error during submission happens, then the error will propagate up to here as the with block finishes only after successfull transmission.
             connection.rollback()
             logging.error(
                 f"Error during print job setup: async printing = {job}. "
@@ -1024,7 +1027,7 @@ def cancel_print_job(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> None | InvalidIdError | GeneralError:
-    if not context.print_worker.cancel_job(print_job_id):
+    if not context.print_management.cancel_print_job(print_job_id):
         return GeneralError("PRINT_JOB_CANCEL_FAILED")
 @possible_errors(
     error_codes=[
@@ -1037,7 +1040,7 @@ def finalize_print_documents_job(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> List[Transaction] | InvalidIdError | GeneralError | TransactionAbortedError:
-    r = context.print_worker.retrieve_job_result(print_job_id)
+    r = context.print_management.get_result(print_job_id)
     return r
 
 @possible_errors(
@@ -1047,7 +1050,7 @@ def mark_print_documents_job_as_finished(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> None | InvalidIdError | GeneralError:
-    return context.print_worker.mark_job_as_finished(print_job_id)
+    return context.print_management.mark_as_finished(print_job_id)
 
 @possible_errors(
     error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED", "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"]
@@ -1070,7 +1073,7 @@ def finalize_prepared_undo_transactions(
                 if len(set(ids)) != 1:
                     return GeneralError("MIXED_PAYMENT_METHODS_IN_UNDO")
                 payment_method_id = ids[0]
-            invoice = context.print_worker.job_invoices.get(print_job_id)
+            invoice = context.print_management.get_invoice(print_job_id)
             if invoice is not None:
                 invoice.revert()
                 invoice = None

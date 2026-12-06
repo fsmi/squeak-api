@@ -1,5 +1,6 @@
 from decimal import Decimal
 from typing import Annotated, Any, List, Optional, Union, AsyncGenerator
+import logging
 
 from asyncio.queues import Queue
 import strawberry
@@ -636,18 +637,13 @@ class Subscription:
         info: Info[GQLContext, Any],
         print_job_id: PrintJobId
     ) -> AsyncGenerator[Optional[PrintJobStateDescription]]:
-        queue = Queue()
-        subscribed = info.context.print_worker.subscribe_to_job(print_job_id, queue)
-        if not subscribed:
-            yield None
+        manager = info.context.print_management
         try:
-            while True:
-                res = await queue.get()
-                if res == None:
-                    break
-                yield res
-        finally:
-            info.context.print_worker.unsubscribe_to_job(print_job_id, queue)
+            async for state in manager.subscribe(print_job_id):
+                yield state
+        except Exception as e:
+            logging.error(f"could not subscribe to print_job {repr(e)}", exc_info=e)
+            yield None
 
 schema = strawberry.Schema(
     query=Query,

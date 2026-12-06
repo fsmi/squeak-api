@@ -35,7 +35,7 @@ from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
                       OrderId, RequestId, UploadId, InformationBannerId, PrintJobId)
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
-    from .printing.job import PrintJobWorker
+    from .print_management.client import PrintManagementClient
 
 
 @dataclass
@@ -46,7 +46,7 @@ class GQLContext:
     """
     request: Request
     actor: Actor
-    print_worker: PrintJobWorker
+    print_management: PrintManagementClient
     lectures_of_document: DataLoader[DocumentId, List[Lecture]]
     examiners_of_document: DataLoader[DocumentId, List[Examiner]]
     faculty_of_document: DataLoader[DocumentId, Faculty]
@@ -75,8 +75,8 @@ class GQLContext:
     
 
 
-def create_context(actor: Actor, request: Request, print_worker: Optional[PrintJobWorker] = None) -> GQLContext:
-    print_worker = print_worker or request.app.state.print_worker
+def create_context(actor: Actor, request: Request, print_management: Optional[PrintManagementClient] = None) -> GQLContext:
+    print_management = print_management or request.app.state.print_management
     lectures_of_document = DataLoader(load_fn=load_lectures_of_document)
     examiners_of_document = DataLoader(load_fn=load_examiners_of_document)
     aliases_of_lecture = DataLoader(load_fn=load_aliases_of_lecture)
@@ -134,7 +134,7 @@ def create_context(actor: Actor, request: Request, print_worker: Optional[PrintJ
     return GQLContext(
         request,
         actor,
-        print_worker,
+        print_management,
         lectures_of_document,
         examiners_of_document,
         faculty_of_document,
@@ -161,7 +161,7 @@ def create_context(actor: Actor, request: Request, print_worker: Optional[PrintJ
     )
 
 
-def get_context_for_request(request: Union[Request, WebSocket], print_worker:Optional[PrintJobWorker] = None) -> GQLContext:
+def get_context_for_request(request: Union[Request, WebSocket], print_management:Optional[PrintManagementClient] = None) -> GQLContext:
     user = None
     if "authorization" in request.headers:
         header = request.headers["authorization"]
@@ -185,7 +185,7 @@ def get_context_for_request(request: Union[Request, WebSocket], print_worker:Opt
                 # Cannot decode JWT or it is expired, ignore it.
                 pass
 
-    return create_context(Actor(user), request, print_worker)
+    return create_context(Actor(user), request, print_management)
 
 
 class GraphQLWithContext(GraphQL[GQLContext, Any]):
@@ -193,19 +193,19 @@ class GraphQLWithContext(GraphQL[GQLContext, Any]):
     Represents a GQL application. Modifies the :code:`GraphQL` base class to
     initialize our custom context for requests.
     """
-    worker: Optional[PrintJobWorker]
+    print_management: Optional[PrintManagementClient]
 
-    def __init__(self, schema: Schema, worker: Optional[PrintJobWorker] = None):
+    def __init__(self, schema: Schema, print_management: Optional[PrintManagementClient] = None):
         # Strawberrys GraphiQL is implemented through an html file
         # that loads external resources
         super().__init__(
             schema=schema, graphql_ide=None, multipart_uploads_enabled=True, subscription_protocols=[MULTIPART_SUBSCRIPTION_PROTOCOL]
         )
-        self.worker = worker
+        self.print_management = print_management
 
     async def get_context(
         self,
         request: Union[Request, WebSocket],
         response: Union[Response, WebSocket],
     ) -> GQLContext:
-        return get_context_for_request(request, print_worker=self.worker)
+        return get_context_for_request(request, print_management=self.print_management)

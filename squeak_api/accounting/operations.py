@@ -185,7 +185,7 @@ def undo_transaction(
 def prepare_undo_transaction(
     connection: Connection,
     transaction_id: TransactionId,
-    actor: Actor,
+    username: str,
     payment_method_id: Optional[PaymentMethodId] = None,
 ) -> models.PreparedUndoTransactions:
     # read the data of the transaction
@@ -219,7 +219,7 @@ def prepare_undo_transaction(
             transaction_type=row.transaction_type,
             accounting_position_id=row.accounting_position_id,
             payment_method_id=payment_method_id or row.payment_method_id,
-            username=actor.user and actor.user.username,
+            username=username,
         )
         .returning(models.PreparedUndoTransactions)
     )
