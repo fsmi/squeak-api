@@ -25,13 +25,13 @@ from squeak_api.error import DataKind, TransactionAbortedError
 from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
 from squeak_api.printing.simple import DoNothingPrinter
-from squeak_api.printing.job import PrintJobWorker
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
                                 UploadId, PreparedUndoTransactionId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
+from tests.utils.print_management import MockPrintManagementClient
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
@@ -67,12 +67,12 @@ _all_permissions = [p for p in Permission.__members__.values()]
 long_string = "".join(["x" for x in range(0, 1000)])
 
 @pytest_asyncio.fixture
-async def print_worker():
-    worker = PrintJobWorker(job_polling_time=0.5)
-    yield worker
+async def print_management():
+    print_management = MockPrintManagementClient(job_polling_time=0.5)
+    yield print_management
 
-def _context(print_worker, user: Optional[User] = None):
-    return context_with_permissions(_all_permissions, user or User("user", "Name"), print_worker)
+def _context(print_management, user: Optional[User] = None):
+    return context_with_permissions(_all_permissions, user or User("user", "Name"), print_management)
 
 
 def _restrict(
@@ -265,7 +265,7 @@ class RewardTestPolicy(NoRewards):
     def reward_value(self, upload_id):
         return Money(Decimal(2))
 
-async def undo_query(transaction_id, worker: Optional[PrintJobWorker] = None):
+async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None):
     query = f"""
         mutation {{
             undoTransaction(transactionId: "{transaction_id}") {{
@@ -283,10 +283,10 @@ async def undo_query(transaction_id, worker: Optional[PrintJobWorker] = None):
         }}
     """
 
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def print_query(
@@ -301,7 +301,7 @@ async def print_query(
     returned_deposits: List[Tuple[DepositId, UploadId]] = [],
     rewards: List[UploadId] = [],
     print_frontpage: bool = True,
-    print_worker: Optional[PrintJobWorker] = None,
+    print_management: Optional[MockPrintManagementClient] = None,
     user: Optional[User] = None,
 ):
     document_str = ", ".join(f'"{doc}"' for doc in documents)
@@ -370,15 +370,15 @@ async def print_query(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker, user=user))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management, user=user))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def finalize_print_job(
     print_job_id: Optional[PrintJobId] = None,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     query = f"""
         mutation {{
@@ -418,15 +418,15 @@ async def finalize_print_job(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def cancel_print_job(
     print_job_id: Optional[PrintJobId] = None,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     query = f"""
         mutation {{
@@ -444,15 +444,15 @@ async def cancel_print_job(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def mark_print_job_as_finished(
     print_job_id: Optional[PrintJobId] = None,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     query = f"""
         mutation {{
@@ -470,14 +470,14 @@ async def mark_print_job_as_finished(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def query_own_print_jobs(
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     query = f"""
         query OwnOpenPrintJobs {{
@@ -564,17 +564,17 @@ async def query_own_print_jobs(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def finalize_prepared_undo_transactions(
     transaction_ids: List[PreparedUndoTransactionId],
     payment_method_id: Optional[PaymentMethodId] = None,
     print_job_id: Optional[PrintJobId] = None,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
     payment_method_str = f"""paymentMethodId: "{payment_method_id},""" if payment_method_id is not None else ""
@@ -642,13 +642,13 @@ async def finalize_prepared_undo_transactions(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
-async def print_job_subscription(print_job_id: PrintJobId, print_worker: Optional[PrintJobWorker] = None):
+async def print_job_subscription(print_job_id: PrintJobId, print_management: Optional[MockPrintManagementClient] = None):
     query = f"""
         subscription {{
             printJobState(printJobId: "{print_job_id}") {{
@@ -659,12 +659,12 @@ async def print_job_subscription(print_job_id: PrintJobId, print_worker: Optiona
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    stream = await schema.stream(query, context_value=_context(worker))
+    print_management = print_management or MockPrintManagementClient()
+    stream = await schema.stream(query, context_value=_context(print_management))
     async for state in stream:
         yield state
-    if print_worker is None:
-        worker.shutdown()
+    if print_management is None:
+        print_management._shutdown()
 
 class FrontpageGeneratorMock(FrontpageGenerator):
     def __init__(self):
@@ -678,7 +678,7 @@ class FrontpageGeneratorMock(FrontpageGenerator):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("timeout", [0, 0.5])
-async def test_basic_async_job(print_worker: PrintJobWorker, timeout):
+async def test_basic_async_job(print_management: MockPrintManagementClient, timeout):
     printer = DoNothingPrinter({}, timeout=timeout)
     fp_test = FrontpageGeneratorMock()
 
@@ -692,110 +692,113 @@ async def test_basic_async_job(print_worker: PrintJobWorker, timeout):
         "printing.printer_connection": printer,
         "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as con:
-        assert not print_worker.is_shutdown
-
+    
         current_state = None
         async def job_state_listener(id):
             nonlocal current_state
-            async for state in print_job_subscription(PrintJobId(id), print_worker=print_worker):
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
                 current_state = state
         
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         id = uuid.UUID(result)
-        assert print_worker.jobs[id] is not None
+        assert print_management.printing.jobs[id] is not None
 
         id = uuid.UUID(result)
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id))
 
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
-            await asyncio.sleep(0.1)
+        try:
+            while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
+                await asyncio.sleep(0.1)
+        except Exception as e:
+            print(e)
+            print(current_state)
 
-        assert id in print_worker.jobs
-        assert print_worker.job_mapping[id] == 0
-        assert print_worker.job_progress[id].state.to_db_str() == "processing"
-        assert id in print_worker.job_invoices
+        assert id in print_management.printing.jobs
+        assert print_management.printing.job_mapping[id] == 0
+        assert print_management.printing.job_progress[id].state.to_db_str() == "processing"
+        assert print_management.has_invoice(id)
         task = asyncio.create_task(job_state_listener(id))
 
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
         current_state = None
 
         printer.advance_print(0, "finished")
-        await asyncio.sleep(print_worker.job_polling_time)
-        assert print_worker.job_progress[id].state.to_db_str() == "finished"
+        await asyncio.sleep(print_management.printing.job_polling_time)
+        assert print_management.printing.job_progress[id].state.to_db_str() == "finished"
 
-        while current_state == None or current_state.data['printJobState']['state'] in ["WAITING", "PROCESSING"]:
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] in ["WAITING", "PROCESSING"]:
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "FINISHED"
         current_state = None
 
-        await asyncio.sleep(print_worker.job_polling_time)
-        assert id not in print_worker.job_mapping
-        assert id not in print_worker.jobs
-        assert print_worker.job_progress[id].state.to_db_str() == "finished"
-        assert id in print_worker.job_invoices
-        assert id in print_worker.job_results
-        result = print_worker.job_results[id]
+        await asyncio.sleep(print_management.printing.job_polling_time)
+        assert id not in print_management.printing.job_mapping
+        assert id not in print_management.printing.jobs
+        assert print_management.printing.job_progress[id].state.to_db_str() == "finished"
+        assert print_management.has_invoice(id)
+        assert id in print_management.printing.job_results
+        result = print_management.printing.job_results[id]
         assert isinstance(result, List) and len(result) == 1 and isinstance(result[0], Transaction)
 
         # verify that the subscription actually ended
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
-        response = await finalize_print_job(id, print_worker=print_worker)
+        response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
 
         assert len(unhandled_failed_print_jobs(con)) == 0
         assert len(get_prepared_undo_statements(con)) == 0
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         id = uuid.UUID(result)
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id))
 
-        assert print_worker.jobs[id] is not None
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        assert print_management.printing.jobs[id] is not None
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
 
-        assert print_worker.job_mapping[id] == 1
-        assert print_worker.job_progress[id].state.to_db_str() == "processing"
-        assert id in print_worker.job_invoices
+        assert print_management.printing.job_mapping[id] == 1
+        assert print_management.printing.job_progress[id].state.to_db_str() == "processing"
+        assert print_management.has_invoice(id)
 
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
 
         printer.advance_print(1, "cancelled")
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
-        assert print_worker.job_progress[id].state.to_db_str() == "cancelled"
+        assert print_management.printing.job_progress[id].state.to_db_str() == "cancelled"
         assert current_state.data['printJobState']['state'] == "CANCELLED"
         current_state = None
 
-        assert id not in print_worker.job_mapping
-        assert id not in print_worker.jobs
-        assert print_worker.job_progress[id].state.to_db_str() == "cancelled"
-        assert id in print_worker.job_invoices
-        assert id in print_worker.job_results
-        result = print_worker.job_results[id]
+        assert id not in print_management.printing.job_mapping
+        assert id not in print_management.printing.jobs
+        assert print_management.printing.job_progress[id].state.to_db_str() == "cancelled"
+        assert print_management.has_invoice(id)
+        assert id in print_management.printing.job_results
+        result = print_management.printing.job_results[id]
         assert isinstance(result, TransactionAbortedError) and len(result.aborted_transactions) == 1 and len(result.undo_transactions) == 1
         assert result.aborted_transactions[0].serial_id == result.undo_transactions[0].transaction_id
 
         # verify that the subscription actually ended
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
         assert len(unhandled_failed_print_jobs(con)) == 1
         assert len(get_prepared_undo_statements(con)) == 1
-        print_worker.shutdown(False)
+        print_management._shutdown(True)
 
 def get_prepared_undo_statements(connection: Connection) -> List[models.PreparedUndoTransactions]:
     return connection.execute(select(models.PreparedUndoTransactions)).mappings().all()
@@ -806,7 +809,7 @@ def unhandled_failed_print_jobs(connection: Connection) -> List[models.PrintJobs
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail_state", ["cancelled", "aborted"])
 @pytest.mark.parametrize("timeout", [0, 0.5])
-async def test_no_submit_after_failed(print_worker: PrintJobWorker, fail_state, timeout):
+async def test_no_submit_after_failed(print_management: MockPrintManagementClient, fail_state, timeout):
     printer = DoNothingPrinter({}, timeout=timeout)
     fp_test = FrontpageGeneratorMock()
 
@@ -820,16 +823,15 @@ async def test_no_submit_after_failed(print_worker: PrintJobWorker, fail_state, 
         "printing.printer_connection": printer,
         "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as connection:
-        assert not print_worker.is_shutdown
 
         current_state = None
         async def job_state_listener(id):
             nonlocal current_state
-            async for state in print_job_subscription(PrintJobId(id), print_worker=print_worker):
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
                 current_state = state
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
@@ -838,28 +840,28 @@ async def test_no_submit_after_failed(print_worker: PrintJobWorker, fail_state, 
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         id = uuid.UUID(result)
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id))
 
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
 
-        printer.advance_print(print_worker.job_mapping[id], fail_state)
+        printer.advance_print(print_management.printing.job_mapping[id], fail_state)
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
-        assert print_worker.job_progress[id].state.to_db_str() == fail_state
+        assert print_management.printing.job_progress[id].state.to_db_str() == fail_state
         assert current_state.data['printJobState']['state'] == fail_state.upper()
 
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         current_state = None
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
         assert len(connection.execute(select(models.t_unhandled_failed_print_jobs)).all()) == 1
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         assert response.data is not None
         assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
@@ -868,7 +870,7 @@ async def test_no_submit_after_failed(print_worker: PrintJobWorker, fail_state, 
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
-        response = await finalize_print_job(id, print_worker=print_worker)
+        response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         error = response.data['finalizePrintDocumentsJob']
@@ -876,43 +878,43 @@ async def test_no_submit_after_failed(print_worker: PrintJobWorker, fail_state, 
         put = error["undoTransactions"][0]
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         assert response.data is not None
         assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
         assert "unresolved, failed print job" in response.data['submitPrintDocumentsJob']['msg']
 
-        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_worker=print_worker)).data['finalizePreparedUndoTransactions']
+        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_management=print_management)).data['finalizePreparedUndoTransactions']
         assert len(undo_response['transactions']) == 1
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id1 = uuid.UUID(result)
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id2 = uuid.UUID(result)
         
         task = asyncio.create_task(job_state_listener(id2))
-        while current_state is None or current_state.data['printJobState']['state']  == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state']  == "WAITING":
             await asyncio.sleep(0.1)
-        printer.advance_print(print_worker.job_mapping[id1], "finished")
-        printer.advance_print(print_worker.job_mapping[id2], fail_state)
+        printer.advance_print(print_management.printing.job_mapping[id1], "finished")
+        printer.advance_print(print_management.printing.job_mapping[id2], fail_state)
         while current_state.data['printJobState']['state'] in ["PROCESSING"]:
             await asyncio.sleep(0.1)
 
         assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1
-        print_worker.shutdown(False)
+        print_management._shutdown(True)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("timeout", [0, 0.5])
-async def test_cancel_print(print_worker: PrintJobWorker, timeout):
+async def test_cancel_print(print_management: MockPrintManagementClient, timeout):
     printer = DoNothingPrinter({}, timeout=timeout)
     fp_test = FrontpageGeneratorMock()
 
@@ -926,30 +928,29 @@ async def test_cancel_print(print_worker: PrintJobWorker, timeout):
         "printing.printer_connection": printer,
         "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as connection:
-        assert not print_worker.is_shutdown
 
         current_state = None
         async def job_state_listener(id):
             nonlocal current_state
-            async for state in print_job_subscription(PrintJobId(id), print_worker=print_worker):
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
                 current_state = state
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
         id = uuid.UUID(result)
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id))
 
         # wait such that we can ensure the test state
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
 
-        response = await cancel_print_job(id, print_worker=print_worker)
+        response = await cancel_print_job(id, print_management=print_management)
         assert response.data['cancelPrintDocumentsJob'] is None
         assert response.errors is None
 
@@ -959,52 +960,52 @@ async def test_cancel_print(print_worker: PrintJobWorker, timeout):
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 
         current_state = None
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
-        response = await finalize_print_job(id, print_worker=print_worker)
+        response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         error = response.data['finalizePrintDocumentsJob']
         assert len(error["undoTransactions"]) == 1 and len(error["abortedTransactions"]) == 1
         put = error["undoTransactions"][0]
 
-        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_worker=print_worker)).data['finalizePreparedUndoTransactions']
+        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_management=print_management)).data['finalizePreparedUndoTransactions']
         assert len(undo_response['transactions']) == 1
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id1 = uuid.UUID(result)
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id2 = uuid.UUID(result)
         
         task = asyncio.create_task(job_state_listener(id2))
-        while current_state is None or current_state.data['printJobState']['state'] != "PROCESSING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] != "PROCESSING":
             await asyncio.sleep(0.1)
 
-        printer.advance_print(print_worker.job_mapping[id1], "finished")
-        printer.advance_print(print_worker.job_mapping[id2], "cancelled")
+        printer.advance_print(print_management.printing.job_mapping[id1], "finished")
+        printer.advance_print(print_management.printing.job_mapping[id2], "cancelled")
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 
         assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
-        print_worker.shutdown(False)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+        print_management._shutdown(True)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("timeout", [0, 0.5])
-async def test_mark_finished(print_worker: PrintJobWorker, timeout):
+async def test_mark_finished(print_management: MockPrintManagementClient, timeout):
     printer = DoNothingPrinter({}, timeout=timeout)
     printer = DoNothingPrinter({})
     fp_test = FrontpageGeneratorMock()
@@ -1019,80 +1020,78 @@ async def test_mark_finished(print_worker: PrintJobWorker, timeout):
         "printing.printer_connection": printer,
         "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as connection:
-        assert not print_worker.is_shutdown
 
         current_state = None
         async def job_state_listener(id):
             nonlocal current_state
-            async for state in print_job_subscription(PrintJobId(id), print_worker=print_worker):
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
                 current_state = state
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
         id0 = uuid.UUID(result)
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id0))
 
         # wait such that we can ensure the test state
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
 
-        response = await mark_print_job_as_finished(id0, print_worker=print_worker)
+        response = await mark_print_job_as_finished(id0, print_management=print_management)
         assert response.data['markPrintDocumentsJobAsFinished'] is None
         assert response.errors is None
 
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "FINISHED"
-        response = await mark_print_job_as_finished(id0, print_worker=print_worker)
+        response = await mark_print_job_as_finished(id0, print_management=print_management)
         assert response.data['markPrintDocumentsJobAsFinished']['errorCode'] == "PRINT_JOB_ALREADY_FINISHED"
 
         current_state = None
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
         assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id1 = uuid.UUID(result)
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         id2 = uuid.UUID(result)
         
         task = asyncio.create_task(job_state_listener(id2))
-        while current_state is None or current_state.data['printJobState']['state'] != "PROCESSING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] != "PROCESSING":
             await asyncio.sleep(0.1)
 
-        response = await finalize_print_job(id0, print_worker=print_worker)
+        response = await finalize_print_job(id0, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         data = response.data['finalizePrintDocumentsJob']['transactions']
         assert len(data) == 1
 
-        printer.advance_print(print_worker.job_mapping[id1], "finished")
-        printer.advance_print(print_worker.job_mapping[id2], "cancelled")
+        printer.advance_print(print_management.printing.job_mapping[id1], "finished")
+        printer.advance_print(print_management.printing.job_mapping[id2], "cancelled")
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 
         assert len(get_prepared_undo_statements(connection)) == 2
         assert len(unhandled_failed_print_jobs(connection)) == 1
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
-        print_worker.shutdown(False)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("timeout", [0, 0.5])
-async def test_own_print_jobs(print_worker: PrintJobWorker, timeout):
+async def test_own_print_jobs(print_management: MockPrintManagementClient, timeout):
     printer = DoNothingPrinter({}, timeout=timeout)
     fp_test = FrontpageGeneratorMock()
 
@@ -1106,49 +1105,48 @@ async def test_own_print_jobs(print_worker: PrintJobWorker, timeout):
         "printing.printer_connection": printer,
         "rewards.reward_policy": RewardTestPolicy(None),
     }), setup_tmpdir(), database.connect() as connection:
-        assert not print_worker.is_shutdown
 
         current_state = None
         async def job_state_listener(id):
             nonlocal current_state
-            async for state in print_job_subscription(PrintJobId(id), print_worker=print_worker):
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
                 current_state = state
 
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker, user=User("other", "other user")
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management, user=User("other", "other user")
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_worker=print_worker
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         id0 = uuid.UUID(result)
 
-        time.sleep(print_worker.job_polling_time/2)
+        time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id0))
 
-        response = await query_own_print_jobs(print_worker=print_worker)
+        response = await query_own_print_jobs(print_management=print_management)
         own_open_prints = response.data['ownOpenPrintJobs']
         assert len(own_open_prints) == 2
 
         # wait such that we can ensure the test state
-        while current_state == None or current_state.data['printJobState']['state'] == "WAITING":
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "PROCESSING"
-        printer.advance_print(print_worker.job_mapping[id0], "finished")
+        printer.advance_print(print_management.printing.job_mapping[id0], "finished")
         while current_state.data['printJobState']['state'] == "PROCESSING":
             await asyncio.sleep(0.1)
 
-        response = await query_own_print_jobs(print_worker=print_worker)
+        response = await query_own_print_jobs(print_management=print_management)
         own_open_prints = response.data['ownOpenPrintJobs']
         assert len(own_open_prints) == 1
-        await asyncio.wait_for(task, timeout=print_worker.job_polling_time + 2)
-        print_worker.shutdown(False)
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+        print_management._shutdown(True)

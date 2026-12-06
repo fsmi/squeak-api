@@ -142,10 +142,10 @@ def test_ipv4():
         client=SimpleNamespace(host="127.0.0.1"),
         headers={}
     )
-    mock_worker = MagicMock()
+    mock_print_management = MagicMock()
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
     assert result.errors == None
@@ -156,7 +156,7 @@ def test_ipv4():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
     assert result.errors == None
@@ -167,7 +167,7 @@ def test_ipv4():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
     assert result.errors == None
@@ -178,7 +178,7 @@ def test_ipv4():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"] == None
     assert result.errors == None
@@ -199,10 +199,10 @@ def test_ipv6():
         client=SimpleNamespace(host="::1"),
         headers={}
     )
-    mock_worker = MagicMock()
+    mock_print_management = MagicMock()
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
     assert result.errors == None
@@ -213,7 +213,7 @@ def test_ipv6():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
     assert result.errors == None
@@ -224,7 +224,7 @@ def test_ipv6():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_2)
     assert result.errors == None
@@ -235,7 +235,7 @@ def test_ipv6():
     )
     result = schema.execute_sync(
         query,
-        context_value=get_context_for_request(mock_request, mock_worker)
+        context_value=get_context_for_request(mock_request, mock_print_management)
     )
     assert result.data["defaultAccountingPosition"] == None
     assert result.errors == None
@@ -262,7 +262,7 @@ def test_real_ips():
         "2a00:1398:5:fc0f:921b:eff:fefe:82c3",
     ]
 
-    mock_worker = MagicMock()
+    mock_print_management = MagicMock()
     for ip in info:
         mock_request = SimpleNamespace(
             client=SimpleNamespace(host=ip),
@@ -270,7 +270,7 @@ def test_real_ips():
         )
         result = schema.execute_sync(
             query,
-            context_value=get_context_for_request(mock_request, mock_worker)
+            context_value=get_context_for_request(mock_request, mock_print_management)
         )
         assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_0)
         assert result.errors == None
@@ -282,7 +282,7 @@ def test_real_ips():
         )
         result = schema.execute_sync(
             query,
-            context_value=get_context_for_request(mock_request, mock_worker)
+            context_value=get_context_for_request(mock_request, mock_print_management)
         )
         assert result.data["defaultAccountingPosition"]["id"] == str(ACC_POS_1)
         assert result.errors == None

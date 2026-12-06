@@ -128,7 +128,7 @@ def test_unauthorized_query():
     with override_config({
         "auth.default_permissions": set()
     }):
-        context = GraphQLWithContext(schema, worker=MagicMock)
+        context = GraphQLWithContext(schema, print_management=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # send an unauthorized query
@@ -153,7 +153,7 @@ def test_invalid_token():
     with override_config({
         "auth.default_permissions": set()
     }):
-        context = GraphQLWithContext(schema, worker=MagicMock)
+        context = GraphQLWithContext(schema, print_management=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # send an query with invalid token
@@ -192,7 +192,7 @@ def test_authorized_query():
         "auth.provider": EmptyAuthProvider({}),
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
-        context = GraphQLWithContext(schema, worker=MagicMock)
+        context = GraphQLWithContext(schema, print_management=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # Try to log in. As this test uses the EmptyAuthProvider, the mutation
@@ -249,7 +249,7 @@ def test_authorized_query_with_group_mapping():
         "auth.token_expiry": 0,
         "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
-        context = GraphQLWithContext(schema, worker=MagicMock)
+        context = GraphQLWithContext(schema, print_management=MagicMock)
         client = GraphQLTestClient(TestClient(context))
 
         # Log in. This should return a user with "query-documents" permission.

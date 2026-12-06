@@ -9,7 +9,7 @@ import signal
 from squeak_api import initialize
 
 from .runtime import SOCKET_PATH, authkey, try_lock
-from .rpc import serve
+from .rpc import RpcServer
 
 def _alive(pid: int) -> bool:
     try:
@@ -42,8 +42,9 @@ def main():
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         logging.info(f"received shutdown signal: {sig.name}")
-        signal.signal(service, lambda: stop.set())
-    listener = serve(service, str(SOCKET_PATH), authkey(), stop)
+        signal.signal(sig, lambda: stop.set())
+    server = RpcServer()
+    listener = server.serve(service, str(SOCKET_PATH), authkey(), stop)
     logging.info(f"listenting on {str(SOCKET_PATH)} (pid {os.getpid()})")
     try:
         while not stop.wait(1.0):
@@ -53,9 +54,11 @@ def main():
 
     finally:
         stop.set()
-        listener.close()
         service._shutdown()
+        listener.close()
+        server.shutdown()
         del lock_fd
+        exit(0)
 
 if __name__ == "__main__":
     main()

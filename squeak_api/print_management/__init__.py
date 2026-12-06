@@ -50,7 +50,7 @@ class PrintJobLoggingInfo:
 
 @dataclass
 class FailedPrintRollbackInfo:
-    username: str
+    username: Optional[str]
     done_transactions: List[Transaction]
     payment_method_id: PaymentMethodId
     accounting_position_id: AccountingPositionId

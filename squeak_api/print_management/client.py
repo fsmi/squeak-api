@@ -17,30 +17,32 @@ from squeak_api.scalars import PrintJobId, AccountingPositionId, PaymentMethodId
 
 from .rpc import FdReply, RpcClient
 from .printing import PrintJobStateDescription, PrintJobDefinition
-from . import END
+from . import _End
 from .runtime import ManagementUnavailable, connect
 
 class Subscription:
     """Handle to the kernel queue. Usable sync, or async via its fileno()."""
     sock: socket.socket
+    closed: bool
+    _eof: bool
 
     def __init__(self, sock):
         self.sock = sock
         self.closed = False
+        self._eof = False
 
     def fileno(self) -> int:
         return self.sock.fileno()
 
     def recv(self, timeout: float | None = None):
         """Next event, or None on timeout. Raises ServiceUnavailable on EOF/service death."""
-        if timeout is not None:
-            if not select.select([self.sock], [], [], timeout)[0]:
-                return None
         packet = self.sock.recv(65536)    
-        if not packet:                     
+        if not packet:
+            self._eof = True
             raise ManagementUnavailable("subscription ended")
         item = pickle.loads(packet)
-        if isinstance(item, END):
+        if isinstance(item, _End):
+            self._eof = True
             raise ManagementUnavailable("subscription ended")
         return item
 
@@ -65,6 +67,8 @@ _IDEMPOTENT = frozenset({
     "mark_as_finished",
     "subscribe",
 })
+
+_DONE = object()
 
 class InvoiceProxy(Invoice):
     job_id: PrintJobId
@@ -128,8 +132,9 @@ class PrintManagementClient:
         return self._call("cancel_print_job", job_id)
     def mark_as_finished(self, job_id: PrintJobId) -> None | InvalidIdError:
         return self._call("mark_as_finished", job_id)   
-    def _subscribe(self, job_id: PrintJobId) -> FdReply:
-        return self._call("subscribe", job_id)
+    def _subscribe(self, job_id: PrintJobId) -> Subscription:
+        fd = self._call("subscribe", job_id)
+        return Subscription(socket.socket(fileno=fd.sock.fileno()))
 
     @asynccontextmanager
     async def job(
@@ -138,7 +143,8 @@ class PrintManagementClient:
         payment_method_id: PaymentMethodId,
         actor: Actor
     ) -> AsyncGenerator[Tuple[PrintJobDefinition, InvoiceProxy], None, None]:
-        await asyncio.to_thread(self.check_can_print, actor.user.username)
+        if actor.user and actor.user.username is not None:
+            await asyncio.to_thread(self.check_can_print, actor.user.username)
         tempdir = tempfile.mkdtemp(prefix="squeak_print")
 
         printed = False
@@ -156,7 +162,7 @@ class PrintManagementClient:
 
         job = PrintJobDefinition(
             PrintJobId(uuid4()),
-            Path(tempdir.name),
+            Path(tempdir),
             _do_sync=execute_job_sync,
             _submit=_submit
         )
@@ -182,28 +188,29 @@ class PrintManagementClient:
             if tempdir is not None:
                 shutil.rmtree(tempdir, ignore_errors=True)
     
-    async def subscribe(self, job_id) -> AsyncGenerator[PrintJobStateDescription]:
+    async def subscribe(self, job_id) -> AsyncGenerator[PrintJobStateDescription, None]:
         loop = asyncio.get_running_loop()
         sub = await asyncio.to_thread(self._subscribe, job_id)
-        queue: asyncio.Queue = asyncio.Queue[PrintJobStateDescription]()
+        queue: asyncio.Queue = asyncio.Queue()
         finished = False
 
         def _on_readable():
             nonlocal finished
             try:
-                item = sub.sock.recv()
-            except ManagementUnavailable:
+                item = sub.recv()
+            except (ManagementUnavailable, EOFError, OSError):
                 finished = True
-                item = None
-            queue.put_nowait(item)
-            if finished:
-                loop.remove_reader(sub.sock.fileno())
+                item = _DONE
+            finally:
+                queue.put_nowait(item)
+                if finished:
+                    loop.remove_reader(sub.fileno())
 
-        loop.add_reader(sub.sock.fileno(), _on_readable)
+        loop.add_reader(sub.fileno(), _on_readable)
         try:
-            while (item := await queue.get()) is not None:
+            while (item := await queue.get()) is not _DONE:
                 yield item
         finally:
             if not finished:
-                loop.remove_reader(sub.sock.fileno())
-            sub.sock.close()
+                loop.remove_reader(sub.fileno())
+            sub.close()

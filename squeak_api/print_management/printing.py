@@ -16,7 +16,7 @@ import shutil
 import copy
 
 from squeak_api import cfg, database, models
-from squeak_api.auth import str
+from squeak_api.printing import PrintJobState
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
 from squeak_api.scalars import DocumentId, PrinterId, PaymentMethodId, AccountingPositionId, PrintJobId
 from squeak_api.accounting import Money, Transaction, Lecture, TransactionType, operations, PreparedUndoTransaction
@@ -145,7 +145,7 @@ def create_print_job(
         connection.commit()
         return print_job
 
-def update_print_job_state(id: PrintJobId, state: models.PrintJobState, data: Optional[str]=None) -> models.PrintJobs:
+def update_print_job_state(id: PrintJobId, state: PrintJobState, data: Optional[str]=None) -> models.PrintJobs:
     with database.connect() as connection:
         stmt = (
             update(models.PrintJobs)
@@ -165,7 +165,7 @@ def any_unresolved_failed_print_jobs(username: str) -> bool:
         )
         return connection.execute(stmt).rowcount > 0
 
-FINAL_STATES = [models.PrintJobState.ABORTED, models.PrintJobState.FINISHED, models.PrintJobState.CANCELLED]
+FINAL_STATES = [PrintJobState.ABORTED, PrintJobState.FINISHED, PrintJobState.CANCELLED]
 
 class PrintWorker:
     TIMEOUT=5
@@ -212,12 +212,12 @@ class PrintWorker:
         with database.connect() as connection:
             stmt = (
                 select(models.PrintJobs)
-                .where(models.PrintJobs.job_state.not_in([models.PrintJobState.ABORTED, models.PrintJobState.CANCELLED, models.PrintJobState.FINISHED]))
+                .where(models.PrintJobs.job_state.not_in([PrintJobState.ABORTED.to_db_str(), PrintJobState.CANCELLED.to_db_str(), PrintJobState.FINISHED.to_db_str()]))
             )
             open_jobs = connection.execute(stmt).mappings().all()
             stmt = (
                 update(models.PrintJobs)
-                .values(job_state=models.PrintJobState.UNKNOWN)
+                .values(job_state=PrintJobState.UNKNOWN.to_db_str())
                 .where(models.PrintJobs.print_job_id.in_([job.id for job in open_jobs]))
             )
             connection.execute(stmt)
@@ -226,8 +226,8 @@ class PrintWorker:
             def recover_unknown_job(job: models.PrintJobs):
                 if job.print_job_data is None or (
                     self._update_job_state(job.print_job_id, job.printer_id, int(job.print_job_data))
-                ) == models.PrintJobState.UNKNOWN:
-                    update_print_job_state(job.print_job_id, models.PrintJobState.ABORTED, job.print_job_data)
+                ) == PrintJobState.UNKNOWN:
+                    update_print_job_state(job.print_job_id, PrintJobState.ABORTED, job.print_job_data)
                 else:
                     self.job_mapping[job.print_job_id] = int(job.print_job_data)
                     self.job_subscribers[job.print_job_id] = set()
@@ -242,9 +242,9 @@ class PrintWorker:
                     job,
                 )
 
-    def _shutdown(self):
+    def _shutdown(self, wait: bool = False):
         self.is_shutdown = True
-        self.executor.shutdown(wait=False, cancel_futures=True)
+        self.executor.shutdown(wait=wait, cancel_futures=True)
 
     def _register(self, job: PrintJobDefinition):
         with self._lock:
@@ -252,7 +252,8 @@ class PrintWorker:
                 raise ValueError(f"duplicate print job id {job.id}")
             self.jobs[id] = job
             self.job_mutex[id] = threading.Event()
-            self.job_state_lock[id] = threading.Lock()
+            self.job_state_start[id] = threading.Event()
+            self.job_state_end[id] = threading.Event()
             self.job_subscribers[id] = set()
 
     def _set_progress(self, job_id: PrintJobId, progress: PrintJobStateDescription):
@@ -278,12 +279,12 @@ class PrintWorker:
         with database.connect() as connection:
             stmt = (
                 select(models.PrintJobs)
-                .where(models.PrintJobs.job_state.not_in([models.PrintJobState.ABORTED, models.PrintJobState.CANCELLED, models.PrintJobState.FINISHED]))
+                .where(models.PrintJobs.job_state.not_in([PrintJobState.ABORTED, PrintJobState.CANCELLED, PrintJobState.FINISHED]))
             )
             open_jobs = connection.execute(stmt).mappings().all()
             stmt = (
                 update(models.PrintJobs)
-                .values(job_state=models.PrintJobState.UNKNOWN)
+                .values(job_state=PrintJobState.UNKNOWN)
                 .where(models.PrintJobs.print_job_id.in_([job.id for job in open_jobs]))
             )
             connection.execute(stmt)
@@ -300,8 +301,8 @@ class PrintWorker:
     def _recover_unknown_job(self, job: models.PrintJobs, print_handler: PrinterConnection):
         if job.print_job_data is None or (
             self._update_job_state(job.print_job_id, job.printer_id, int(job.print_job_data))
-        ) == models.PrintJobState.UNKNOWN:
-            update_print_job_state(job.print_job_id, models.PrintJobState.ABORTED, job.print_job_data)
+        ) == PrintJobState.UNKNOWN:
+            update_print_job_state(job.print_job_id, PrintJobState.ABORTED, job.print_job_data)
         else:
             self.job_mapping[job.print_job_id] = int(job.print_job_data)
             self.job_subscribers[job.print_job_id] = set()
@@ -327,7 +328,7 @@ class PrintWorker:
                     job, TimeoutError("print job could not be started"))
                 with self._lock:
                     self.job_results[job.id] = error
-                    self.job_progress[job.id] = PrintJobStateDescription(state=models.PrintJobState.ABORTED)
+                    self.job_progress[job.id] = PrintJobStateDescription(state=PrintJobState.ABORTED)
                 self._finish(job.id)
                 return job.id
             started.wait()                          # it's running, just slow
@@ -397,14 +398,14 @@ class PrintWorker:
                 )
                 with self._lock:
                     self.job_results[job.id] = mapped_id
-                self._set_progress(job.id, PrintJobStateDescription(state=models.PrintJobState.ABORTED))
+                self._set_progress(job.id, PrintJobStateDescription(state=PrintJobState.ABORTED))
                 # TODO: Handle remaining stuff
                 return
 
             with self._lock:
                 self.job_mapping[job.id] = mapped_id
             self._poll_job_state(job.id, job.printer_id, cfg.printing.printer_connection)
-            if (state := self.job_progress[job.id]).state in [models.PrintJobState.CANCELLED, models.PrintJobState.ABORTED]:
+            if (state := self.job_progress[job.id]).state in [PrintJobState.CANCELLED, PrintJobState.ABORTED]:
                 msg = Exception(f"Print job was cancelled or aborted. Last reason: {state.reason}; {state.message}")
                 result, _ = recover_from_printing_error_after_submission(job, msg, undo_transactions)
             else:
@@ -418,9 +419,9 @@ class PrintWorker:
                 try:
                     error, _ = recover_from_printing_error_after_submission(job, e)
                     self.job_results[job.id] = error
-                    update_print_job_state(job.id, models.PrintJobState.ABORTED)
+                    update_print_job_state(job.id, PrintJobState.ABORTED)
                 finally:
-                    self._set_progress(job.id, PrintJobStateDescription(state=models.PrintJobState.ABORTED))
+                    self._set_progress(job.id, PrintJobStateDescription(state=PrintJobState.ABORTED))
         finally:
             if (started := self.job_mutex.get(job.id)) is not None:
                 started.set()
@@ -440,7 +441,7 @@ class PrintWorker:
             # wait for the cancel signal to be set
             # this ensures that any intervened state will not be overridden by an unlucky timing with _update_job_state
             start.set()
-            if end.wait(max(0, self.job_polling_time - duration)):
+            if end.wait(max(0, self.job_polling_time - duration)) or self.is_shutdown:
                 break
             else:
                 start.clear()
@@ -466,7 +467,7 @@ class PrintWorker:
             return False
         if not cfg.printing.printer_connection.cancel_print(job.printer_id, self.job_mapping[id]):
             return False
-        self.job_progress[id].state = models.PrintJobState.CANCELLED
+        self.job_progress[id].state = PrintJobState.CANCELLED
         self.job_state_end[id].set()
         return True
 
@@ -477,7 +478,7 @@ class PrintWorker:
             return GeneralError("PRINT_JOB_ALREADY_FINISHED")
         self.job_state_start[id].wait()
         self.job_results[id] = self.jobs[id].rollback_info.done_transactions
-        self.job_progress[id].state = models.PrintJobState.FINISHED
+        self.job_progress[id].state = PrintJobState.FINISHED
         self.job_state_end[id].set()
         return
 

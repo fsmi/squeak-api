@@ -19,7 +19,7 @@ def pid() -> int:
     return os.getppid() if multiprocessing.parent_process() else os.getpid()
 
 hash_suffix = hashlib.sha1(str(Path(__file__).resolve()).encode()).hexdigest()[:8]
-RUNTIME_DIR = Path(os.environ.get("SQUEAK_MANAGEMENT_SERVICE_DIR") or tempfile.gettempdir() / f"squeak-{os.getuid()}-{hash_suffix}")
+RUNTIME_DIR = Path(os.environ.get("SQUEAK_MANAGEMENT_SERVICE_DIR") or tempfile.gettempdir()) / f"squeak-{os.getuid()}-{hash_suffix}"
 SOCKET_PATH = RUNTIME_DIR / "management-service.sock"
 AUTH_KEY_PATH = RUNTIME_DIR / "authkey"
 LOCK_PATH = RUNTIME_DIR / "management-service.lock"
@@ -76,8 +76,12 @@ def _spawn(config_file: str) -> None:
     logging.info("starting squeak management process")
     subprocess.Popen(
         [sys.executable, "-m", MANAGEMENT_MODULE, "--watch-pid", str(pid()), "--config-file", str(config_file)],
+        cwd=str(Path(__file__).resolve().parents[2]),
         start_new_session=True,
-        stdin=subprocess.DEVNULL
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True
     )
 
 def connect(config_file: str = "config.cfg", timeout: float = 5.0) -> Connection:

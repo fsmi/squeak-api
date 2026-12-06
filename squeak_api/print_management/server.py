@@ -24,7 +24,9 @@ class SqueakPrintManagementService:
             max_workers=max_workers,
             job_polling_time=job_polling_time
         )
-        pass
+
+    def _shutdown(self, wait=False):
+        self.printing._shutdown(wait)
 
     def ping(self) -> int:
         return os.getpid()
@@ -56,8 +58,8 @@ class SqueakPrintManagementService:
         return self.printing.print_sync(job, username)
     def get_print_job_state(self, job_id: PrintJobId) -> PrintJobStateDescription | InvalidIdError:
         return self.printing.get_state(job_id)
-    def get_result(self, job_id: PrintJobId, timeout: float = 0.) -> List[Transaction] | InvalidIdError | TransactionAbortedError | GeneralError:
-        return self.printing.retrieve_job_result(job_id, timeout)
+    def get_result(self, job_id: PrintJobId,) -> List[Transaction] | InvalidIdError | TransactionAbortedError | GeneralError:
+        return self.printing.retrieve_job_result(job_id)
     def cancel_print_job(self, job_id: PrintJobId) -> bool | InvalidIdError:
         return self.printing.cancel_job(job_id)
     def mark_as_finished(self, job_id: PrintJobId) -> None | InvalidIdError:

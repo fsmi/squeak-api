@@ -21,13 +21,13 @@ from squeak_api.error import DataKind
 from squeak_api.frontpage import FrontpageGenerator
 from squeak_api.permission import Permission
 from squeak_api.printing.simple import DoNothingPrinter
-from squeak_api.printing.job import PrintJobWorker
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
                                 UploadId, PreparedUndoTransactionId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
+from tests.utils.print_management import MockPrintManagementClient
 
 from .schematest import schema
 from .test_db import (create_deposit, create_document, create_examiner,
@@ -63,12 +63,12 @@ _all_permissions = [p for p in Permission.__members__.values()]
 long_string = "".join(["x" for x in range(0, 1000)])
 
 @pytest.fixture
-async def print_worker():
-    async with PrintJobWorker() as worker:
-        yield worker
+async def print_management():
+    async with MockPrintManagementClient() as print_management:
+        yield print_management
 
-def _context(print_worker):
-    return context_with_permissions(_all_permissions, User("user", "Name"), print_worker)
+def _context(print_management):
+    return context_with_permissions(_all_permissions, User("user", "Name"), print_management)
 
 
 def _restrict(
@@ -263,7 +263,7 @@ class RewardTestPolicy(NoRewards):
         return Money(Decimal(2))
 
 
-async def undo_query(transaction_id, worker: Optional[PrintJobWorker] = None):
+async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None):
     query = f"""
         mutation {{
             undoTransaction(transactionId: "{transaction_id}") {{
@@ -281,10 +281,10 @@ async def undo_query(transaction_id, worker: Optional[PrintJobWorker] = None):
         }}
     """
 
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 
@@ -300,7 +300,7 @@ async def print_query(
     returned_deposits: List[Tuple[DepositId, UploadId]] = [],
     rewards: List[UploadId] = [],
     print_frontpage: bool = True,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     document_str = ", ".join(f'"{doc}"' for doc in documents)
     deposit_str = ", ".join(
@@ -372,17 +372,17 @@ async def print_query(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 async def finalize_prepared_undo_transactions(
     transaction_ids: List[PreparedUndoTransactionId],
     payment_method_id: Optional[PaymentMethodId] = None,
     print_job_id: Optional[PrintJobId] = None,
-    print_worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
     payment_method_str = f"""paymentMethodId: "{payment_method_id},""" if payment_method_id is not None else ""
@@ -450,10 +450,10 @@ async def finalize_prepared_undo_transactions(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 class FrontpageGeneratorMock(FrontpageGenerator):
@@ -879,7 +879,7 @@ async def test_undo_printing():
 
 async def prepare_documents_query(
     documents: List[DocumentId],
-    worker: Optional[PrintJobWorker] = None
+    print_management: Optional[MockPrintManagementClient] = None
 ):
     document_str = ", ".join(f'"{doc}"' for doc in documents)
     query = f"""
@@ -901,10 +901,10 @@ async def prepare_documents_query(
             }}
         }}
     """
-    worker = print_worker or PrintJobWorker()
-    result = await schema.execute(query, context_value=_context(worker))
-    if print_worker is None:
-        worker.shutdown()
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
     return result
 
 

@@ -41,11 +41,13 @@ if cfg.files.xsendfile:
         xsendfile_route(PREVIEW),
     ]
 
+management_pid = None
 @asynccontextmanager
 async def lifespan(app: Starlette):
-    worker = PrintManagementClient()
-    await asyncio.to_thread(worker.ping)
-    app.state.print_worker = worker
+    global management_pid
+    print_management = PrintManagementClient()
+    management_pid = await asyncio.to_thread(print_management.ping)
+    app.state.print_management = print_management
     yield
 
 

@@ -829,7 +829,6 @@ async def print_documents(
                 context.actor
             ) as (print_job, _invoice):
                 invoice = _invoice
-                
                 if involves_printing:
                     handler = cfg.files.file_handler
                     # check that documents are valid and have associated files
@@ -985,7 +984,7 @@ async def print_documents(
                     done_transactions.append(donation_transaction)
 
                 print_job.rollback_info = FailedPrintRollbackInfo(
-                    context.actor,
+                    context.actor.user.username if context.actor.user is not None else None,
                     done_transactions,
                     payment_method_id,
                     accounting_position_id
@@ -1040,7 +1039,11 @@ def finalize_print_documents_job(
     context: GQLContext,
     print_job_id: PrintJobId
 ) -> List[Transaction] | InvalidIdError | GeneralError | TransactionAbortedError:
-    r = context.print_management.get_result(print_job_id)
+    try:
+        r = context.print_management.get_result(print_job_id)
+    except Exception as e:
+        print(e)
+        raise e
     return r
 
 @possible_errors(
