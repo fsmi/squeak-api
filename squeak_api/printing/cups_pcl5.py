@@ -26,7 +26,7 @@ from squeak_api.scalars import DocumentId, PrinterId
 from squeak_api.utils.general import bool_from_str
 
 from . import PrinterConnection, PrintJobStateDescription,  _printer_id_to_data
-from .job import PrintJobState
+from . import PrintJobState
 
 CACHED_FILE = "-cached.pcl"
 
@@ -110,7 +110,17 @@ class CupsPCL5(PrinterConnection):
         self.duplex = bool_from_str(config["duplex"], "printing", "duplex")
         self.options_prefix_frontpage = config["options-prefix-frontpage"]
         self.options_prefix_documents = config["options-prefix-documents"]
+        self.username = config["username"]
+        self.password = config["password"]
         self.logger = logging.getLogger("CupsPCL5")
+
+        def password_callback(prompt, conn, method, resource):
+            logging.info(f"CUPS authentication requestesd: {prompt}")
+            return self.password
+
+        if self.username is not None and self.username == "":
+            cups.setUser(self.username)
+            cups.setPasswordCB2(password_callback)
 
     def _check_data(self, id: PrinterId, data: Dict[str, str]) -> None:
         if "cups_name" not in data:
