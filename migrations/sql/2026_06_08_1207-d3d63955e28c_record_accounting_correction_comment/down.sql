@@ -1,5 +1,6 @@
 -- DOWNGRADE SQL for 2026_06_08_1207-d3d63955e28c_record_accounting_correction_comment
 
+DROP VIEW transactions_net_val;
 ALTER TABLE transactions DROP COLUMN comment;
 CREATE OR REPLACE VIEW transactions_net_val AS
     SELECT get_net_value(value, taxes) AS net_value,

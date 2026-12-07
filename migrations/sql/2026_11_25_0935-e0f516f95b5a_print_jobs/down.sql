@@ -4,6 +4,7 @@ DROP VIEW unhandled_failed_print_jobs;
 DROP TABLE print_jobs_undo_transactions;
 DROP FUNCTION finalize_prepared_undo_transaction;
 DROP TABLE prepared_undo_transactions;
+DROP TABLE print_job_documents;
 DROP TABLE print_job_transactions;
 DROP TABLE print_jobs;
-DROP TABLE print_job_state;
+DROP TYPE print_job_state;

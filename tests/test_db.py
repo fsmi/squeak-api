@@ -33,22 +33,9 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
     """Creates a database with the specified name and initializes it."""
     connection_string = cfg.database.url
     database.initialize_connection(connection_string=connection_string)
-    with database._engine.connect() as conn:
-        # CREATE DATABASE is not allowed within a transaction,
-        # thus we need to end the transaction
-        conn.execute(text("COMMIT;"))
-        # sqlalchemy parameterized query does not work here,
-        # because it adds ' around the database name
-        conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
-        conn.execute(text(
-            f"CREATE DATABASE {dbname} ENCODING='UTF-8' TEMPLATE template0;"
-        ))
-    database.close()
-
-    database.initialize_connection(connection_string=connection_string, dbname=dbname)    
-    
     alembic_cfg = Config("alembic.ini")
     alembic_cfg.attributes["connection"] = database._engine
+    command.downgrade(alembic_cfg, "base")
     command.upgrade(alembic_cfg, "heads")
     print(f"Connection: {database._engine}")
     with database._engine.connect() as conn:
