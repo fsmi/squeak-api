@@ -110,8 +110,8 @@ class CupsPCL5(PrinterConnection):
         self.duplex = bool_from_str(config["duplex"], "printing", "duplex")
         self.options_prefix_frontpage = config["options-prefix-frontpage"]
         self.options_prefix_documents = config["options-prefix-documents"]
-        self.username = config["username"]
-        self.password = config["password"]
+        self.username = config.get(["username"], None)
+        self.password = config.get(["password"], None)
         self.logger = logging.getLogger("CupsPCL5")
 
         def password_callback(prompt, conn, method, resource):

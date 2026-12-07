@@ -28,18 +28,43 @@ def random_db_name(length: int = 16) -> str:
     return str(uuid.uuid4()).replace('-', '')[:length]
 
 from squeak_api import cfg
+from sqlalchemy import text
 
 def initialize_test_db(dbname: str, initialize_schema: bool = True):
-    """Creates a database with the specified name and initializes it."""
+    """Creates a database if it doesn't exist and initializes it."""
     connection_string = cfg.database.url
     database.initialize_connection(connection_string=connection_string)
+
+    with database._engine.connect() as conn:
+        # CREATE DATABASE is not allowed within a transaction
+        conn.execute(text("COMMIT"))
+
+        # avoid dropping an already existing db as another process may access it currently
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :dbname"),
+            {"dbname": dbname},
+        ).scalar()
+
+        if not exists:
+            # Database creation must run outside a transaction
+            conn.execute(text(
+                f"CREATE DATABASE {dbname} ENCODING='UTF-8' TEMPLATE template0"
+            ))
+
+    database.close()
+    database.initialize_connection(
+        connection_string=connection_string,
+        dbname=dbname,
+    )
+
     alembic_cfg = Config("alembic.ini")
     alembic_cfg.attributes["connection"] = database._engine
-    command.downgrade(alembic_cfg, "base")
+
     command.upgrade(alembic_cfg, "heads")
-    print(f"Connection: {database._engine}")
+
     with database._engine.connect() as conn:
         conn.commit()
+
     if initialize_schema:
         database.initialize_schema()
 
