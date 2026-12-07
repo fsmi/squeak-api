@@ -24,6 +24,7 @@ class PrintInvoiceManager:
 
     def __init__(self):
         self.invoices = {}
+        self.TTL = cfg.accounting.invoice_ttl
 
     def _ensure_invoice_valid(self, id: PrintJobId):
         if (item := self.invoices.get(id, None)) is None:

@@ -594,6 +594,7 @@ class RewardsConfig:
 class AccountingConfig:
     reduced_tax: Decimal
     full_tax: Decimal
+    invoice_ttl: int
     deposit_confiscation_threshold: int
     cash_register: AbstractCashRegisterProvider
 
@@ -604,11 +605,13 @@ class AccountingConfig:
         full_tax: Decimal,
         deposit_confiscation_threshold: int,
         cash_register: AbstractCashRegisterProvider,
+        invoice_ttl: int
     ):
         self.reduced_tax = reduced_tax
         self.full_tax = full_tax
         self.deposit_confiscation_threshold = deposit_confiscation_threshold
         self.cash_register = cash_register
+        self.invoice_ttl = invoice_ttl
 
     @classmethod
     def _parse(cls, cfg: ConfigParser) -> AccountingConfig:
@@ -624,6 +627,7 @@ class AccountingConfig:
                 s["deposit-confiscation-threshold"]
             ),
             cash_register=cash_register,
+            invoice_ttl=int(s["invoice-ttl"])
         )
 
 
