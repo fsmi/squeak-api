@@ -31,7 +31,7 @@ from squeak_api.database import (accounting_position_payment_method,
 from squeak_api.document import Lecture
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError, PaymentMethodNegativePriceError,
                               PriceError, StringTooLargeError, UserError, TransactionAbortedError, ExplicitError,
-                              map_error, possible_errors)
+                              RevertInvoicePrintJobError, map_error, possible_errors)
 from squeak_api.files.pdf import reverse_pages
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
 from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
@@ -47,6 +47,7 @@ from .common import check_id_list_is_valid, delete_by_id
 from squeak_api.print_management import FailedPrintRollbackInfo
 
 transaction_errors = (GeneralError,)
+undo_transaction_errors = (RevertInvoicePrintJobError, GeneralError)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
@@ -425,18 +426,35 @@ def _payout_reward_impl(
         "UNDO_TRANSACTION_FAILED",
         "CASH_REGISTER_UNAVAILABLE",
         "CASH_REGISTER_FAIL",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
+        "REVERT_INVOICE_PREFERRED"
     ]
 )
 def undo_transaction(
-    context: GQLContext, transaction_id: TransactionId
-) -> Transaction | GeneralError:
+    context: GQLContext, transaction_id: TransactionId, force_undo: bool = False
+) -> Transaction | RevertInvoicePrintJobError | GeneralError:
     with database.connect() as connection:
         invoice = None
+        print_job_id = None
         try:
+            if (user := context.actor.user) is not None:
+                stmt = (
+                    select(models.PrintJobs.print_job_id)
+                    .select_from(models.PrintJobs)
+                    .join(models.PrintJobs.transaction)
+                    .where(models.Transactions.public_id==transaction_id)
+                    .where(models.PrintJobs.username==user.username)
+                )
+                id = connection.execute(stmt).scalar_one_or_none()
+                print_job_id = id
+                if not force_undo and id is not None and context.print_management.has_invoice(id):
+                    return RevertInvoicePrintJobError(id)
+            
             stmt = (
                 select(
                     transactions.c.accounting_position_id,
                     transactions.c.payment_method_id,
+                    transactions.c.value
                 )
                 .select_from(transactions)
                 .where(transactions.c.public_id == transaction_id)
@@ -444,6 +462,8 @@ def undo_transaction(
             row = connection.execute(stmt).one_or_none()
             if row is None:
                 raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+            if row.value < 0:
+                _check_payment_method_can_payout(connection, row.payment_method_id)
             invoice = cfg.accounting.cash_register.create_invoice(
                 row.accounting_position_id, row.payment_method_id
             )
@@ -453,9 +473,12 @@ def undo_transaction(
 
             invoice.commit()
             connection.commit()
+            if print_job_id is not None:
+                context.print_management.invalidate_invoice(print_job_id)
             return result
 
         except Exception as e:
+            print(e)
             if invoice is not None:
                 invoice.revert()
             connection.rollback()

@@ -101,7 +101,7 @@ CREATE TABLE print_jobs_undo_transactions (
 );
 
 CREATE VIEW unhandled_failed_print_jobs AS 
-    SELECT print_jobs.* 
+    SELECT DISTINCT ON (print_jobs.print_job_id) print_jobs.* 
     FROM print_jobs
     INNER JOIN print_jobs_undo_transactions USING(print_job_id)
     INNER JOIN prepared_undo_transactions ut USING(prepared_undo_transaction_id)

@@ -179,6 +179,10 @@ TransactionResult: Any = Annotated[
     Union[Transaction, *transactions.transaction_errors],
     strawberry.union("TransactionResult"),
 ]
+UndoTransactionResult: Any = Annotated[
+    Union[Transaction, *transactions.undo_transaction_errors],
+    strawberry.union("UndoTransactionResult"),
+]
 CreateDepositResult: Any = Annotated[
     Union[Transaction, *transactions.create_deposit_errors],
     strawberry.union("CreateDepositResult"),
@@ -817,8 +821,8 @@ class Mutation:
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
                   impl=transactions.undo_transaction)
     def undo_transaction(
-        self, info: Info[GQLContext, Any], transaction_id: TransactionId
-    ) -> TransactionResult:
+        self, info: Info[GQLContext, Any], transaction_id: TransactionId, force: bool = False
+    ) -> UndoTransactionResult:
         """
         Undo the transaction with the specified id.
 
@@ -833,9 +837,14 @@ class Mutation:
         undoing fails because the data to restore the previous state is no
         longer available (e.g. the associated upload was deleted).
 
+        If there is a failed print job associated with the transaction to be undone and the current user,
+        of which the invoice is still available for the api and if `force` is not true, then this
+        mutation will return an error as most likely the whole invoice should be reverted (as the print process failed).
+        Setting `force` to true will override this behavior and will prevent a revert of the associated invoice if applicable.
+
         Returns the new transaction or an according error.
         """
-        return transactions.undo_transaction(info.context, transaction_id)
+        return transactions.undo_transaction(info.context, transaction_id, force_undo=force)
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
                   impl=transactions.record_donation)
@@ -1113,8 +1122,8 @@ class Mutation:
         print_job_id: PrintJobId
     ) -> FinalizePrintJobResult:
         """
-        Attempt to cancel a print job currently present.
-        The return will indicate whether the job was successfully cancelled or not.
+        Retrieve the result of the print job.
+        For every print job submitted, this endpoint must be called sometime in the future.
         
         Note: As in general with print jobs, the client is required to query the result of the print job successfully.
         Otherwise the user may be prohipited from creating another print job.
@@ -1132,8 +1141,9 @@ class Mutation:
         print_job_id: PrintJobId
     ) -> MarkPrintJobFinishedResult:
         """
-        Attempt to cancel a print job currently present.
-        The return will indicate whether the job was successfully cancelled or not.
+        Marks the given print job as finished.
+        The return will indicate whether the job was successfully marked as finished.
+        This is intended to finish a print job only iff for some reason the server is incapable of getting the correct state by itself.
         
         Note: As in general with print jobs, the client is required to query the result of the print job successfully.
         Otherwise the user may be prohipited from creating another print job.

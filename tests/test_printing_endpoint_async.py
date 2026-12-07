@@ -265,16 +265,21 @@ class RewardTestPolicy(NoRewards):
     def reward_value(self, upload_id):
         return Money(Decimal(2))
 
-async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None):
+async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None, force: bool = False):
     query = f"""
         mutation {{
-            undoTransaction(transactionId: "{transaction_id}") {{
+            undoTransaction(transactionId: "{transaction_id}", force: {str(force).lower()}) {{
                 ... on Transaction {{
                     id
                     value
                     transactionType
                     timestamp
                     associatedTag
+                }}
+                ... on RevertInvoicePrintJobError {{
+                    errorCode
+                    msg
+                    printJobId
                 }}
                 ... on Error {{
                     errorCode
@@ -404,6 +409,7 @@ async def finalize_print_job(
                     errorMessage
                     abortedTransactions {{
                         id
+                        value
                     }}
                     undoTransactions {{
                         id
@@ -1149,4 +1155,84 @@ async def test_own_print_jobs(print_management: MockPrintManagementClient, timeo
         own_open_prints = response.data['ownOpenPrintJobs']
         assert len(own_open_prints) == 1
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+        print_management._shutdown(True)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timeout", [0, 0.5])
+async def test_no_invoice_after_partial_undo(print_management: MockPrintManagementClient, timeout):
+    printer = DoNothingPrinter({}, timeout=timeout)
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.reverse_frontpage_orientation": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+        "rewards.reward_policy": RewardTestPolicy(None),
+    }), setup_tmpdir(), database.connect() as connection:
+
+        current_state = None
+        async def job_state_listener(id):
+            nonlocal current_state
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
+                current_state = state
+
+        response = await print_query(
+            [DOCUMENT_0], [[LECTURE_0]], Money(Decimal("5.1")), print_frontpage=False, print_management=print_management
+        )
+        result = response.data["submitPrintDocumentsJob"]['id']
+        assert result is not None
+
+        assert len(get_prepared_undo_statements(connection)) == 2
+        assert len(unhandled_failed_print_jobs(connection)) == 0
+
+        id = uuid.UUID(result)
+        time.sleep(print_management.printing.job_polling_time/2)
+        task = asyncio.create_task(job_state_listener(id))
+
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
+            await asyncio.sleep(0.1)
+        assert current_state.data['printJobState']['state'] == "PROCESSING"
+
+        printer.advance_print(print_management.printing.job_mapping[id], "aborted")
+        while current_state.data['printJobState']['state'] == "PROCESSING":
+            await asyncio.sleep(0.1)
+        assert print_management.printing.job_progress[id].state.to_db_str() == "aborted"
+        assert current_state.data['printJobState']['state'] == "ABORTED"
+
+        assert len(get_prepared_undo_statements(connection)) == 2
+        assert len(unhandled_failed_print_jobs(connection)) == 1
+
+        current_state = None
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+        assert len(connection.execute(select(models.t_unhandled_failed_print_jobs)).all()) == 1
+
+        assert len(get_prepared_undo_statements(connection)) == 2
+        assert len(unhandled_failed_print_jobs(connection)) == 1
+
+        response = await finalize_print_job(id, print_management=print_management)
+        assert response.data is not None
+        assert response.errors is None
+        error = response.data['finalizePrintDocumentsJob']
+        assert len(error["undoTransactions"]) == 2 and len(error["abortedTransactions"]) == 2
+        transaction = error["abortedTransactions"][0]
+        assert transaction['value'] == Money(Decimal("0.1")).serialize()
+
+        response = await undo_query(transaction["id"], print_management=print_management)
+        assert response.data is not None
+        assert response.errors is None
+        assert response.data["undoTransaction"]["errorCode"] == "REVERT_INVOICE_PREFERRED"
+        assert response.data["undoTransaction"]["printJobId"] == str(id)
+        assert print_management.has_invoice(id)
+
+        response = await undo_query(transaction["id"], force=True, print_management=print_management)
+        assert response.data is not None
+        assert response.errors is None
+        
+        assert response.data["undoTransaction"]["value"] == Money(Decimal("-0.1")).serialize()
+        assert not print_management.has_invoice(id)
+        
         print_management._shutdown(True)

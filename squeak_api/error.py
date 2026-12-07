@@ -220,6 +220,14 @@ class MetadataError(Error):
         self.key = key
         self.expected_type = expected_type
 
+@gql_type
+class RevertInvoicePrintJobError(Error):
+    print_job_id: UUID = gql_field("""The id of the print job.""")
+
+    def __init__(self, print_job_id: UUID):
+        super().__init__("REVERT_INVOICE_PREFERRED")
+        self.print_job_id = print_job_id
+
 @gql_enum
 class DataKind(Enum):
     """Different kinds of data that can be referenced in the API."""
@@ -605,6 +613,12 @@ define_error(
     MetadataError,
     "The provided metadata value is too large (likely because of an included "
     "string).",
+)
+define_error(
+    "REVERT_INVOICE_PREFERRED",
+    RevertInvoicePrintJobError,
+    "There is a failed print job containing this transaction which potentially could be reverted."
+    "",
 )
 
 
