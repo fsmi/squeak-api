@@ -161,6 +161,7 @@ class CupsPCL5(PrinterConnection):
         tag: str,
         frontpage_file: Optional[IO[bytes]],
         documents: List[DocumentId],
+        num_pages: int,
     ) -> int:
         data = _printer_id_to_data(id)
         self._check_data(id, data)
@@ -199,7 +200,7 @@ class CupsPCL5(PrinterConnection):
             conn.writeRequestData(footer, len(footer))
 
         conn = cups.Connection()
-        job_id = conn.createJob(printer, title=tag, options={})
+        job_id = conn.createJob(printer, title=f"{tag}[{num_pages} Seiten]", options={})
         conn.startDocument(
             printer,
             job_id,

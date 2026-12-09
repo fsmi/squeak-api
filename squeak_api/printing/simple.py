@@ -75,6 +75,7 @@ class DoNothingPrinter(PrinterConnection):
         tag: str,
         frontpage_file: Optional[IO[bytes]],
         documents: List[DocumentId],
+        num_pages: int,
     ) -> None:
         time.sleep(self.timeout)
         for d in documents:

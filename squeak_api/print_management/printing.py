@@ -374,11 +374,11 @@ class PrintWorker:
             if job.frontpage:
                 with open(job.frontpage_path, "rb") as frontpage:
                     id = cfg.printing.printer_connection.print_exams(
-                        handler, job.printer_id, job.tag, frontpage, job.document_ids
+                        handler, job.printer_id, job.tag, frontpage, job.document_ids, job.logging_info.num_pages
                     )
             else:
                 id = cfg.printing.printer_connection.print_exams(
-                    handler, job.printer_id, job.tag, None, job.document_ids
+                    handler, job.printer_id, job.tag, None, job.document_ids, job.logging_info.num_pages
                 )
             
             logging.info("Print job sent")

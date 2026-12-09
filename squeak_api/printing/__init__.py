@@ -61,6 +61,7 @@ class PrinterConnection(ABC):
         tag: str,
         frontpage_file: Optional[IO[bytes]],
         documents: List[DocumentId],
+        num_pages: int,
     ) -> Optional[int]:
         """
         Print documents and optionally a frontpage. The frontpage, if present,
