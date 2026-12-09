@@ -123,6 +123,10 @@ AssignUserToExamRequestResult: Any = Annotated[
     Union[ExamRequest, *exam_requests.assign_user_errors],
     strawberry.union("AssignUserToExamRequestResult"),
 ]
+DeleteExamRequestResult: Any = Annotated[
+    Union[ExamRequest, *exam_requests.delete_request_errors],
+    strawberry.union("DeleteExamRequestResult"),
+]
 UploadResult: Any = Annotated[
     Union[DocumentUpload, *uploads.upload_errors],
     strawberry.union("UploadResult"),
@@ -578,6 +582,19 @@ class Mutation:
         Returns the updated exam request or an according error.
         """
         return exam_requests.assign_user_to_exam_request(request_id, username)
+
+    @gql_mutation(perm=Permission.DELETE_DATA,
+                  impl=exam_requests.delete_exam_request)
+    def delete_exam_request(
+        self, request_id: RequestId,
+    ) -> DeleteExamRequestResult:
+        """
+        Deletes the specified exam request. Note that this also deletes any
+        documents associated with this request will also be deleted.
+
+        Returns the deleted exam request or an according error.
+        """
+        return exam_requests.delete_exam_request(request_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)

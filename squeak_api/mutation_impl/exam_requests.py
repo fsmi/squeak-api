@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import select, Null  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
@@ -21,7 +21,8 @@ from squeak_api.order import ExamRequest, RequestState
 from squeak_api.scalars import RequestId, Upload
 from squeak_api.utils.typing import check_upload_type
 
-from .common import cleanup_document, insert_document_with_file
+from .common import cleanup_document, insert_document_with_file, delete_document_impl
+from .core_data import delete_document
 
 # define possible errors
 create_request_errors = (
@@ -29,6 +30,7 @@ create_request_errors = (
 )
 update_request_state_errors = (InvalidIdError,)
 assign_user_errors = (InvalidIdError, GeneralError)
+delete_request_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -117,6 +119,36 @@ def assign_user_to_exam_request(
             invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
             return map_error(
                 e, assign_user_errors, {NoResultFound: invalid_id}
+            )
+
+@possible_errors(error_codes=["INVALID_ID", "INVALID_CREDENTIALS"])
+def delete_exam_request(
+        request_id: RequestId
+) -> ExamRequest | InvalidIdError | GeneralError:
+    with database.connect() as conn:
+        try:
+            stmt = (
+                exam_requests.delete()
+                .where(exam_requests.c.request_id == request_id)
+                .returning(
+                    exam_requests.c.request_id,
+                    exam_requests.c.document_id,
+                    exam_requests.c.state,
+                    exam_requests.c.created,
+                    exam_requests.c.assigned_user
+                )
+            )
+
+            result = conn.execute(stmt).one()
+            delete_document_impl(conn, result.document_id)
+
+            return ExamRequest.from_db(result)
+
+        except Exception as e:
+            conn.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
+            return map_error(
+                e, delete_request_errors, {NoResultFound: invalid_id}
             )
 
 
