@@ -802,7 +802,7 @@ async def test_upload(tag):
 
 def test_exam_request():
     request = ExamRequest(
-        uuid.uuid1(2, 2), RequestState.TODO, datetime.now(), None
+        uuid.uuid1(2, 2), RequestState.TODO, datetime.now(), None, False
     )
     query = """
         {

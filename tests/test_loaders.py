@@ -578,7 +578,7 @@ async def test_gql_query():
         @strawberry.field
         def request(self) -> ExamRequest:
             return ExamRequest(
-                REQUEST_0, RequestState.NEW, datetime.now(), "user1"
+                REQUEST_0, RequestState.NEW, datetime.now(), "user1", False
             )
 
         @strawberry.field
