@@ -764,7 +764,7 @@ async def test_printing_errors():
 
         class InvalidPrinter(DoNothingPrinter):
             def print_exams(
-                self, file_handler, id, tag, frontpage_file, exam_files
+                self, file_handler, id, tag, frontpage_file, exam_files, num_pages
             ) -> None:
                 raise RuntimeError("Some critical error happened")
 

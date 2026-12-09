@@ -60,6 +60,7 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
     alembic_cfg = Config("alembic.ini")
     alembic_cfg.attributes["connection"] = database._engine
 
+    command.downgrade(alembic_cfg, "base")
     command.upgrade(alembic_cfg, "heads")
 
     with database._engine.connect() as conn:
@@ -74,21 +75,23 @@ def drop_test_db(dbname: str):
     database.initialize_connection(connection_string=connection_string)
     with database._engine.connect() as conn:
         conn.execute(text("COMMIT"))
-        conn.execute(text(f"DROP DATABASE IF EXISTS {dbname};"))
+        conn.execute(text(f"DROP DATABASE IF EXISTS \"{dbname}\";"))
 
 
 def setup_db(
     cls=None, 
     *, 
     dbname: Optional[str] = None, 
-    initialize_schema=True
+    initialize_schema=True,
+    random: bool = True,
+    drop: bool = True
 ):
     """
     A decorator that adds setup/finalization of a test database
     at the start/end of the decorated function.
     """
 
-    dbname = str(dbname or '') + random_db_name()
+    dbname = str(dbname or '') + (random_db_name() if random else "")
 
     def finalize():
         drop_test_db(dbname)
@@ -97,7 +100,8 @@ def setup_db(
         def with_database_setup(request: pytest.FixtureRequest):
             initialize_test_db(dbname, initialize_schema)
             cls()
-            request.addfinalizer(finalize)
+            if drop:
+                request.addfinalizer(finalize)
 
         return with_database_setup
 

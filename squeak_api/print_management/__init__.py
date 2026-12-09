@@ -63,8 +63,6 @@ class PrintJobDefinition:
     document_ids: List[DocumentId]
     tag: str
     frontpage: bool = False
-    _do_sync: Callable[[],TransactionAbortedError | None]
-    _submit: Callable[[],None]
     logging_info: PrintJobLoggingInfo
     rollback_info: FailedPrintRollbackInfo
 
@@ -72,8 +70,6 @@ class PrintJobDefinition:
         self, 
         id: PrintJobId,
         output_path: Path,
-        _do_sync: Callable[[PrintJobDefinition],TransactionAbortedError | None],
-        _submit: Callable[[PrintJobDefinition],None]
     ):
         self.id = id
         self.output_path = output_path
@@ -81,15 +77,7 @@ class PrintJobDefinition:
             self.frontpage_path = output_path
         else:
             self.frontpage_path = output_path / "frontpage"
-        self._do_sync = lambda: _do_sync(self)
-        self._submit = lambda : _submit(self)
         self.logging_info = PrintJobLoggingInfo(None, None, [], None)
-
-    def do_sync(self) -> TransactionAbortedError | None:
-        return self._do_sync()
-
-    def submit(self) -> None:
-        return self._submit()
 
     def set_frontpage(
         self,

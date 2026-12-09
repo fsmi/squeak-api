@@ -341,7 +341,6 @@ class PrintWorker:
         return result if isinstance(result, TransactionAbortedError) else None
 
     def _execute_print(self, job: PrintJobDefinition, sync: bool = True) -> Tuple[TransactionAbortedError | Optional[int], models.PreparedUndoTransactions]:
-                # generate the puts to be able to recover from ongoing prints in case of a server crash
         with database.connect() as connection:
             payment_method_id = _get_undo_payment_method(connection, job.rollback_info.payment_method_id)
             prepared_undo_transactions = _generate_prepare_undo_statements(connection, job, payment_method_id)
@@ -384,6 +383,7 @@ class PrintWorker:
             logging.info("Print job sent")
             return id, prepared_undo_transactions
         except Exception as e:
+            logging.error(f"received during printing: {e}")
             return recover_from_printing_error_after_submission(job, e, prepared_undo_transactions)
             
     def _handle_print_job(self, job: PrintJobDefinition, username: str):

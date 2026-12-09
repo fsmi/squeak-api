@@ -1,6 +1,6 @@
 import pickle, select
 import socket
-from typing import Optional, List, AsyncGenerator, Tuple
+from typing import Optional, List, AsyncGenerator, Tuple, Callable, Any
 from contextlib import asynccontextmanager
 import asyncio
 from pathlib import Path
@@ -25,6 +25,11 @@ class Subscription:
     sock: socket.socket
     closed: bool
     _eof: bool
+
+    def __reduce__(self):
+        raise TypeError(
+            "_FdQueue must never be pickled; hand over only .peer via send_handle "
+            "(FdReply(sock=q.peer), value must be plain data)")
 
     def __init__(self, sock):
         self.sock = sock
@@ -87,8 +92,8 @@ class InvoiceProxy(Invoice):
 
 
 class PrintManagementClient:
-    def __init__(self):
-        self._rpc = RpcClient(connect, _IDEMPOTENT)
+    def __init__(self, config: Optional[str] = None):
+        self._rpc = RpcClient(lambda: connect(config), _IDEMPOTENT)
 
     def _call(self, method, *args, **kwargs):
         return self._rpc.call(method, *args, **kwargs)
@@ -133,8 +138,8 @@ class PrintManagementClient:
     def mark_as_finished(self, job_id: PrintJobId) -> None | InvalidIdError:
         return self._call("mark_as_finished", job_id)   
     def _subscribe(self, job_id: PrintJobId) -> Subscription:
-        fd = self._call("subscribe", job_id)
-        return Subscription(socket.socket(fileno=fd.sock.fileno()))
+        sock = self._call("subscribe", job_id)
+        return Subscription(sock)
 
     @asynccontextmanager
     async def job(
@@ -142,7 +147,13 @@ class PrintManagementClient:
         accounting_position_id: AccountingPositionId, 
         payment_method_id: PaymentMethodId,
         actor: Actor
-    ) -> AsyncGenerator[Tuple[PrintJobDefinition, InvoiceProxy], None, None]:
+    ) -> AsyncGenerator[
+            Tuple[
+                PrintJobDefinition, 
+                InvoiceProxy,
+                Callable[[],TransactionAbortedError | None],
+                Callable[[],None],
+            ], None, None]:
         if actor.user and actor.user.username is not None:
             await asyncio.to_thread(self.check_can_print, actor.user.username)
         tempdir = tempfile.mkdtemp(prefix="squeak_print")
@@ -163,12 +174,9 @@ class PrintManagementClient:
         job = PrintJobDefinition(
             PrintJobId(uuid4()),
             Path(tempdir),
-            _do_sync=execute_job_sync,
-            _submit=_submit
         )
         await asyncio.to_thread(self.create_invoice, job.id, accounting_position_id, payment_method_id)
-
-        yield job, InvoiceProxy(job.id, self)
+        yield job, InvoiceProxy(job.id, self), lambda j: execute_job_sync(j), lambda j: _submit(j)
         try:
             if submit and not printed:
                 await asyncio.to_thread(self.create_print_job, job, actor.user.username)

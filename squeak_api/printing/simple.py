@@ -54,18 +54,20 @@ class DoNothingPrinter(PrinterConnection):
     finished: set
     aborted_ids: set
     timeout: float
+    id_to_data: bool
 
-    def __init__(self, config: Dict[str, str], timeout=0.):
+    def __init__(self, config: Dict[str, str], timeout=0., id_to_data: bool = True):
         self.next_id = 0
         self.current_ids = set()
         self.finished = set()
         self.aborted_ids = set()
         self.timeout = timeout
+        self.id_to_data = id_to_data
 
     def printer_available(self, id: PrinterId) -> bool:
         """Throws an error if no database entry exists."""
-
-        _printer_id_to_data(id)
+        if self.id_to_data:
+            _printer_id_to_data(id)
         return True
 
     def print_exams(

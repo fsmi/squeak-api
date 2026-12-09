@@ -10,6 +10,7 @@ import logging
 import subprocess
 import sys
 import threading
+from typing import Optional
 
 from multiprocessing.connection import Client, Connection
 
@@ -45,8 +46,7 @@ def authkey() -> bytes:
             pass
         finally:
             tmp.unlink()
-
-        return AUTH_KEY_PATH.read_bytes()
+    return AUTH_KEY_PATH.read_bytes()
 
 def try_lock() -> int | None:
     """Attemps to obtain a file descriptor to the lock file to ensure only one management process exists."""
@@ -55,7 +55,7 @@ def try_lock() -> int | None:
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return fd
-    except BlockingIOError:
+    except BlockingIOError as e:
         os.close(fd)
         return None
 
@@ -84,16 +84,16 @@ def _spawn(config_file: str) -> None:
     )
     threading.Thread(target=p.wait, daemon=True, name="spawn-reaper").start()
 
-def connect(config_file: str = "config.cfg", timeout: float = 5.0) -> Connection:
+def connect(config_file: Optional[str] = None, timeout: float = 5.0) -> Connection:
     key = authkey()
     start = time.monotonic()
     while True:
+        if not service_running():
+            _spawn(config_file or "config.cfg")
         try:
             return Client(str(SOCKET_PATH), family="AF_UNIX", authkey=key)
         except (FileNotFoundError, ConnectionRefusedError):
             pass
-        if not service_running():
-            _spawn(config_file)
         if time.monotonic() - start > timeout:
             raise ManagementUnavailable()
         time.sleep(0.1)

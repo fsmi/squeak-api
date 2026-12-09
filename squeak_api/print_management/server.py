@@ -68,4 +68,4 @@ class SqueakPrintManagementService:
         q = self.printing.subscribe(job_id)
         if isinstance(q, InvalidIdError):
             raise q
-        return FdReply(q, q.peer)
+        return FdReply(None, q.peer)

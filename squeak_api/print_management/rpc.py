@@ -73,6 +73,7 @@ class RpcServer:
                             # the destination pid is unused on unix machines and only exist for windoof
                             send_handle(conn, result.sock.fileno(), 0)
                             result.sock.close()
+                            continue
                         else:
                             reply = ("ok", result)
                     except Exception as e:
@@ -122,7 +123,8 @@ class RpcClient:
 
     def _connect(self) -> RpcConnection:
         conn = getattr(self._tls, "conn", None)
-        if conn is not None and conn.poll():
+        # if conn is not None and conn.poll():
+        if conn is not None:
             self._drop()
             conn = None
         if conn is None:
@@ -166,6 +168,6 @@ class RpcClient:
                 raise value
             elif status == "fd":
                 fd = recv_handle(conn)
-                return value, socket.socket(fileno=fd) 
+                return socket.socket(fileno=fd) 
             return value
         raise ManagementUnavailable(f"{method}: could not call procedure")

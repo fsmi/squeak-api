@@ -1159,7 +1159,6 @@ async def reward_query(
         """
     print_management = print_management or MockPrintManagementClient()
     response = await schema.execute(query, context_value=_context(print_management=print_management))
-    print(response)
     if print_management is None:
         print_management._shutdown()
     if use_print_endpoint:

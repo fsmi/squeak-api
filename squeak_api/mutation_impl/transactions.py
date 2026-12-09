@@ -853,7 +853,7 @@ async def print_documents(
                 accounting_position_id, 
                 payment_method_id,
                 context.actor
-            ) as (print_job, _invoice):
+            ) as (print_job, _invoice, print_sync, submit):
                 invoice = _invoice
                 if involves_printing:
                     handler = cfg.files.file_handler
@@ -958,7 +958,6 @@ async def print_documents(
                         context.actor,
                         tag,
                     )
-
                 # check that the price is correct - we do this after creating
                 # the transactions, so we don't need to precompute the prices
                 # for deposit return/reward
@@ -1020,9 +1019,9 @@ async def print_documents(
                     if not job:
                         # do_sync will either return None on success or an error
                         # on success we return the transactions made as always done
-                        return print_job.do_sync() or TransactionList(done_transactions)
+                        return print_sync(print_job) or TransactionList(done_transactions)
                     else:
-                        print_job.submit()
+                        submit(print_job)
                         # we do not call do_sync -> job will be picked up by worker in background task
                         # return the id for the client to pick it up
                         return print_job.id

@@ -31,3 +31,9 @@ class MockPrintManagementClient(PrintManagementClient):
         # (async helpers like `job`/`updates` are plain methods on ServiceClient;
         # if you want them too, mixin ServiceClient instead of delegating, see note)
         return getattr(self.server, name)
+
+    def _subscribe(self, job_id) -> Subscription:
+        result = self.server.subscribe(job_id)
+        if isinstance(result, InvalidIdError):
+            raise result
+        return Subscription(result.sock)
