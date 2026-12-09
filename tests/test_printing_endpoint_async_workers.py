@@ -745,4 +745,67 @@ async def test_two_workers_submit_observe_finish(timeout):
         assert worker_a.has_invoice(id) is not None
         assert worker_b.has_invoice(id) is not None
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timeout", [0, 0.5])
+async def test_workers_correct_error_after_failed_job_submit(timeout):
+    printer = DoNothingPrinter({}, timeout=timeout, id_to_data=False)
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.reverse_frontpage_orientation": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+        "rewards.reward_policy": RewardTestPolicy(None),
+    }), setup_tmpdir(), database.connect() as con:
+
+        print_management = MockPrintManagementClient(job_polling_time=0.5)
+
+        current_state = None
+        async def job_state_listener(id):
+            nonlocal current_state
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
+                current_state = state
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
+        )
+        result = response.data["submitPrintDocumentsJob"]['id']
+        assert result is not None
+
+        assert len(get_prepared_undo_statements(con)) == 1
+        assert len(unhandled_failed_print_jobs(con)) == 0
+
+        id = uuid.UUID(result)
+        time.sleep(print_management.printing.job_polling_time/2)
+        task = asyncio.create_task(job_state_listener(id))
+
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
+            await asyncio.sleep(0.1)
+        assert current_state.data['printJobState']['state'] == "PROCESSING"
+
+        printer.advance_print(print_management.printing.job_mapping[id], "aborted")
+        while current_state.data['printJobState']['state'] == "PROCESSING":
+            await asyncio.sleep(0.1)
+        assert print_management.printing.job_progress[id].state.to_db_str() == "aborted"
+        assert current_state.data['printJobState']['state'] == "ABORTED"
+
+        current_state = None
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+
+        # after failed try to submit and get correct error
+        worker_a = PrintManagementClient(config="tests/config/minimal.cfg")
+        worker_b = PrintManagementClient(config="tests/config/minimal.cfg")
+
+        assert worker_a.ping() == worker_b.ping()
+
+        for worker in [worker_a, worker_b]:
+            response = await print_query([DOCUMENT_0], [], Money(Decimal("0.1")),
+                                        print_frontpage=False, print_management=worker)
+            assert response.data is not None
+            assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
+
 

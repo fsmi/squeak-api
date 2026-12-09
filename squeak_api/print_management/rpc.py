@@ -1,6 +1,7 @@
 import logging
 import threading
 import traceback
+import os
 
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Listener, Connection
@@ -59,7 +60,7 @@ class RpcServer:
                     self._conns.add(conn)
                 while not stop.is_set():
                     try:
-                        method, args, kwargs = conn.recv()
+                        method, pid, args, kwargs = conn.recv()
                     except (EOFError, OSError) as e:
                         logging.info(f"Management serve reached its end: {e}")
                         return 
@@ -70,8 +71,7 @@ class RpcServer:
                         result = fn(*args, **kwargs)
                         if isinstance(result, FdReply):
                             conn.send(("fd", result.value))
-                            # the destination pid is unused on unix machines and only exist for windoof
-                            send_handle(conn, result.sock.fileno(), 0)
+                            send_handle(conn, result.sock.fileno(), pid)
                             result.sock.close()
                             continue
                         else:
@@ -153,7 +153,7 @@ class RpcClient:
         for attempt in range(2):
             conn = self._connect()
             try:
-                conn.send((method, args, kwargs))
+                conn.send((method, os.getpid(), args, kwargs))
             except (EOFError, OSError):
                 self._drop()
                 continue
@@ -164,6 +164,8 @@ class RpcClient:
                 if attempt == 0 and method in self._idempotent:
                     continue
                 raise ManagementUnavailable(f"{method}: connection lost, cannot verify outcome") from e
+            except Exception as e:
+                raise e
             if status == "err":
                 raise value
             elif status == "fd":

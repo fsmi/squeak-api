@@ -274,6 +274,10 @@ class UserError(Exception):
         super().__init__(error.msg)
         self.error = error
 
+    
+    def __reduce__(self):
+        return (self.__class__, (self.error,))
+
 
 class APIPermissionError(GraphQLError):
     """Our permission error type."""
