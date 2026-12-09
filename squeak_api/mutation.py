@@ -13,8 +13,8 @@ from uuid import UUID
 import strawberry
 from strawberry.types import Info
 
-from .accounting import (BillingPoint, DepositConfiscationResult, Transaction,
-                         TransactionList)
+from .accounting import (BillingPoint, DepositConfiscationResult, Transaction, 
+                         TransactionList, FinalizePreparedUndoTransaction)
 from .auth import Credentials, KeyValueInput, User
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
@@ -220,7 +220,7 @@ MarkPrintJobFinishedResult: Any = Annotated[
     strawberry.union("MarkPrintJobFinishedResult"),
 ]
 FinalizePreparedUndoTransactionResult: Any = Annotated[
-    Union[TransactionList, *transactions.finalize_prepared_undo_transaction_errors],
+    Union[FinalizePreparedUndoTransaction, *transactions.finalize_prepared_undo_transaction_errors],
     strawberry.union("FinalizePreparedUndoTransactionResult"),
 ]
 PreparePrintResult: Any = Annotated[
@@ -821,10 +821,15 @@ class Mutation:
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
                   impl=transactions.undo_transaction)
     def undo_transaction(
-        self, info: Info[GQLContext, Any], transaction_id: TransactionId, force: bool = False
+        self, 
+        info: Info[GQLContext, Any], 
+        transaction_id: TransactionId, 
+        payment_method_id: Optional[PaymentMethodId] = None,
+        force: bool = False
     ) -> UndoTransactionResult:
         """
-        Undo the transaction with the specified id.
+        Undo the transaction with the specified id and an optionally provided payment method.
+        If the payment method is not specified, the payment method of the transaction to be undone is used.
 
         This has two effects:
         First, a new transaction with the inversed monetary value is created,
@@ -844,7 +849,13 @@ class Mutation:
 
         Returns the new transaction or an according error.
         """
-        return transactions.undo_transaction(info.context, transaction_id, force_undo=force)
+        try:
+            print("payment_method_id", payment_method_id)
+            return transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
+        except UserError as e:
+            # for some reason works only like at the moment...
+            # TODO: fix
+            return e.error
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
                   impl=transactions.record_donation)
@@ -1168,10 +1179,7 @@ class Mutation:
             payment_method_id,
             print_job_id
         )
-        if isinstance(result, List):
-            return TransactionList(result)
-        else:
-            return result
+        return result
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
                   impl=transactions.prepare_documents_for_printing)

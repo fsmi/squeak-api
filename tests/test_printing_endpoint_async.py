@@ -592,7 +592,8 @@ async def finalize_prepared_undo_transactions(
                 {payment_method_str}
                 {print_job_str}
             ) {{
-                ... on TransactionList {{
+                ... on FinalizePreparedUndoTransaction {{
+                    invoiceReverted
                     transactions {{
                         id
                         value
@@ -913,6 +914,7 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         printer.advance_print(print_management.printing.job_mapping[id2], fail_state)
         while current_state.data['printJobState']['state'] in ["PROCESSING"]:
             await asyncio.sleep(0.1)
+        print(current_state.data['printJobState']['state'])
 
         assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1

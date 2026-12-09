@@ -15,7 +15,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import cfg, database, models
-from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod,
+from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod, FinalizePreparedUndoTransaction,
                                    TransactionType, UndoOperation, operations)
 from squeak_api.accounting.cash_register import Invoice
 from squeak_api.files import FileHandler
@@ -47,7 +47,7 @@ from .common import check_id_list_is_valid, delete_by_id
 from squeak_api.print_management import FailedPrintRollbackInfo
 
 transaction_errors = (GeneralError,)
-undo_transaction_errors = (RevertInvoicePrintJobError, GeneralError)
+undo_transaction_errors = (RevertInvoicePrintJobError, PaymentMethodNegativePriceError, GeneralError)
 create_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_deposit_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 return_deposit_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
@@ -88,6 +88,7 @@ def _check_payment_method_can_payout(
     payment_method_id: PaymentMethodId,
 ) -> None:
     can_payout = payment_method_can_payout(connection, payment_method_id)
+    print("can payout", can_payout)
     if can_payout is None or can_payout == False:
         raise UserError(PaymentMethodNegativePriceError())
 
@@ -431,7 +432,10 @@ def _payout_reward_impl(
     ]
 )
 def undo_transaction(
-    context: GQLContext, transaction_id: TransactionId, force_undo: bool = False
+    context: GQLContext, 
+    transaction_id: TransactionId, 
+    payment_method_id: Optional[PaymentMethodId] = None,
+    force_undo: bool = False
 ) -> Transaction | RevertInvoicePrintJobError | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -462,13 +466,15 @@ def undo_transaction(
             row = connection.execute(stmt).one_or_none()
             if row is None:
                 raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+            print(payment_method_id, row.payment_method_id)
+            payment_method_id = payment_method_id or row.payment_method_id
             if row.value < 0:
-                _check_payment_method_can_payout(connection, row.payment_method_id)
+                _check_payment_method_can_payout(connection, payment_method_id)
             invoice = cfg.accounting.cash_register.create_invoice(
-                row.accounting_position_id, row.payment_method_id
+                row.accounting_position_id, payment_method_id
             )
             result = operations.undo_transaction(
-                connection, invoice, transaction_id, context.actor
+                connection, invoice, transaction_id, context.actor, payment_method_id
             )
 
             invoice.commit()
@@ -1051,6 +1057,7 @@ def cancel_print_job(
 ) -> None | InvalidIdError | GeneralError:
     if not context.print_management.cancel_print_job(print_job_id):
         return GeneralError("PRINT_JOB_CANCEL_FAILED")
+
 @possible_errors(
     error_codes=[
         "INVALID_ID", 
@@ -1065,7 +1072,6 @@ def finalize_print_documents_job(
     try:
         r = context.print_management.get_result(print_job_id)
     except Exception as e:
-        print(e)
         raise e
     return r
 
@@ -1086,7 +1092,7 @@ def finalize_prepared_undo_transactions(
     transaction_ids: List[PreparedUndoTransactionId],
     payment_method_id: Optional[PaymentMethodId],
     print_job_id: Optional[PrintJobId]
-) -> List[Transaction] | InvalidIdError | GeneralError:
+) -> FinalizePreparedUndoTransaction | InvalidIdError | GeneralError:
     with database.connect() as connection:
         new_invoice = False
         try:
@@ -1123,7 +1129,7 @@ def finalize_prepared_undo_transactions(
             connection.commit()
             if new_invoice:
                 invoice.commit()
-            return undone_transactions
+            return FinalizePreparedUndoTransaction(undone_transactions, not new_invoice)
         except Exception as e:
             logging.error(e)
             connection.rollback()

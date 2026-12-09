@@ -507,6 +507,20 @@ class PreparedUndoTransaction:
             model.username,
         )
 
+@gql_type
+class FinalizePreparedUndoTransaction:
+    invoice_reverted: bool = gql_field(
+        """
+        Whether the previously created invoice could be reverted or 
+        a new one was used to finalize the undo transactions.
+        """
+    )
+    transactions: List[Transaction]
+
+    def __init__(self, transactions: List[Transaction], invoice_reverted: bool):
+        self.invoice_reverted = invoice_reverted
+        self.transactions = transactions
+
 
 @gql_type
 class TransactionSummary:

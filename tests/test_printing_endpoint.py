@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg, database
@@ -140,6 +140,7 @@ def setup_data():
                 "payment_method_id": PAYMENT_METHOD,
                 "name": "PAY",
                 "is_default": True,
+                "can_payout": False,
                 "data": {},
             }, {
                 "payment_method_id": PAYMENT_METHOD_2,
@@ -147,9 +148,14 @@ def setup_data():
                 "is_default": False,
                 "can_payout": False,
                 "data": {},
+            }, {
+                "payment_method_id": PAYMENT_METHOD_3,
+                "name": "FALLBACK PAYOUT",
+                "is_default": False,
+                "can_payout": True,
+                "data": {},
             }],
         )
-        
         con.execute(
             accounting_position_payment_method.insert(),
             [{
@@ -158,6 +164,9 @@ def setup_data():
             }, {
                 "accounting_position_id": ACCOUNTING_POSITION,
                 "payment_method_id": PAYMENT_METHOD_2,
+            }, {
+                "accounting_position_id": ACCOUNTING_POSITION,
+                "payment_method_id": PAYMENT_METHOD_3,
             }],
         )
         con.execute(
@@ -263,10 +272,11 @@ class RewardTestPolicy(NoRewards):
         return Money(Decimal(2))
 
 
-async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None):
+async def undo_query(transaction_id, print_management: Optional[MockPrintManagementClient] = None, payment_method_id: Optional[PaymentMethodId] = None):
+    payment_method_str = "" if payment_method_id is None else f"""paymentMethodId: "{payment_method_id}" """
     query = f"""
         mutation {{
-            undoTransaction(transactionId: "{transaction_id}") {{
+            undoTransaction(transactionId: "{transaction_id}",{payment_method_str}) {{
                 ... on Transaction {{
                     id
                     value
@@ -394,7 +404,8 @@ async def finalize_prepared_undo_transactions(
                 {payment_method_str}
                 {print_job_str}
             ) {{
-                ... on TransactionList {{
+                ... on FinalizePreparedUndoTransaction {{
+                    invoiceReverted
                     transactions {{
                         id
                         value
@@ -796,27 +807,14 @@ async def test_printing_errors():
             _check_transactions(
                 con, Money(Decimal(0)), n_prints=4, n_deposits=2, n_donations=2
             )
-
-            # setup a payment method for default payout
-            con.execute(
-                payment_methods.insert(),
-                [{
-                    "payment_method_id": PAYMENT_METHOD_3,
-                    "name": "FALLBACK",
-                    "is_default": False,
-                    "can_payout": True,
+            stmt = (
+                update(payment_methods)
+                .where(payment_methods.c.payment_method_id == PAYMENT_METHOD_3)
+                .values({
                     "is_default_payout": True,
-                    "data": {},
-                }],
+                })
             )
-            
-            con.execute(
-                accounting_position_payment_method.insert(),
-                [{
-                    "accounting_position_id": ACCOUNTING_POSITION,
-                    "payment_method_id": PAYMENT_METHOD_3,
-                }],
-            )
+            con.execute(stmt)
             con.commit()
 
             # it is an internal error if printing fails
@@ -872,7 +870,10 @@ async def test_undo_printing():
         )
 
         for transaction in transactions2:
-            await undo_query(transaction["id"])
+            response = await undo_query(transaction["id"])
+            assert response.data["undoTransaction"]['errorCode'] == "PAYMENT_METHOD_NEGATIVE_PRICE"
+            response = await undo_query(transaction["id"], payment_method_id=PAYMENT_METHOD_3)
+            assert response.data["undoTransaction"]["id"] is not None
         _check_transactions(
             con, Money(Decimal(6)), n_prints=3, n_deposits=3, n_donations=3
         )
