@@ -141,6 +141,7 @@ def delete_exam_request(
 
             result = conn.execute(stmt).one()
             delete_document_impl(conn, result.document_id)
+            conn.commit()
 
             return ExamRequest.from_db(result)
 

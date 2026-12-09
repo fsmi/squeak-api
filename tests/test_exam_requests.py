@@ -536,3 +536,76 @@ async def test_assign_user_to_exam_request():
         response = await _assign_user_query(REQUEST_0, "invalid")
         error = response.data["assignUserToExamRequest"]
         assert error["errorCode"] == "INVALID_CREDENTIALS"
+
+
+async def _delete_request_query(request_id):
+    query = f"""
+        mutation {{
+            deleteExamRequest(requestId: "{request_id}") {{
+                ... on ExamRequest {{
+                    id
+                    state
+                    taskType
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    return await schema.execute(query, context_value=_context())
+
+
+@pytest.mark.asyncio
+async def test_delete_exam_request():
+    document_id = uuid.uuid4()
+    request_id = uuid.uuid4()
+    with database.connect() as con:
+        con.execute(
+            documents.insert(),
+            [create_document(document_id, "oral", data={}, published_on=None)],
+        )
+        con.execute(
+            document_lecture.insert(),
+            [{"document_id": document_id, "lecture_id": LECTURE_0}],
+        )
+        con.execute(
+            document_examiner.insert(),
+            [{"document_id": document_id, "examiner_id": EXAMINER_0}],
+        )
+        con.execute(
+            exam_requests.insert(),
+            [create_request(request_id, document_id)],
+        )
+        con.commit()
+
+    response = await _delete_request_query(request_id)
+    result = response.data["deleteExamRequest"]
+    assert result["id"] == str(request_id)
+    assert result["state"] == "NEW"
+    assert result["taskType"] == "EXAM_REQUEST"
+
+    with database.connect() as con:
+        assert con.execute(
+            exam_requests.select().where(
+                exam_requests.c.request_id == request_id
+            )
+        ).one_or_none() is None
+        assert con.execute(
+            documents.select().where(
+                documents.c.document_id == document_id
+            )
+        ).one_or_none() is None
+
+    unknown_id = uuid.uuid4()
+    response = await _delete_request_query(unknown_id)
+    error = response.data["deleteExamRequest"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(unknown_id)
+    assert error["dataKind"] == DataKind.EXAM_REQUEST.name
