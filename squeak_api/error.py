@@ -122,6 +122,17 @@ class TransactionAbortedError(Error):
         self.payment_method_id = payment_method_id
         self.undo_payment_method_id = undo_payment_method_id
 
+    def __reduce__(self):
+        return (self.__class__, (
+                self.print_job_id,
+                self.print_job_id,
+                self.aborted_transactions,
+                self.undo_transactions,
+                self.payment_method_id,
+                self.undo_payment_method_id,
+                self.reason,
+                self.error_message,
+            ))
 
 @gql_type
 class InvalidIdError(Error):
