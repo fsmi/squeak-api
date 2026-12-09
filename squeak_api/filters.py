@@ -651,6 +651,7 @@ class ExamRequestFilter:
         """,
         perm=Permission.ACCESS_USER_DATA
     )
+    archived: Optional[bool]
 
     def __init__(
         self,
@@ -659,12 +660,14 @@ class ExamRequestFilter:
         created_after: Optional[datetime.datetime] = None,
         document: Optional[DocumentFilter] = None,
         assigned_user: Optional[List[Optional[str]]] = None,
+        archived: Optional[bool] = None
     ):
         self.state = state
         self.created_before = created_before
         self.created_after = created_after
         self.document = document
         self.assigned_user = assigned_user
+        self.archived = archived
 
     def transform(self) -> Any:
         document_filter = None
@@ -691,6 +694,11 @@ class ExamRequestFilter:
                 exam_requests.c.assigned_user,
                 self.assigned_user,
             ),
+            comparison_clause(
+                exam_requests.c.archived,
+                self.archived,
+                FilterOperator.EQUAL
+            )
         )
 
 

@@ -122,6 +122,7 @@ def exam_requests_by_id(ids: List[RequestId]) -> List[Optional[ExamRequest]]:
                 exam_requests.c.state,
                 exam_requests.c.created,
                 exam_requests.c.assigned_user,
+                exam_requests.c.archived,
             )
             .select_from(exam_requests)
             .where(exam_requests.c.request_id.in_(ids))

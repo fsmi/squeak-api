@@ -591,6 +591,7 @@ class ExamRequest(Task):
 
     id: RequestId
     state: RequestState
+    archived: bool
 
     @gql_field
     async def document(self, info: Info[GQLContext, Any]) -> Document:
@@ -612,15 +613,18 @@ class ExamRequest(Task):
         state: RequestState,
         created: datetime.datetime,
         assigned_username: Optional[str],
+        archived: bool,
     ):
         assert (
             isinstance(id, UUID)
             and isinstance(state, RequestState)
             and isinstance(created, datetime.datetime)
+            and isinstance(archived, bool)
         )
         super().__init__(id, created, assigned_username)
         self.id = id
         self.state = state
+        self.archived = archived
 
     @staticmethod
     def from_db(row: Any) -> ExamRequest:
@@ -629,6 +633,7 @@ class ExamRequest(Task):
             RequestState.from_db_str(row.state),
             row.created,
             row.assigned_user,
+            row.archived,
         )
 
 

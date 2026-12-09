@@ -127,6 +127,10 @@ DeleteExamRequestResult: Any = Annotated[
     Union[ExamRequest, *exam_requests.delete_request_errors],
     strawberry.union("DeleteExamRequestResult"),
 ]
+ArchiveExamRequestResult: Any = Annotated[
+    Union[ExamRequest, *exam_requests.archive_exam_request_errors],
+    strawberry.union("ArchiveExamRequestResult"),
+]
 UploadResult: Any = Annotated[
     Union[DocumentUpload, *uploads.upload_errors],
     strawberry.union("UploadResult"),
@@ -583,7 +587,7 @@ class Mutation:
         """
         return exam_requests.assign_user_to_exam_request(request_id, username)
 
-    @gql_mutation(perm=Permission.DELETE_DATA,
+    @gql_mutation(perm=Permission.DELETE_EXAM_REQUESTS,
                   impl=exam_requests.delete_exam_request)
     def delete_exam_request(
         self, request_id: RequestId,
@@ -595,6 +599,18 @@ class Mutation:
         Returns the deleted exam request or an according error.
         """
         return exam_requests.delete_exam_request(request_id)
+
+    @gql_mutation(perm=Permission.UPDATE_EXAM_REQUESTS,
+                  impl=exam_requests.archive_exam_request)
+    def archive_exam_request(
+        self, request_id: RequestId, archived: bool
+    ) -> ArchiveExamRequestResult:
+        """
+        Updates the archived status of the specified exam requests.
+
+        Returns the archived exam request or an according error.
+        """
+        return exam_requests.archive_exam_request(request_id, archived)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)

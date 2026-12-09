@@ -468,6 +468,7 @@ class ExamRequests(Base):
     state: Mapped[RequestState] = mapped_column(Enum(RequestState, values_callable=lambda cls: [member.value for member in cls], name='request_state'), nullable=False, server_default=text("'new'::request_state"))
     created: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
     assigned_user: Mapped[Optional[str]] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='exam_requests')
     document: Mapped['Documents'] = relationship('Documents', back_populates='exam_requests')

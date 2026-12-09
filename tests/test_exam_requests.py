@@ -437,6 +437,81 @@ def test_create_request_metadata(graphql_client):
         assert error["errorCode"] == "METADATA_TOO_LARGE"
 
 
+async def _archive_request_query(request_id, archived):
+    query = f"""
+        mutation {{
+            archiveExamRequest(
+                requestId: "{request_id}", archived: {str(archived).lower()}
+            ) {{
+                ... on ExamRequest {{
+                    id
+                    state
+                    archived
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    dataKind
+                    invalidId
+                }}
+                ... on Error {{
+                    errorCode
+                }}
+            }}
+        }}
+    """
+
+    return await schema.execute(query, context_value=_context())
+
+
+# Note: this test must run before test_update_request_state, because it
+# asserts the initial archived state of REQUEST_0.
+@pytest.mark.asyncio
+async def test_archive_exam_request():
+    with database.connect() as con:
+        row = con.execute(
+            exam_requests.select().where(
+                exam_requests.c.request_id == REQUEST_0
+            )
+        ).one()
+        assert row.archived is False
+
+    # archive the request
+    response = await _archive_request_query(REQUEST_0, True)
+    result = response.data["archiveExamRequest"]
+    assert result["id"] == str(REQUEST_0)
+    assert result["state"] == "NEW"
+    assert result["archived"] is True
+
+    with database.connect() as con:
+        row = con.execute(
+            exam_requests.select().where(
+                exam_requests.c.request_id == REQUEST_0
+            )
+        ).one()
+        assert row.archived is True
+
+    # unarchive the request again
+    response = await _archive_request_query(REQUEST_0, False)
+    result = response.data["archiveExamRequest"]
+    assert result["id"] == str(REQUEST_0)
+    assert result["archived"] is False
+
+    with database.connect() as con:
+        row = con.execute(
+            exam_requests.select().where(
+                exam_requests.c.request_id == REQUEST_0
+            )
+        ).one()
+        assert row.archived is False
+
+    unknown_id = uuid.uuid4()
+    response = await _archive_request_query(unknown_id, True)
+    error = response.data["archiveExamRequest"]
+    assert error["errorCode"] == "INVALID_ID"
+    assert error["invalidId"] == str(unknown_id)
+    assert error["dataKind"] == DataKind.EXAM_REQUEST.name
+
+
 async def _update_request_state_query(request_id, state):
     query = f"""
         mutation {{
@@ -545,6 +620,7 @@ async def _delete_request_query(request_id):
                 ... on ExamRequest {{
                     id
                     state
+                    archived
                     taskType
                 }}
                 ... on InvalidIdError {{
@@ -589,6 +665,7 @@ async def test_delete_exam_request():
     result = response.data["deleteExamRequest"]
     assert result["id"] == str(request_id)
     assert result["state"] == "NEW"
+    assert result["archived"] is False
     assert result["taskType"] == "EXAM_REQUEST"
 
     with database.connect() as con:

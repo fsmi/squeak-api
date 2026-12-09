@@ -216,7 +216,8 @@ CREATE TABLE IF NOT EXISTS exam_requests (
 	document_id uuid REFERENCES documents NOT NULL UNIQUE,
 	state request_state DEFAULT 'new' NOT NULL,
 	created timestamp with time zone DEFAULT now() NOT NULL,
-	assigned_user text REFERENCES users DEFAULT NULL
+	assigned_user text REFERENCES users DEFAULT NULL,
+	archived boolean DEFAULT false NOT NULL
 );
 
 CREATE OR REPLACE FUNCTION exam_request_check_validity() RETURNS trigger AS $$

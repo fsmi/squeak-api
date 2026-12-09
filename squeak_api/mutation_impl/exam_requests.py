@@ -22,7 +22,6 @@ from squeak_api.scalars import RequestId, Upload
 from squeak_api.utils.typing import check_upload_type
 
 from .common import cleanup_document, insert_document_with_file, delete_document_impl
-from .core_data import delete_document
 
 # define possible errors
 create_request_errors = (
@@ -31,6 +30,7 @@ create_request_errors = (
 update_request_state_errors = (InvalidIdError,)
 assign_user_errors = (InvalidIdError, GeneralError)
 delete_request_errors = (InvalidIdError, GeneralError)
+archive_exam_request_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -121,7 +121,7 @@ def assign_user_to_exam_request(
                 e, assign_user_errors, {NoResultFound: invalid_id}
             )
 
-@possible_errors(error_codes=["INVALID_ID", "INVALID_CREDENTIALS"])
+@possible_errors(error_codes=["INVALID_ID"])
 def delete_exam_request(
         request_id: RequestId
 ) -> ExamRequest | InvalidIdError | GeneralError:
@@ -135,7 +135,8 @@ def delete_exam_request(
                     exam_requests.c.document_id,
                     exam_requests.c.state,
                     exam_requests.c.created,
-                    exam_requests.c.assigned_user
+                    exam_requests.c.assigned_user,
+                    exam_requests.c.archived
                 )
             )
 
@@ -150,6 +151,30 @@ def delete_exam_request(
             invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
             return map_error(
                 e, delete_request_errors, {NoResultFound: invalid_id}
+            )
+
+@possible_errors(error_codes=["INVALID_ID"])
+def archive_exam_request(
+    request_id: RequestId, archived: bool
+) -> ExamRequest | InvalidIdError | GeneralError:
+    with database.connect() as conn:
+        try:
+            stmt = (
+                exam_requests.update()
+                .where(exam_requests.c.request_id == request_id)
+                .values(archived=archived)
+            )
+            conn.execute(stmt)
+
+            result = _read_exam_request_from_db(conn, request_id)
+            conn.commit()
+            return result
+
+        except Exception as e:
+            conn.rollback()
+            invalid_id = InvalidIdError(DataKind.EXAM_REQUEST, request_id)
+            return map_error(
+                e, archive_exam_request_errors, {NoResultFound: invalid_id}
             )
 
 
@@ -168,6 +193,7 @@ def _read_exam_request_from_db(
             exam_requests.c.state,
             exam_requests.c.created,
             exam_requests.c.assigned_user,
+            exam_requests.c.archived,
         )
         .select_from(exam_requests)
         .where(exam_requests.c.request_id == request_id)

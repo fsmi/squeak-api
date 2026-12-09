@@ -408,6 +408,7 @@ def _get_exam_requests(
             exam_requests.c.state,
             exam_requests.c.created,
             exam_requests.c.assigned_user,
+            exam_requests.c.archived,
         )
         # columns for DISTINCT ON must correspond to ORDER BY
         .distinct(exam_requests.c.created, exam_requests.c.request_id)
