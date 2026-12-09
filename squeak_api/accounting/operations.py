@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional, Any
 
-from sqlalchemy import select, insert, update, func  # type: ignore[import]
+from sqlalchemy import select, insert, update, exists, func  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
@@ -350,3 +350,24 @@ def default_payout_payment_method(
         .where(payment_methods.c.is_default_payout == True)
     )
     return PaymentMethodId(id) if (id := connection.execute(stmt).scalar()) else None
+
+def filter_unresolved_prepared_undo_statements(
+    connection: Connection,
+    ids: List[PreparedUndoTransactionId]
+) -> List[PreparedUndoTransactionId]:
+    storno_transaction = models.Transactions.__table__.alias("storno_transaction")
+    stmt = (
+        select(
+            models.PreparedUndoTransactions.prepared_undo_transaction_id,
+        )
+        .join(models.PreparedUndoTransactions.transaction)
+        .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(ids))
+        .where(
+            ~exists(
+                select(1)
+                .select_from(storno_transaction)
+                .where(storno_transaction.c.storno_id==models.Transactions.transaction_id))
+        )
+    )
+    return connection.execute(stmt).scalars().all()
+

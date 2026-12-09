@@ -849,13 +849,7 @@ class Mutation:
 
         Returns the new transaction or an according error.
         """
-        try:
-            print("payment_method_id", payment_method_id)
-            return transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
-        except UserError as e:
-            # for some reason works only like at the moment...
-            # TODO: fix
-            return e.error
+        return transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
                   impl=transactions.record_donation)

@@ -108,7 +108,7 @@ class PrintManagementClient:
     def get_invoice(self, job_id: PrintJobId) -> Optional[InvoiceProxy]:
         if not self._call("has_invoice", job_id):
             return None
-        return InvoiceProxy()
+        return InvoiceProxy(job_id, self)
     def commit_invoice(self, job_id: PrintJobId):
         return self._call("commit_invoice", job_id)
     def revert_invoice(self, job_id: PrintJobId):

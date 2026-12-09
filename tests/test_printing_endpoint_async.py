@@ -144,12 +144,15 @@ def setup_data():
                 "payment_method_id": PAYMENT_METHOD,
                 "name": "PAY",
                 "is_default": True,
+                "can_payout": True,
+                'is_default_payout': True,
                 "data": {},
             }, {
                 "payment_method_id": PAYMENT_METHOD_2,
                 "name": "CARD",
                 "is_default": False,
                 "can_payout": False,
+                'is_default_payout': False,
                 "data": {},
             }],
         )
@@ -718,12 +721,8 @@ async def test_basic_async_job(print_management: MockPrintManagementClient, time
         time.sleep(print_management.printing.job_polling_time/2)
         task = asyncio.create_task(job_state_listener(id))
 
-        try:
-            while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
-                await asyncio.sleep(0.1)
-        except Exception as e:
-            print(e)
-            print(current_state)
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
+            await asyncio.sleep(0.1)
 
         assert id in print_management.printing.jobs
         assert print_management.printing.job_mapping[id] == 0
@@ -914,7 +913,6 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         printer.advance_print(print_management.printing.job_mapping[id2], fail_state)
         while current_state.data['printJobState']['state'] in ["PROCESSING"]:
             await asyncio.sleep(0.1)
-        print(current_state.data['printJobState']['state'])
 
         assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1
@@ -963,7 +961,6 @@ async def test_cancel_print(print_management: MockPrintManagementClient, timeout
         assert response.errors is None
 
         while current_state.data['printJobState']['state'] == "PROCESSING":
-            print("waiting")
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 

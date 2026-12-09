@@ -56,7 +56,7 @@ prepare_print_errors = (InvalidIdError,GeneralError)
 cancel_print_errors = (InvalidIdError, GeneralError)
 finalize_print_errors = (InvalidIdError, TransactionAbortedError, GeneralError)
 mark_print_finished_errors = (InvalidIdError, GeneralError)
-finalize_prepared_undo_transaction_errors = (InvalidIdError, GeneralError)
+finalize_prepared_undo_transaction_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError)
 
 def _get_associated_lectures(
@@ -88,7 +88,6 @@ def _check_payment_method_can_payout(
     payment_method_id: PaymentMethodId,
 ) -> None:
     can_payout = payment_method_can_payout(connection, payment_method_id)
-    print("can payout", can_payout)
     if can_payout is None or can_payout == False:
         raise UserError(PaymentMethodNegativePriceError())
 
@@ -466,7 +465,6 @@ def undo_transaction(
             row = connection.execute(stmt).one_or_none()
             if row is None:
                 raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
-            print(payment_method_id, row.payment_method_id)
             payment_method_id = payment_method_id or row.payment_method_id
             if row.value < 0:
                 _check_payment_method_can_payout(connection, payment_method_id)
@@ -484,11 +482,10 @@ def undo_transaction(
             return result
 
         except Exception as e:
-            print(e)
             if invoice is not None:
                 invoice.revert()
             connection.rollback()
-            return map_error(e, transaction_errors)
+            return map_error(e, undo_transaction_errors)
 
 
 @possible_errors(
@@ -1085,14 +1082,20 @@ def mark_print_documents_job_as_finished(
     return context.print_management.mark_as_finished(print_job_id)
 
 @possible_errors(
-    error_codes=["INVALID_ID", "PRINT_JOB_ALREADY_FINISHED", "DOUBLE_UNDO", "UNDO_TRANSACTION_FAILED"]
+    error_codes=[
+        "INVALID_ID", 
+        "PRINT_JOB_ALREADY_FINISHED", 
+        "DOUBLE_UNDO", 
+        "UNDO_TRANSACTION_FAILED",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
+    ]
 )
 def finalize_prepared_undo_transactions(
     context: GQLContext,
     transaction_ids: List[PreparedUndoTransactionId],
     payment_method_id: Optional[PaymentMethodId],
     print_job_id: Optional[PrintJobId]
-) -> FinalizePreparedUndoTransaction | InvalidIdError | GeneralError:
+) -> FinalizePreparedUndoTransaction | PaymentMethodNegativePriceError | InvalidIdError | GeneralError:
     with database.connect() as connection:
         new_invoice = False
         try:
@@ -1105,7 +1108,14 @@ def finalize_prepared_undo_transactions(
                 if len(set(ids)) != 1:
                     return GeneralError("MIXED_PAYMENT_METHODS_IN_UNDO")
                 payment_method_id = ids[0]
-            invoice = context.print_management.get_invoice(print_job_id)
+
+
+            filtered_ids = operations.filter_unresolved_prepared_undo_statements(connection, transaction_ids)
+            if len(transaction_ids) == len(filtered_ids):
+                # all given ids are of unresolved prepared statements
+                # so we can try to revert the invoice
+                invoice = context.print_management.get_invoice(print_job_id)
+
             if invoice is not None:
                 invoice.revert()
                 invoice = None
@@ -1113,12 +1123,13 @@ def finalize_prepared_undo_transactions(
                 # create a new undo-invoice
                 invoice = cfg.accounting.cash_register.create_invoice(accounting_position_id, payment_method_id)
                 new_invoice = True
+                _check_payment_method_can_payout(connection, payment_method_id)
 
             stmt = (
                 select(models.PreparedUndoTransactions.prepared_undo_transaction_id, models.Transactions.undo_data)
                 .select_from(models.Transactions)
                 .join(models.PreparedUndoTransactions.transaction)
-                .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(transaction_ids))
+                .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(filtered_ids))
             )
             rows = connection.execute(stmt).all()
             undo_data_mapping = { row.prepared_undo_transaction_id: row.undo_data for row in rows }

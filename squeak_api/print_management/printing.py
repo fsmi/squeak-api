@@ -107,6 +107,7 @@ def recover_from_printing_error_after_submission(
         error_message = str(e)
 
     transaction_aborted_error = TransactionAbortedError(
+        print_job_id=job.id,
         reason=error,
         error_message=error_message,
         aborted_transactions=aborted_transactions,

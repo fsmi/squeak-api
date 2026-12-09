@@ -18,7 +18,7 @@ import sqlalchemy  # type: ignore[import]
 from graphql import GraphQLError
 
 from .error_mapper import DatabaseErrorMapper
-from .scalars import Money
+from .scalars import Money, PrintJobId
 from .utils.gql_annotations import gql_enum, gql_field, gql_interface, gql_type
 
 from typing import TYPE_CHECKING, Annotated
@@ -101,9 +101,11 @@ class TransactionAbortedError(Error):
     undo_payment_method_id: Annotated["PaymentMethodId", strawberry.lazy("squeak_api.accounting")] = gql_field(
         """The payment method used to undo the transactions. May differ from the original one and the user should be made aware of this."""
     )
+    print_job_id: PrintJobId = gql_field("The associated print job id usable to revert the invoice instead of undoing it.")
 
     def __init__(
         self,
+        print_job_id: PrintJobId,
         aborted_transactions: List[Transaction],
         undo_transactions: List[Transaction],
         payment_method_id: PaymentMethodId,
@@ -112,6 +114,7 @@ class TransactionAbortedError(Error):
         error_message: Optional[str] = None
     ):
         super().__init__("CRITICAL_PRINTING_ERROR")
+        self.print_job_id = print_job_id
         self.reason = reason
         self.error_message = error_message
         self.aborted_transactions = aborted_transactions
