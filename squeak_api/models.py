@@ -116,6 +116,7 @@ class Customers(Base):
     last_login: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
 
     order: Mapped[list['Orders']] = relationship('Orders', secondary='customer_order_mapping', back_populates='customer')
+    transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='customer_transactions_mapping', back_populates='customer')
     upload: Mapped[list['Uploads']] = relationship('Uploads', secondary='customer_own_upload_mapping', back_populates='customer')
     customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='customer')
 
@@ -445,10 +446,11 @@ class AccountingPositionsIpMapping(Base):
 
 t_customer_order_mapping = Table(
     'customer_order_mapping', Base.metadata,
-    Column('customer_id', Uuid, nullable=False),
-    Column('order_id', Uuid, nullable=False),
+    Column('customer_id', Uuid, primary_key=True),
+    Column('order_id', Uuid, primary_key=True),
     ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['order_id'], ['orders.order_id'], name='customer_order_mapping_order_id_fkey')
+    ForeignKeyConstraint(['order_id'], ['orders.order_id'], name='customer_order_mapping_order_id_fkey'),
+    PrimaryKeyConstraint('customer_id', 'order_id', name='customer_order_mapping_pkey')
 )
 
 
@@ -612,6 +614,7 @@ class Transactions(Base):
     comment: Mapped[Optional[str]] = mapped_column(Text)
 
     print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_job_transactions', back_populates='transaction')
+    customer: Mapped[list['Customers']] = relationship('Customers', secondary='customer_transactions_mapping', back_populates='transaction')
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='transactions')
     payment_method: Mapped[Optional['PaymentMethods']] = relationship('PaymentMethods', back_populates='transactions')
     storno: Mapped[Optional['Transactions']] = relationship('Transactions', uselist=False, remote_side=[transaction_id], back_populates='storno_reverse')
@@ -638,6 +641,16 @@ class BillingPoints(Base):
 
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='billing_points')
     transactions: Mapped[Optional['Transactions']] = relationship('Transactions', back_populates='billing_points')
+
+
+t_customer_transactions_mapping = Table(
+    'customer_transactions_mapping', Base.metadata,
+    Column('customer_id', Uuid, primary_key=True),
+    Column('transaction_id', Integer, primary_key=True),
+    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_transactions_mapping_customer_id_fkey'),
+    ForeignKeyConstraint(['transaction_id'], ['transactions.transaction_id'], name='customer_transactions_mapping_transaction_id_fkey'),
+    PrimaryKeyConstraint('customer_id', 'transaction_id', name='customer_transactions_mapping_pkey')
+)
 
 
 t_deposit_lecture = Table(
@@ -770,14 +783,12 @@ class CustomerOrderHistory(Base):
     __table_args__ = (
         ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_history_customer_id_fkey'),
         ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='customer_order_history_document_id_fkey'),
-        ForeignKeyConstraint(['transaction_id'], ['transactions.transaction_id'], name='customer_order_history_transaction_id_fkey'),
         ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_order_history_upload_id_fkey'),
         PrimaryKeyConstraint('order_history_id', name='customer_order_history_pkey')
     )
 
     order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
     customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    transaction_id: Mapped[int] = mapped_column(Integer, nullable=False)
     semester: Mapped[str] = mapped_column(String(6), nullable=False)
     pages: Mapped[int] = mapped_column(Integer, nullable=False)
     document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
@@ -785,7 +796,6 @@ class CustomerOrderHistory(Base):
 
     customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_order_history')
     document: Mapped[Optional['Documents']] = relationship('Documents', back_populates='customer_order_history')
-    transaction: Mapped['Transactions'] = relationship('Transactions', back_populates='customer_order_history')
     upload: Mapped[Optional['Uploads']] = relationship('Uploads', back_populates='customer_order_history')
     customer_order_history_examiners: Mapped[list['CustomerOrderHistoryExaminers']] = relationship('CustomerOrderHistoryExaminers', back_populates='order_history')
     customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='order_history')
@@ -793,10 +803,11 @@ class CustomerOrderHistory(Base):
 
 t_customer_own_upload_mapping = Table(
     'customer_own_upload_mapping', Base.metadata,
-    Column('customer_id', Uuid, nullable=False),
-    Column('upload_id', Uuid, nullable=False),
+    Column('customer_id', Uuid, primary_key=True),
+    Column('upload_id', Uuid, primary_key=True),
     ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_own_upload_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_own_upload_mapping_upload_id_fkey')
+    ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_own_upload_mapping_upload_id_fkey'),
+    PrimaryKeyConstraint('customer_id', 'upload_id', name='customer_own_upload_mapping_pkey')
 )
 
 class CustomerOrderHistoryExaminers(Base):

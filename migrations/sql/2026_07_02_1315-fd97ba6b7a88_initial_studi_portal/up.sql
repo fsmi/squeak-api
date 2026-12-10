@@ -10,12 +10,14 @@ CREATE TABLE IF NOT EXISTS customers (
 
 CREATE TABLE IF NOT EXISTS customer_own_upload_mapping (
     customer_id uuid REFERENCES customers(customer_id) NOT NULL,
-    upload_id uuid REFERENCES uploads(upload_id) NOT NULL
+    upload_id uuid REFERENCES uploads(upload_id) NOT NULL,
+    PRIMARY KEY (customer_id, upload_id)
 );
 
 CREATE TABLE IF NOT EXISTS customer_order_mapping (
     customer_id uuid REFERENCES customers(customer_id) NOT NULL,
-    order_id uuid REFERENCES orders(order_id) NOT NULL
+    order_id uuid REFERENCES orders(order_id) NOT NULL,
+    PRIMARY KEY (customer_id, order_id)
 );
 
 CREATE TABLE IF NOT EXISTS customer_order_history (
@@ -23,9 +25,14 @@ CREATE TABLE IF NOT EXISTS customer_order_history (
     customer_id uuid REFERENCES customers(customer_id) NOT NULL,
     document_id uuid REFERENCES documents NULL,
     upload_id uuid REFERENCES uploads(upload_id) NULL,
-    transaction_id int REFERENCES transactions(transaction_id) NOT NULL,
     semester VARCHAR(6) NOT NULL,
     pages INT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS customer_transactions_mapping (
+    customer_id uuid REFERENCES customers(customer_id) NOT NULL,
+    transaction_id int REFERENCES transactions(transaction_id) NOT NULL,
+    PRIMARY KEY (customer_id, transaction_id)
 );
 
 CREATE TABLE IF NOT EXISTS customer_order_history_lectures (
