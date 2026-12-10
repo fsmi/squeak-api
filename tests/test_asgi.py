@@ -13,7 +13,7 @@ import pytest
 import sqlalchemy
 
 from squeak_api import cfg, database
-from squeak_api.auth import User
+from squeak_api.auth import User, AuthFlowTypes
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures)
@@ -190,7 +190,6 @@ def test_asgi_db_after_server():
 
 
 # we need a separate process so that the application is correctly initialized
-@pytest.mark.forked
 def test_xsendfile():
     def asgi_xsendfile(session, url):
         setup_data()
@@ -202,7 +201,7 @@ def test_xsendfile():
         # login to access files behind auth
         query = """
             mutation {
-                login(username: "user", password: "123") {
+                login(username: "user", password: "123", provider: "test") {
                     ... on Credentials {
                         token
                         permissions
@@ -211,6 +210,7 @@ def test_xsendfile():
             }
         """
         r = session.post(url, json={"query": query})
+        print(r)
         creds = r.json()["data"]["login"]
         assert "ACCESS_INTERNAL_DOCUMENT_DATA" in creds["permissions"]
         auth_headers = {"authorization": "bearer " + creds["token"]}
@@ -283,6 +283,10 @@ def test_xsendfile():
 
 
 class SingleGroupProvider(AuthProvider):
+
+    def flow_type(self):
+        return AuthFlowTypes.PASSWORD
+
     def __init__(self, config):
         pass
 

@@ -539,6 +539,7 @@ async def test_create_delete_order_basic():
                 }}
             }}
         """
+        await schema.execute(mutation, context_value=context_with_permissions([Permission.DELETE_OWN_ORDERS], customer, "test"))
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
         assert len(result['results']) == 0
 
