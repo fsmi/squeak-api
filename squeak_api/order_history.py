@@ -49,7 +49,6 @@ class OrderHistory:
     @gql_field
     async def lectures(self, info: Info[GQLContext, Any]) -> List[str]:
         with database.connect() as connection:
-            print(info.context.actor.user.identifier)
             stmt = (
                 select(models.CustomerOrderHistoryLectures.lecture_name)
                 .where(models.CustomerOrderHistoryLectures.order_history_id == self.id)
