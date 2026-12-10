@@ -628,13 +628,33 @@ class Query:
             stmt = (
                 select(models.Uploads)
                 .select_from(models.t_customer_own_upload_mapping)
-                .join(models.Uploads)
-                .where(models.Customers.customer_id == customer_id)
+                .join(models.Uploads, models.t_customer_own_upload_mapping.c.upload_id == models.Uploads.upload_id)
+                .where(models.t_customer_own_upload_mapping.c.customer_id == customer_id)
             )
             rows = connection.execute(stmt).all()
-            return [DocumentUpload.from_row(row) for row in rows]
+            return [DocumentUpload.from_db(row) for row in rows]
+    
+    @gql_field(perm=Permission.QUERY_OWN_ORDERS)
+    def own_orders(self, info: Info[GQLContext, Any]) -> List[Order]:
+        """
+            Returns all uploads which are associated with the customer performing this request.
+            This will fail if any other user not being a customer tries to query.
+        """
+        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
+            return GeneralError("INVALID_USER_ROLE")
+
+        customer_id = info.context.actor.user.identifier
+        with database.connect() as connection:
+            stmt = (
+                select(models.Orders)
+                .select_from(models.t_customer_order_mapping)
+                .join(models.Orders, models.t_customer_order_mapping.c.order_id == models.Orders.order_id)
+                .where(models.t_customer_order_mapping.c.customer_id == customer_id)
+            )
+            rows = connection.execute(stmt).all()
+            return [Order.from_db(row) for row in rows]
         
-    @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
+    @gql_field(perm=Permission.QUERY_OWN_DEPOSITS)
     def own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:
         """
             Returns all uploads which are associated with the customer performing this request.
@@ -648,11 +668,11 @@ class Query:
             stmt = (
                 select(models.Deposits)
                 .select_from(models.t_customer_deposit_mapping)
-                .join(models.Deposits)
-                .where(models.Customers.customer_id == customer_id)
+                .join(models.Deposits, models.t_customer_deposit_mapping.c.deposit_id == models.Deposits.deposit_id)
+                .where(models.t_customer_deposit_mapping.c.customer_id == customer_id)
             )
             rows = connection.execute(stmt).all()
-            return [Deposit.from_row(row) for row in rows]
+            return [Deposit.from_db(row) for row in rows]
         
     @gql_field(perm=Permission.QUERY_OWN_ORDER_HISTORY)
     def own_order_history(

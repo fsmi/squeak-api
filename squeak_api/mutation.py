@@ -851,7 +851,6 @@ class Mutation:
 
         Returns the credentials (JWT and user info) or an according error.
         """
-        print("asfsafd", provider)
         return login.login(username, password, provider)
 
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,

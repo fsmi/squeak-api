@@ -433,7 +433,7 @@ def _payout_reward_impl(
     )
     return result, lecture_list[0]
 
-async def _update_order_history(
+def _update_order_history(
     connection: Connection,
     tag: str,
     customer_id: CustomerId,
@@ -445,19 +445,17 @@ async def _update_order_history(
     )
     documents = connection.execute(stmt).all()
     stmt = (
-        select(models.t_document_examiner, models.Examiners.name)
+        select(models.t_document_examiner.c.document_id, models.Examiners.name)
         .select_from(models.t_document_examiner)
-        .join(models.Examiners)
-        .where(models.Documents.document_id.in_(document_ids))
-        .group_by(models.Documents.document_id)
+        .join(models.Examiners, models.t_document_examiner.c.examiner_id == models.Examiners.examiner_id)
+        .where(models.t_document_examiner.c.document_id.in_(document_ids))
     )
     examiners = connection.execute(stmt).all()
     stmt = (
-        select(models.Documents.document_id, models.Lectures.name)
+        select(models.t_document_lecture.c.document_id, models.Lectures.name)
         .select_from(models.t_document_lecture)
-        .join(models.Lectures)
-        .where(models.Documents.document_id.in_(document_ids))
-        .group_by(models.Documents.document_id)
+        .join(models.Lectures, models.t_document_lecture.c.lecture_id == models.Lectures.lecture_id)
+        .where(models.t_document_lecture.c.document_id.in_(document_ids))
     )
     lectures = connection.execute(stmt).all()
     bought_on = func.now()
@@ -467,7 +465,7 @@ async def _update_order_history(
             "customer_id": customer_id,
             "document_id": entry.document_id,
             "semester": entry.semester,
-            "pages": entry.pages,
+            "pages": entry.num_pages,
             "bought_on": bought_on,
             "tag": tag,
         } for entry in documents])
@@ -478,13 +476,14 @@ async def _update_order_history(
     for entry in order_entries:
         history_document_id_mapping[entry.document_id] = entry.order_history_id
     stmt = (
-        insert(models.CustomerOrderHistoryExaminers)
+        insert(models.CustomerOrderHistoryLectures)
         .values([{
             "order_history_id": history_document_id_mapping[entry.document_id],
             "lecture_name": entry.name,
         } for entry in lectures])
     )
     connection.execute(stmt)
+
     stmt = (
         insert(models.CustomerOrderHistoryExaminers)
         .values([{

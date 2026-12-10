@@ -243,6 +243,7 @@ def create_order(
     state: OrderState = OrderState.PENDING,
     created: datetime = datetime.now(),
     last_updated: datetime = datetime.now(),
+    customer_id: Optional[None] = None
 ):
     return {
         "order_id": order_id,
@@ -250,6 +251,7 @@ def create_order(
         "state": state.to_db_str(),
         "created": created,
         "last_updated": last_updated,
+        "customer_id": customer_id
     }
 
 

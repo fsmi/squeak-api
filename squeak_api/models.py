@@ -470,8 +470,8 @@ t_customer_order_mapping = Table(
     'customer_order_mapping', Base.metadata,
     Column('customer_id', Uuid, primary_key=True),
     Column('order_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['order_id'], ['orders.order_id'], name='customer_order_mapping_order_id_fkey'),
+    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], ondelete='CASCADE', name='customer_order_mapping_customer_id_fkey'),
+    ForeignKeyConstraint(['order_id'], ['orders.order_id'], ondelete='CASCADE', name='customer_order_mapping_order_id_fkey'),
     PrimaryKeyConstraint('customer_id', 'order_id', name='customer_order_mapping_pkey')
 )
 
@@ -704,9 +704,9 @@ class CustomerOrderHistoryLectures(Base):
 t_customer_transactions_mapping = Table(
     'customer_transactions_mapping', Base.metadata,
     Column('customer_id', Uuid, primary_key=True),
-    Column('transaction_id', Integer, primary_key=True),
+    Column('transaction_id', Uuid, primary_key=True),
     ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_transactions_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['transaction_id'], ['transactions.transaction_id'], name='customer_transactions_mapping_transaction_id_fkey'),
+    ForeignKeyConstraint(['transaction_id'], ['transactions.public_id'], name='customer_transactions_mapping_transaction_id_fkey'),
     PrimaryKeyConstraint('customer_id', 'transaction_id', name='customer_transactions_mapping_pkey')
 )
 

@@ -760,7 +760,6 @@ def _order_history_query_impl(
         )
         rows, count = _execute_orm_with_count(connection, stmt, limit)
         result = [OrderHistory.from_db(row) for row in rows]
-
         cursor = None
         if count > limit:
             # we need to paginate the result, using the last row as cursor

@@ -32,12 +32,14 @@ class OrderHistory:
 
     def __init__(
         self,
+        id: OrderHistoryId,
         pages: int,
         bought_on: datetime.datetime,
         tag: str,
         semester: str,
         document_id: Optional[DocumentId] = None,
     ):
+        self.id = id
         self.pages = pages
         self.bought_on = bought_on
         self.tag = tag
@@ -47,10 +49,10 @@ class OrderHistory:
     @gql_field
     async def lectures(self, info: Info[GQLContext, Any]) -> List[str]:
         with database.connect() as connection:
+            print(info.context.actor.user.identifier)
             stmt = (
                 select(models.CustomerOrderHistoryLectures.lecture_name)
-                .select_from(models.CustomerOrderHistoryLectures)
-                .where(customer_id=info.context.actor.identifier)
+                .where(models.CustomerOrderHistoryLectures.order_history_id == self.id)
             )
             return connection.execute(stmt).scalars().all()
     
@@ -59,14 +61,14 @@ class OrderHistory:
         with database.connect() as connection:
             stmt = (
                 select(models.CustomerOrderHistoryExaminers.examiner_name)
-                .select_from(models.CustomerOrderHistoryExaminers)
-                .where(customer_id=info.context.actor.identifier)
+                .where(models.CustomerOrderHistoryExaminers.order_history_id == self.id)
             )
             return connection.execute(stmt).scalars().all()
         
     @staticmethod
     def from_db(row: Any) -> OrderHistory:
         return OrderHistory(
+            id=row.order_history_id,
             pages=row.pages,
             bought_on=row.bought_on,
             tag=row.tag,

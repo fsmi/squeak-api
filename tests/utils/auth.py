@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Optional, Union
 
-from squeak_api.auth import Actor, User
+from squeak_api.auth import Actor, BasicUser
 from squeak_api.context import GQLContext, create_context
 from squeak_api.permission import Permission
 from unittest.mock import MagicMock
@@ -11,7 +11,7 @@ from tests.utils.print_management import MockPrintManagementClient
 
 def context_with_permissions(
     permissions: Union[Iterable[Permission], Permission],
-    user: Optional[User] = None,
+    user: Optional[BasicUser] = None,
     print_management: Optional[MockPrintManagementClient | MagicMock] = None,
     provider: Optional[str] = None
 ) -> GQLContext:
