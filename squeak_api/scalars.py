@@ -91,6 +91,9 @@ _define_id_scalar(AuthProviderId)
 CustomerId = NewType("CustomerId", UUID)
 _define_id_scalar(CustomerId)
 
+OrderHistoryId = NewType("OrderHistoryId", UUID)
+_define_id_scalar(OrderHistoryId)
+
 Url = NewType("Url", str)
 scalar_map[Url] = strawberry.scalar(
     name="Url",
@@ -334,6 +337,7 @@ class CursorKind(Enum):
     DEPOSIT = "deposit"
     TRANSACTION = "transaction"
     INFORMATION_BANNER = "information_banner"
+    ORDER_HISTORY = "order_history"
 
 
 class Cursor:

@@ -28,7 +28,7 @@ from .error import (DataKind, GeneralError, InvalidIdError, UserError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
                       OrderFilter, TaskFilter, TransactionFilter, UploadFilter,
-                      UserFilter, InformationBannerFilter)
+                      UserFilter, InformationBannerFilter, OrderHistoryFilter)
 from .information_banner import InformationBanner, InformationBannerCursor
 from .mutation import Mutation
 from .mutation_impl.common import check_id_list_is_valid
@@ -36,6 +36,7 @@ from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, TaskCursor,
                     UploadCursor)
 from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs
+from .order_history import OrderHistoryCursor
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .sales_stats import SalesStats, SalesStatsInput, query_sales_stats
@@ -632,6 +633,26 @@ class Query:
             )
             rows = connection.execute(stmt).all()
             return [DocumentUpload.from_row(row) for row in rows]
+        
+    @gql_field(perm=Permission.QUERY_OWN_ORDER_HISTORY)
+    def own_order_history(
+        self,
+        filters: List[OrderHistoryFilter],
+        cursor: Optional[Cursor] = None,
+        count: int = 100,
+    ) -> OrderHistoryCursor:
+        """
+        Returns all order history entries that satisfy every specified filter in the given
+        list. The returned entries are sorted by time of the last update
+        (newest first).
+
+        The endpoint is paginated, i.e. it returns at most 100 results at once.
+        If there are more values available, the result contains a cursor object
+        that can be used to query subsequent values. The client can
+        additionally provide a number to further limit the number of returned
+        results.
+        """
+        return filter_queries.order_history_query(filters, cursor, count)
 
     @gql_field(perm=Permission.QUERY_SALES_STATS)
     def sales_stats(

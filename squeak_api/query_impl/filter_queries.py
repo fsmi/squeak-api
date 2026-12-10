@@ -22,11 +22,13 @@ from squeak_api.document import Document, DocumentCursor
 from squeak_api.error import APIPermissionError
 from squeak_api.filters import (DepositFilter, DocumentFilter,
                                 ExamRequestFilter, OrderFilter, TaskFilter,
-                                TransactionFilter, UploadFilter, UserFilter, InformationBannerFilter)
+                                TransactionFilter, UploadFilter, UserFilter, InformationBannerFilter,
+                                OrderHistoryFilter)
 from squeak_api.information_banner import InformationBanner, InformationBannerCursor
 from squeak_api.order import (Deposit, DepositCursor, DocumentUpload,
                               ExamRequest, ExamRequestCursor, Order,
                               OrderCursor, Task, TaskCursor, UploadCursor)
+from squeak_api.order_history import OrderHistory, OrderHistoryCursor
 from squeak_api.permission import Permission
 from squeak_api.scalars import Cursor, CursorKind, Money
 from squeak_api.utils.db_filters import conjunction
@@ -727,3 +729,49 @@ def information_banner_query(
     count: int = 100,
 ) -> InformationBannerCursor:
     return _information_banner_query_impl(filters, cursor, count)
+
+def _order_history_query_impl(
+    filters: List[OrderHistoryFilter],
+    cursor: Optional[Cursor],
+    count: int,
+) -> OrderHistoryCursor:
+    limit = _restrict_pagination_count(count)
+    clauses = [f.transform() for f in filters]
+
+    if cursor is not None:
+        clauses.append(
+            _elements_after_cursor_clause(
+                cursor,
+                CursorKind.ORDER_HISTORY,
+                models.CustomerOrderHistory.bought_on,
+                models.CustomerOrderHistory.order_history_id
+            )
+        )
+    condition = conjunction(clauses)
+
+    with database.connect() as connection:
+        stmt = (
+            select(models.CustomerOrderHistory)
+            .select_from(models.CustomerOrderHistory)
+            .where(condition)
+            .order_by(
+                desc(models.CustomerOrderHistory.bought_on)
+            )
+        )
+        rows, count = _execute_orm_with_count(connection, stmt, limit)
+        result = [OrderHistory.from_db(row) for row in rows]
+
+        cursor = None
+        if count > limit:
+            # we need to paginate the result, using the last row as cursor
+            last = result[-1]
+            cursor = Cursor(CursorKind.ORDER_HISTORY, last.bought_on, last.id)
+
+    return OrderHistoryCursor(result, cursor, count)
+
+def order_history_query(
+    filters: List[OrderHistoryFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> OrderHistoryCursor:
+    return _order_history_query_impl(filters, cursor, count)

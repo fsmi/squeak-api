@@ -1050,3 +1050,43 @@ class InformationBannerFilter:
                 FilterOperator.GREATER_EQUAL,
             ),
         )
+
+@gql_input
+class OrderHistoryFilter:
+    """
+    Defines a filter for order history entries. The fields have OR semantic, i.e. all
+    elements that satisfy any of the specified fields are returned.
+    At least one field must be present.
+    """
+
+    bought_before: Optional[datetime.datetime]
+    bought_after: Optional[datetime.datetime]
+    tag: Optional[str]
+
+    def __init__(
+        self,
+        bought_before: Optional[datetime.datetime] = None,
+        bought_after: Optional[datetime.datetime] = None,
+        tag: Optional[str] = None,
+    ):
+        self.bought_before = bought_before
+        self.bought_after = bought_after
+        self.tag = tag
+
+    def transform(self) -> Any:
+        return create_filter(
+            comparison_clause(
+                models.CustomerOrderHistory.bought_on,
+                self.bought_before,
+                FilterOperator.LESS_EQUAL,
+            ),
+            comparison_clause(
+                models.CustomerOrderHistory.bought_on,
+                self.bought_after,
+                FilterOperator.GREATER_EQUAL,
+            ),
+            matching_clause(
+                models.CustomerOrderHistory.tag,
+                self.tag,
+            ),
+        )
