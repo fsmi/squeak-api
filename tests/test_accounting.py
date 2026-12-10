@@ -28,8 +28,11 @@ PAY_MET_0 = PaymentMethodId(uuid.uuid4())
 PRINTER_0 = uuid.uuid4()
 PRINTER_1 = uuid.uuid4()
 
-user = Actor(User("user", "Display User"))
-admin = Actor(User("admin", "Display Admin"))
+USER = uuid.uuid4()
+ADMIN = uuid.uuid4()
+
+user = Actor(User(USER, "user", "Display User"))
+admin = Actor(User(ADMIN, "admin", "Display Admin"))
 cash_registers: list[AbstractCashRegisterProvider] = [DummyProvider({})]
 
 if find_spec("arlene_core"):
@@ -85,8 +88,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"username": "user", "display_name": "Display User"},
-                {"username": "admin", "display_name": "Display Admin"},
+                {"id": USER, "identifier": "user", "display_name": "Display User"},
+                {"id": ADMIN, "identifier": "admin", "display_name": "Display Admin"},
             ],
         )
         con.commit()

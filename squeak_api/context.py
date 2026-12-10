@@ -13,7 +13,7 @@ from strawberry.subscriptions import MULTIPART_SUBSCRIPTION_PROTOCOL
 
 from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint, PaymentMethod, Transaction
-from .auth import Actor, User, UserData, UserRoles, Customer
+from .auth import Actor, User, UserData
 from .document import Document, Examiner, Faculty, Lecture, RewardCategory
 from .information_banner import InformationBannerText
 from .loaders import (calculate_num_documents_and_pages_of_order,
@@ -29,10 +29,10 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_accounting_positions_of_prepared_undo_transactions,
                       load_payment_methods_of_prepared_undo_transactions,
                       load_documents_of_print_job, load_transactions_of_print_job,
-                      load_num_pages_of_print_job, load_customer_of_order)
+                      load_num_pages_of_print_job, load_user_of_order)
 from .order import Deposit
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
-                      OrderId, RequestId, UploadId, InformationBannerId, PrintJobId, CustomerId)
+                      OrderId, RequestId, UploadId, InformationBannerId, PrintJobId, UserId)
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .print_management.client import PrintManagementClient
@@ -72,7 +72,7 @@ class GQLContext:
     documents_of_print_job: DataLoader[PrintJobId, List[Document]]
     transactions_of_print_job: DataLoader[PrintJobId, List[Transaction]]
     num_pages_of_print_job: DataLoader[PrintJobId, int]
-    order_customer: DataLoader[OrderId, Optional[CustomerId]]
+    order_user: DataLoader[OrderId, Optional[UserId]]
 
 
 def create_context(actor: Actor, request: Request, print_management: Optional[PrintManagementClient] = None) -> GQLContext:
@@ -104,7 +104,7 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
     documents_of_print_job = DataLoader(load_fn=load_documents_of_print_job)
     transactions_of_print_job = DataLoader(load_fn=load_transactions_of_print_job)
     num_pages_of_print_job = DataLoader(load_fn=load_num_pages_of_print_job)
-    order_customer = DataLoader(load_fn=load_customer_of_order)
+    order_user = DataLoader(load_fn=load_user_of_order)
 
     # the faculty of a document is not stored separately
     # but read from its lectures
@@ -159,7 +159,7 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
         documents_of_print_job,
         transactions_of_print_job,
         num_pages_of_print_job,
-        order_customer
+        order_user
     )
 
 
@@ -181,15 +181,12 @@ def get_context_for_request(request: Union[Request, WebSocket], print_management
                 provider = claims["provider"]
                 if provider is None or provider not in cfg.auth.providers:
                     pass
-                role = cfg.auth.providers[provider]["role"]
-                if role == UserRoles.CUSTOMER:
-                    user = Customer(claims["identifier"])
-                else:
-                    user = User(
-                        claims["username"],
-                        claims["displayName"],
-                        claims["groups"],
-                    )
+                user = User(
+                    claims["id"],
+                    claims["identifier"],
+                    claims.get("displayName"),
+                    claims["groups"],
+                )
             except PyJWTError:
                 # Cannot decode JWT or it is expired, ignore it.
                 pass

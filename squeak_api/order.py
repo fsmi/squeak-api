@@ -16,7 +16,7 @@ from .config import Prices
 from .document import Document, Examiner, Lecture, StringUpdateInput
 from .permission import Permission
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
-                      UploadId, CustomerId)
+                      UploadId, UserId)
 from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
@@ -49,8 +49,8 @@ class Order:
     )
     
     @gql_field
-    async def customer_id(self, info: Info[GQLContext, Any]) -> Optional[CustomerId]:
-        loader = info.context.order_customer
+    async def user_id(self, info: Info[GQLContext, Any]) -> Optional[UserId]:
+        loader = info.context.order_user
         return (await loader.load(self.id))
 
     @gql_field

@@ -103,25 +103,6 @@ t_active_deposits = Table(
 )
 
 
-class Customers(Base):
-    __tablename__ = 'customers'
-    __table_args__ = (
-        PrimaryKeyConstraint('customer_id', name='customers_pkey'),
-        UniqueConstraint('identifier', name='customers_identifier_key')
-    )
-
-    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
-    identifier: Mapped[str] = mapped_column(String(128), nullable=False)
-    stored_data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False, server_default=text("''::hstore"))
-    last_login: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
-
-    order: Mapped[list['Orders']] = relationship('Orders', secondary='customer_order_mapping', back_populates='customer')
-    deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='customer_deposit_mapping', back_populates='customer')
-    transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='customer_transactions_mapping', back_populates='customer')
-    upload: Mapped[list['Uploads']] = relationship('Uploads', secondary='customer_own_upload_mapping', back_populates='customer')
-    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='customer')
-
-
 class Documents(Base):
     __tablename__ = 'documents'
     __table_args__ = (
@@ -149,8 +130,8 @@ class Documents(Base):
     order: Mapped[list['Orders']] = relationship('Orders', secondary='order_document', back_populates='document')
     lecture: Mapped[list['Lectures']] = relationship('Lectures', secondary='document_lecture', back_populates='document')
     print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_job_documents', back_populates='document')
-    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='document')
     exam_requests: Mapped['ExamRequests'] = relationship('ExamRequests', uselist=False, back_populates='document')
+    user_order_history: Mapped[list['UserOrderHistory']] = relationship('UserOrderHistory', back_populates='document')
     uploads: Mapped['Uploads'] = relationship('Uploads', uselist=False, back_populates='document')
 
 
@@ -249,8 +230,8 @@ class Orders(Base):
     last_updated: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
     user_identifier: Mapped[Optional[str]] = mapped_column(String(255))
 
-    customer: Mapped[list['Customers']] = relationship('Customers', secondary='customer_order_mapping', back_populates='order')
     document: Mapped[list['Documents']] = relationship('Documents', secondary='order_document', back_populates='order')
+    user: Mapped[list['Users']] = relationship('Users', secondary='user_order_mapping', back_populates='order')
     deposits: Mapped[list['Deposits']] = relationship('Deposits', back_populates='order')
 
 
@@ -406,19 +387,26 @@ t_uploads_unified = Table(
 class Users(Base):
     __tablename__ = 'users'
     __table_args__ = (
-        PrimaryKeyConstraint('username', name='users_pkey'),
+        PrimaryKeyConstraint('user_id', name='users_pkey'),
+        UniqueConstraint('identifier', name='users_identifier_key')
     )
 
-    username: Mapped[str] = mapped_column(Text, primary_key=True)
+    identifier: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     stored_data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False, server_default=text("''::hstore"))
     last_login: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
 
+    order: Mapped[list['Orders']] = relationship('Orders', secondary='user_order_mapping', back_populates='user')
+    deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='user_deposit_mapping', back_populates='user')
     exam_requests: Mapped[list['ExamRequests']] = relationship('ExamRequests', back_populates='users')
     print_jobs: Mapped[list['PrintJobs']] = relationship('PrintJobs', back_populates='users')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='users')
+    transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='user_transactions_mapping', back_populates='user')
+    user_order_history: Mapped[list['UserOrderHistory']] = relationship('UserOrderHistory', back_populates='user')
     prepared_undo_transactions: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', back_populates='users')
     uploads: Mapped[list['Uploads']] = relationship('Uploads', back_populates='users')
+    upload: Mapped[list['Uploads']] = relationship('Uploads', secondary='user_own_upload_mapping', back_populates='user')
 
 
 t_accounting_position_payment_method = Table(
@@ -444,38 +432,6 @@ class AccountingPositionsIpMapping(Base):
     accounting_position: Mapped[Optional['AccountingPositions']] = relationship('AccountingPositions', back_populates='accounting_positions_ip_mapping')
 
 
-class CustomerOrderHistory(Base):
-    __tablename__ = 'customer_order_history'
-    __table_args__ = (
-        ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_history_customer_id_fkey'),
-        ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='customer_order_history_document_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', name='customer_order_history_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
-    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    semester: Mapped[str] = mapped_column(String(6), nullable=False)
-    pages: Mapped[int] = mapped_column(Integer, nullable=False)
-    bought_on: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
-    tag: Mapped[str] = mapped_column(String(255), nullable=False)
-    document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-
-    customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_order_history')
-    document: Mapped[Optional['Documents']] = relationship('Documents', back_populates='customer_order_history')
-    customer_order_history_examiners: Mapped[list['CustomerOrderHistoryExaminers']] = relationship('CustomerOrderHistoryExaminers', back_populates='order_history')
-    customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='order_history')
-
-
-t_customer_order_mapping = Table(
-    'customer_order_mapping', Base.metadata,
-    Column('customer_id', Uuid, primary_key=True),
-    Column('order_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], ondelete='CASCADE', name='customer_order_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['order_id'], ['orders.order_id'], ondelete='CASCADE', name='customer_order_mapping_order_id_fkey'),
-    PrimaryKeyConstraint('customer_id', 'order_id', name='customer_order_mapping_pkey')
-)
-
-
 class Deposits(Base):
     __tablename__ = 'deposits'
     __table_args__ = (
@@ -492,9 +448,9 @@ class Deposits(Base):
     order_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
     deleted: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime(True))
 
-    customer: Mapped[list['Customers']] = relationship('Customers', secondary='customer_deposit_mapping', back_populates='deposit')
     order: Mapped[Optional['Orders']] = relationship('Orders', back_populates='deposits')
     lecture: Mapped[list['Lectures']] = relationship('Lectures', secondary='deposit_lecture', back_populates='deposit')
+    user: Mapped[list['Users']] = relationship('Users', secondary='user_deposit_mapping', back_populates='deposit')
     uploads: Mapped[Optional['Uploads']] = relationship('Uploads', uselist=False, back_populates='deposit')
 
 
@@ -511,7 +467,7 @@ t_document_examiner = Table(
 class ExamRequests(Base):
     __tablename__ = 'exam_requests'
     __table_args__ = (
-        ForeignKeyConstraint(['assigned_user'], ['users.username'], name='exam_requests_assigned_user_fkey'),
+        ForeignKeyConstraint(['assigned_user'], ['users.identifier'], name='exam_requests_assigned_user_fkey'),
         ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='exam_requests_document_id_fkey'),
         PrimaryKeyConstraint('request_id', name='exam_requests_pkey'),
         UniqueConstraint('document_id', name='exam_requests_document_id_key')
@@ -578,7 +534,7 @@ class PrintJobs(Base):
     __tablename__ = 'print_jobs'
     __table_args__ = (
         ForeignKeyConstraint(['printer_id'], ['printers.printer_id'], name='print_jobs_printer_id_fkey'),
-        ForeignKeyConstraint(['username'], ['users.username'], name='print_jobs_username_fkey'),
+        ForeignKeyConstraint(['username'], ['users.identifier'], name='print_jobs_username_fkey'),
         PrimaryKeyConstraint('print_job_id', name='print_jobs_pkey')
     )
 
@@ -614,7 +570,7 @@ class Transactions(Base):
         ForeignKeyConstraint(['accounting_position_id'], ['accounting_positions.accounting_position_id'], name='transactions_accounting_position_id_fkey'),
         ForeignKeyConstraint(['payment_method_id'], ['payment_methods.payment_method_id'], name='transactions_payment_method_id_fkey'),
         ForeignKeyConstraint(['storno_id'], ['transactions.transaction_id'], name='transactions_storno_id_fkey'),
-        ForeignKeyConstraint(['username'], ['users.username'], name='transactions_username_fkey'),
+        ForeignKeyConstraint(['username'], ['users.identifier'], name='transactions_username_fkey'),
         PrimaryKeyConstraint('transaction_id', name='transactions_pkey'),
         UniqueConstraint('public_id', name='transactions_public_id_key'),
         UniqueConstraint('storno_id', name='transactions_storno_id_key'),
@@ -636,16 +592,47 @@ class Transactions(Base):
     comment: Mapped[Optional[str]] = mapped_column(Text)
 
     print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_job_transactions', back_populates='transaction')
-    customer: Mapped[list['Customers']] = relationship('Customers', secondary='customer_transactions_mapping', back_populates='transaction')
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='transactions')
     payment_method: Mapped[Optional['PaymentMethods']] = relationship('PaymentMethods', back_populates='transactions')
     storno: Mapped[Optional['Transactions']] = relationship('Transactions', uselist=False, remote_side=[transaction_id], back_populates='storno_reverse')
     storno_reverse: Mapped[Optional['Transactions']] = relationship('Transactions', uselist=False, remote_side=[storno_id], back_populates='storno')
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='transactions')
+    user: Mapped[list['Users']] = relationship('Users', secondary='user_transactions_mapping', back_populates='transaction')
     billing_points: Mapped[list['BillingPoints']] = relationship('BillingPoints', back_populates='transactions')
     prepared_undo_transactions_created_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', foreign_keys='[PreparedUndoTransactions.created_transaction]', back_populates='transactions')
     prepared_undo_transactions_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', foreign_keys='[PreparedUndoTransactions.transaction_id]', back_populates='transaction')
-    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='transaction')
+
+
+class UserOrderHistory(Base):
+    __tablename__ = 'user_order_history'
+    __table_args__ = (
+        ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='user_order_history_document_id_fkey'),
+        ForeignKeyConstraint(['user_id'], ['users.user_id'], name='user_order_history_user_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', name='user_order_history_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    semester: Mapped[str] = mapped_column(String(6), nullable=False)
+    pages: Mapped[int] = mapped_column(Integer, nullable=False)
+    bought_on: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    tag: Mapped[str] = mapped_column(String(255), nullable=False)
+    document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
+
+    document: Mapped[Optional['Documents']] = relationship('Documents', back_populates='user_order_history')
+    user: Mapped['Users'] = relationship('Users', back_populates='user_order_history')
+    user_order_history_examiners: Mapped[list['UserOrderHistoryExaminers']] = relationship('UserOrderHistoryExaminers', back_populates='order_history')
+    user_order_history_lectures: Mapped[list['UserOrderHistoryLectures']] = relationship('UserOrderHistoryLectures', back_populates='order_history')
+
+
+t_user_order_mapping = Table(
+    'user_order_mapping', Base.metadata,
+    Column('user_id', Uuid, primary_key=True),
+    Column('order_id', Uuid, primary_key=True),
+    ForeignKeyConstraint(['order_id'], ['orders.order_id'], ondelete='CASCADE', name='user_order_mapping_order_id_fkey'),
+    ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE', name='user_order_mapping_user_id_fkey'),
+    PrimaryKeyConstraint('user_id', 'order_id', name='user_order_mapping_pkey')
+)
 
 
 class BillingPoints(Base):
@@ -663,52 +650,6 @@ class BillingPoints(Base):
 
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='billing_points')
     transactions: Mapped[Optional['Transactions']] = relationship('Transactions', back_populates='billing_points')
-
-
-t_customer_deposit_mapping = Table(
-    'customer_deposit_mapping', Base.metadata,
-    Column('deposit_id', Uuid, primary_key=True),
-    Column('customer_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_deposit_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['deposit_id'], ['deposits.deposit_id'], name='customer_deposit_mapping_deposit_id_fkey'),
-    PrimaryKeyConstraint('deposit_id', 'customer_id', name='customer_deposit_mapping_pkey')
-)
-
-
-class CustomerOrderHistoryExaminers(Base):
-    __tablename__ = 'customer_order_history_examiners'
-    __table_args__ = (
-        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_examiners_order_history_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', 'examiner_name', name='customer_order_history_examiners_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    examiner_name: Mapped[str] = mapped_column(Text, primary_key=True)
-
-    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_examiners')
-
-
-class CustomerOrderHistoryLectures(Base):
-    __tablename__ = 'customer_order_history_lectures'
-    __table_args__ = (
-        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_lectures_order_history_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', 'lecture_name', name='customer_order_history_lectures_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    lecture_name: Mapped[str] = mapped_column(Text, primary_key=True)
-
-    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_lectures')
-
-
-t_customer_transactions_mapping = Table(
-    'customer_transactions_mapping', Base.metadata,
-    Column('customer_id', Uuid, primary_key=True),
-    Column('transaction_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_transactions_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['transaction_id'], ['transactions.public_id'], name='customer_transactions_mapping_transaction_id_fkey'),
-    PrimaryKeyConstraint('customer_id', 'transaction_id', name='customer_transactions_mapping_pkey')
-)
 
 
 t_deposit_lecture = Table(
@@ -753,7 +694,7 @@ class PreparedUndoTransactions(Base):
         ForeignKeyConstraint(['created_transaction'], ['transactions.transaction_id'], name='prepared_undo_transactions_created_transaction_fkey'),
         ForeignKeyConstraint(['payment_method_id'], ['payment_methods.payment_method_id'], name='prepared_undo_transactions_payment_method_id_fkey'),
         ForeignKeyConstraint(['transaction_id'], ['transactions.transaction_id'], name='prepared_undo_transactions_transaction_id_fkey'),
-        ForeignKeyConstraint(['username'], ['users.username'], name='prepared_undo_transactions_username_fkey'),
+        ForeignKeyConstraint(['username'], ['users.identifier'], name='prepared_undo_transactions_username_fkey'),
         PrimaryKeyConstraint('prepared_undo_transaction_id', name='prepared_undo_transactions_pkey')
     )
 
@@ -801,7 +742,7 @@ class Uploads(Base):
     __table_args__ = (
         CheckConstraint('deposit_id IS NULL OR user_identifier IS NULL', name='valid_upload'),
         CheckConstraint("user_identifier::text <> ''::text", name='non_empty_identifier'),
-        ForeignKeyConstraint(['assigned_user'], ['users.username'], name='uploads_assigned_user_fkey'),
+        ForeignKeyConstraint(['assigned_user'], ['users.identifier'], name='uploads_assigned_user_fkey'),
         ForeignKeyConstraint(['deposit_id'], ['deposits.deposit_id'], ondelete='SET NULL', name='uploads_deposit_id_fkey'),
         ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='uploads_document_id_fkey'),
         PrimaryKeyConstraint('upload_id', name='uploads_pkey'),
@@ -819,11 +760,56 @@ class Uploads(Base):
     user_identifier: Mapped[Optional[str]] = mapped_column(String(255))
     assigned_user: Mapped[Optional[str]] = mapped_column(Text)
 
-    customer: Mapped[list['Customers']] = relationship('Customers', secondary='customer_own_upload_mapping', back_populates='upload')
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='uploads')
     deposit: Mapped[Optional['Deposits']] = relationship('Deposits', back_populates='uploads')
     document: Mapped['Documents'] = relationship('Documents', back_populates='uploads')
-    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='upload')
+    user: Mapped[list['Users']] = relationship('Users', secondary='user_own_upload_mapping', back_populates='upload')
+
+
+t_user_deposit_mapping = Table(
+    'user_deposit_mapping', Base.metadata,
+    Column('deposit_id', Uuid, primary_key=True),
+    Column('user_id', Uuid, primary_key=True),
+    ForeignKeyConstraint(['deposit_id'], ['deposits.deposit_id'], ondelete='CASCADE', name='user_deposit_mapping_deposit_id_fkey'),
+    ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE', name='user_deposit_mapping_user_id_fkey'),
+    PrimaryKeyConstraint('deposit_id', 'user_id', name='user_deposit_mapping_pkey')
+)
+
+
+class UserOrderHistoryExaminers(Base):
+    __tablename__ = 'user_order_history_examiners'
+    __table_args__ = (
+        ForeignKeyConstraint(['order_history_id'], ['user_order_history.order_history_id'], ondelete='CASCADE', name='user_order_history_examiners_order_history_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', 'examiner_name', name='user_order_history_examiners_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    examiner_name: Mapped[str] = mapped_column(Text, primary_key=True)
+
+    order_history: Mapped['UserOrderHistory'] = relationship('UserOrderHistory', back_populates='user_order_history_examiners')
+
+
+class UserOrderHistoryLectures(Base):
+    __tablename__ = 'user_order_history_lectures'
+    __table_args__ = (
+        ForeignKeyConstraint(['order_history_id'], ['user_order_history.order_history_id'], ondelete='CASCADE', name='user_order_history_lectures_order_history_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', 'lecture_name', name='user_order_history_lectures_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    lecture_name: Mapped[str] = mapped_column(Text, primary_key=True)
+
+    order_history: Mapped['UserOrderHistory'] = relationship('UserOrderHistory', back_populates='user_order_history_lectures')
+
+
+t_user_transactions_mapping = Table(
+    'user_transactions_mapping', Base.metadata,
+    Column('user_id', Uuid, primary_key=True),
+    Column('transaction_id', Uuid, primary_key=True),
+    ForeignKeyConstraint(['transaction_id'], ['transactions.public_id'], name='user_transactions_mapping_transaction_id_fkey'),
+    ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE', name='user_transactions_mapping_user_id_fkey'),
+    PrimaryKeyConstraint('user_id', 'transaction_id', name='user_transactions_mapping_pkey')
+)
 
 
 t_print_jobs_undo_transactions = Table(
@@ -836,34 +822,11 @@ t_print_jobs_undo_transactions = Table(
 )
 
 
-class CustomerOrderHistory(Base):
-    __tablename__ = 'customer_order_history'
-    __table_args__ = (
-        ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_history_customer_id_fkey'),
-        ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='customer_order_history_document_id_fkey'),
-        ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_order_history_upload_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', name='customer_order_history_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
-    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    semester: Mapped[str] = mapped_column(String(6), nullable=False)
-    pages: Mapped[int] = mapped_column(Integer, nullable=False)
-    document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-    upload_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-
-    customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_order_history')
-    document: Mapped[Optional['Documents']] = relationship('Documents', back_populates='customer_order_history')
-    upload: Mapped[Optional['Uploads']] = relationship('Uploads', back_populates='customer_order_history')
-    customer_order_history_examiners: Mapped[list['CustomerOrderHistoryExaminers']] = relationship('CustomerOrderHistoryExaminers', back_populates='order_history')
-    customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='order_history')
-
-
-t_customer_own_upload_mapping = Table(
-    'customer_own_upload_mapping', Base.metadata,
-    Column('customer_id', Uuid, primary_key=True),
+t_user_own_upload_mapping = Table(
+    'user_own_upload_mapping', Base.metadata,
+    Column('user_id', Uuid, primary_key=True),
     Column('upload_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_own_upload_mapping_customer_id_fkey'),
-    ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_own_upload_mapping_upload_id_fkey'),
-    PrimaryKeyConstraint('customer_id', 'upload_id', name='customer_own_upload_mapping_pkey')
+    ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], ondelete='CASCADE', name='user_own_upload_mapping_upload_id_fkey'),
+    ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE', name='user_own_upload_mapping_user_id_fkey'),
+    PrimaryKeyConstraint('user_id', 'upload_id', name='user_own_upload_mapping_pkey')
 )

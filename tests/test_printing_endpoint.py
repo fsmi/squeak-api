@@ -68,7 +68,7 @@ async def print_management():
         yield print_management
 
 def _context(print_management):
-    return context_with_permissions(_all_permissions, User("user", "Name"), print_management)
+    return context_with_permissions(_all_permissions, User(uuid.uuid4(), "user", "Name"), print_management)
 
 
 def _restrict(
@@ -209,7 +209,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"username": "user", "display_name": "Name"}]
+            [{"identifier": "user", "display_name": "Name"}]
         )
         con.execute(
             document_lecture.insert(),
@@ -436,7 +436,7 @@ async def finalize_prepared_undo_transactions(
                         isStorno
                         serialId
                         user {{
-                            username
+                            identifier
                             displayName
                         }}
                         accountingPosition {{
@@ -466,6 +466,7 @@ async def finalize_prepared_undo_transactions(
             }}
         }}
     """
+    print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management))
     if print_management is None:

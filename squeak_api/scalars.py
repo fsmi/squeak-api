@@ -88,8 +88,8 @@ _define_id_scalar(PrintJobId)
 AuthProviderId = NewType("AuthProviderId", str)
 _define_id_scalar(AuthProviderId)
 
-CustomerId = NewType("CustomerId", UUID)
-_define_id_scalar(CustomerId)
+UserId = NewType("UserId", UUID)
+_define_id_scalar(UserId)
 
 OrderHistoryId = NewType("OrderHistoryId", UUID)
 _define_id_scalar(OrderHistoryId)

@@ -235,22 +235,22 @@ def setup_data():
             users.insert(),
             [
                 {
-                    "username": "user1",
+                    "identifier": "user1",
                     "display_name": "User 1",
                     "last_login": _future(days=-1),
                 },
                 {
-                    "username": "user2",
+                    "identifier": "user2",
                     "display_name": "User 2",
                     "last_login": datetime.datetime.now(),
                 },
                 {
-                    "username": "user3",
+                    "identifier": "user3",
                     "display_name": "User 3",
                     "last_login": _future(days=-1, hours=-1),
                 },
                 {
-                    "username": "user4",
+                    "identifier": "user4",
                     "display_name": "User 4",
                     "last_login": _future(days=-2),
                 },
@@ -528,7 +528,7 @@ def _users_query(
     query = f"""
         {{
             users(filters: [{filter}], count: {count_str}) {{
-                username
+                identifier
                 displayName
             }}
         }}
@@ -540,55 +540,55 @@ def _users_query(
 def test_users():
     result = _users_query('').data["users"]
     assert result == [
-        {"username": "user2", "displayName": "User 2"},
-        {"username": "user1", "displayName": "User 1"},
-        {"username": "user3", "displayName": "User 3"},
-        {"username": "user4", "displayName": "User 4"},
+        {"identifier": "user2", "displayName": "User 2"},
+        {"identifier": "user1", "displayName": "User 1"},
+        {"identifier": "user3", "displayName": "User 3"},
+        {"identifier": "user4", "displayName": "User 4"},
     ]
 
     result = _users_query(
         '{hasAnAssignedTaskOfType: [UPLOAD]}'
     ).data["users"]
     assert result == [
-        {"username": "user2", "displayName": "User 2"},
-        {"username": "user1", "displayName": "User 1"},
+        {"identifier": "user2", "displayName": "User 2"},
+        {"identifier": "user1", "displayName": "User 1"},
     ]
 
     result = _users_query(
         '{hasAnAssignedTaskOfType: [EXAM_REQUEST]}'
     ).data["users"]
     assert result == [
-        {"username": "user1", "displayName": "User 1"},
-        {"username": "user3", "displayName": "User 3"},
+        {"identifier": "user1", "displayName": "User 1"},
+        {"identifier": "user3", "displayName": "User 3"},
     ]
 
     result = _users_query('{hasAnAssignedTask: false}').data["users"]
-    assert result == [{"username": "user4", "displayName": "User 4"}]
+    assert result == [{"identifier": "user4", "displayName": "User 4"}]
 
-    result = _users_query('{username: "1"}').data["users"]
-    assert result == [{"username": "user1", "displayName": "User 1"}]
+    result = _users_query('{identifier: "1"}').data["users"]
+    assert result == [{"identifier": "user1", "displayName": "User 1"}]
 
     result = _users_query(
         '{displayName: "User"}, {hasAnAssignedTask: true}'
     ).data["users"]
     assert result == [
-        {"username": "user2", "displayName": "User 2"},
-        {"username": "user1", "displayName": "User 1"},
-        {"username": "user3", "displayName": "User 3"},
+        {"identifier": "user2", "displayName": "User 2"},
+        {"identifier": "user1", "displayName": "User 1"},
+        {"identifier": "user3", "displayName": "User 3"},
     ]
 
     result = _users_query(
-        '{hasAnAssignedTaskOfType: [EXAM_REQUEST], username: "r4"}'
+        '{hasAnAssignedTaskOfType: [EXAM_REQUEST], identifier: "r4"}'
     ).data["users"]
     assert result == [
-        {"username": "user1", "displayName": "User 1"},
-        {"username": "user3", "displayName": "User 3"},
-        {"username": "user4", "displayName": "User 4"},
+        {"identifier": "user1", "displayName": "User 1"},
+        {"identifier": "user3", "displayName": "User 3"},
+        {"identifier": "user4", "displayName": "User 4"},
     ]
 
     # test count
     result = _users_query('{hasAnAssignedTask: true}', count=1).data["users"]
-    assert result == [{"username": "user2", "displayName": "User 2"}]
+    assert result == [{"identifier": "user2", "displayName": "User 2"}]
 
     result = _users_query('', count=-1).data["users"]
     assert result == []

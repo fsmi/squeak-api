@@ -11,8 +11,8 @@ from .permission import Permission
 from .utils.gql_annotations import gql_field, gql_input, gql_type, gql_interface, gql_enum
 from squeak_api.scalars import AuthProviderId
 
-from abc import ABC, abstractmethod
 from enum import Enum
+from uuid import UUID
 
 @gql_enum
 class AuthFlowTypes(Enum):
@@ -47,32 +47,12 @@ class KeyValueInput:
     key: str
     value: str
 
-@gql_enum
-class UserRoles(Enum):
-    USER = "USER"
-    CUSTOMER = "CUSTOMER"
-
-    @staticmethod
-    def from_str(value: str) -> UserRoles:
-        if value == "USER":
-            return UserRoles.USER
-        elif value == "CUSTOMER":
-            return UserRoles.CUSTOMER
-        else:
-            raise f"Invalid role specified: {value}"
-
-@gql_interface
-class BasicUser(ABC):
-    identifier: str
-    role: UserRoles
-
-
 @gql_type
-class User(BasicUser):
+class User:
+    id: UUID
+    # The identifier is still unique, even though there is now an id field.
     identifier: str
-    username: str
-    display_name: str
-    role: UserRoles
+    display_name: Optional[str]
 
     @gql_field
     def user_specific_data(self) -> List[KeyValuePair]:
@@ -82,22 +62,22 @@ class User(BasicUser):
             stmt = (
                 select(users.c.stored_data)
                 .select_from(users)
-                .where(users.c.username == self.username)
+                .where(users.c.identifier == self.identifier)
             )
             data_dict = connection.execute(stmt).scalar_one()
             return [KeyValuePair(k, v) for k, v in data_dict.items()]
 
     def __init__(
         self,
-        username: str,
-        display_name: str,
+        id: UUID,
+        identifier: str,
+        display_name: Optional[str],
         groups: List[str] = list()
     ):
-        self.identifier = username
-        self.username = username
+        self.id = id
+        self.identifier = identifier
         self.display_name = display_name
         self.groups = groups
-        self.role = UserRoles.USER
 
     def permissions(self, provider: str) -> Set[Permission]:
         from squeak_api import cfg
@@ -116,42 +96,28 @@ class UserData:
     (e.g. when assigned to a task.)
     """
 
-    username: str
-    display_name: str
+    identifier: str
+    display_name: Optional[str]
 
     def __init__(
         self,
-        username: str,
-        display_name: str
+        identifier: str,
+        display_name: Optional[str]
     ):
-        self.username = username
+        self.identifier = identifier
         self.display_name = display_name
 
     @staticmethod
     def from_db(row: Any) -> UserData:
-        return UserData(row.username, row.display_name)
-    
-@gql_type
-class Customer(BasicUser):
-    identifier: str
-    role: UserRoles
-
-    def __init__(self, identifier: str):
-        self.identifier = identifier
-        self.role = UserRoles.CUSTOMER
-
-    def permissions(self, provider: str) -> Set[Permission]:
-        # TODO: Get permissions of a customer
-        from squeak_api import cfg
-        return cfg.auth.default_permissions
+        return UserData(row.identifier, row.display_name)
 
 @gql_type
 class Credentials:
     token: str
-    user: BasicUser
+    user: User
     provider: str
 
-    def __init__(self, token: str, user: BasicUser, provider: str):
+    def __init__(self, token: str, user: User, provider: str):
         self.token = token
         self.user = user
         self.provider = provider
@@ -163,10 +129,10 @@ class Credentials:
 
 @gql_type
 class Actor:
-    user: Optional[BasicUser]
+    user: Optional[User]
     provider: Optional[str]
 
-    def __init__(self, user: Optional[BasicUser], provider: Optional[str] = None):
+    def __init__(self, user: Optional[User], provider: Optional[str] = None):
         self.user = user
         self.provider = provider
 

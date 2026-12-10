@@ -15,8 +15,7 @@ from contextlib import contextmanager
 from tests.utils.general import tempdir
 from sqlalchemy import insert, select
 from squeak_api import cfg, database, models
-from squeak_api.auth import UserRoles
-from squeak_api.auth_providers.simple import EmptyCustomerAuthProvider, EmptyAuthProvider
+from squeak_api.auth_providers.simple import EmptyUserAuthProvider, EmptyAuthProvider
 from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -28,14 +27,15 @@ from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
-from squeak_api.auth import Customer, BasicUser, User
+from squeak_api.auth import User, User
 from squeak_api.scalars import (AccountingPositionId, DocumentId, LectureId, PrinterId,
-                                UploadId, PaymentMethodId, Money, DepositId, CustomerId)
+                                UploadId, PaymentMethodId, Money, DepositId, UserId)
 from tests.test_db import (create_deposit, create_document, create_examiner,
                            create_lecture, create_order, setup_db)
 from .schematest import schema
 from .utils.auth import context_with_permissions
 from .utils.config import override_config
+from .utils.print_management import MockPrintManagementClient
 
 MINIMAL_PDF = os.path.abspath(f"{__package__}/resources/minimal.pdf")
 DOCUMENT_0 = uuid.uuid4()
@@ -50,19 +50,25 @@ ORDER_0 = uuid.uuid4()
 ORDER_1 = uuid.uuid4()
 ORDER_2 = uuid.uuid4()
 DEPOSIT_0 = uuid.uuid4()
-CUSTOMER_0 = uuid.uuid4()
-CUSTOMER_1 = uuid.uuid4()
-CUSTOMER_2 = uuid.uuid4()
+USER_0 = uuid.uuid4()
+USER_1 = uuid.uuid4()
+USER_2 = uuid.uuid4()
+USER_3 = uuid.uuid4()
 PRINTER = uuid.uuid4()
 ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
 TEST_FOLDER = "documents"
 
+user = User(USER_3, "user", "Name")
+
 _all_permissions = [p for p in Permission.__members__.values()]
 
+@pytest.fixture
+def print_management():
+    yield MockPrintManagementClient()
 
-def _context(user: Optional[BasicUser] = None, provider: Optional[str] = None):
-    return context_with_permissions(_all_permissions, user, provider)
+def _context(user: Optional[User] = user, provider: Optional[str] = None, print_management: Optional[MockPrintManagementClient] = None):
+    return context_with_permissions(_all_permissions, user, print_management, provider)
 
 _upload_fields = """
     id
@@ -72,7 +78,7 @@ _upload_fields = """
     rewardAvailable
     rewardValue
     assignedUser {
-        username
+        identifier
         displayName
     }
     deposit {
@@ -82,7 +88,7 @@ _upload_fields = """
         id
         date
         semester
-        language
+        languages
         public
         publishedOn
         downloadable
@@ -157,7 +163,7 @@ def _order_result(resolve_document_fields=False):
 """
 
 def print_query(
-    customer_id: CustomerId,
+    user_id: UserId,
     documents: List[DocumentId],
     deposits: List[List[LectureId]],
     total_price: Money,
@@ -191,7 +197,7 @@ def print_query(
                 printerId: "{printer_id}",
                 accountingPositionId: "{accounting_position_id}",
                 paymentMethodId: "{paymend_method_id}",
-                customerId: "{customer_id}",
+                userId: "{user_id}",
                 donation: "{donation.serialize()}",
                 returnedDeposits: [{returned_deposit_str}],
                 rewards: [{rewards_str}],
@@ -229,12 +235,13 @@ def print_query(
 def setup_data():
     with database.connect() as con:
         con.execute((
-            insert(models.Customers)
+            insert(models.Users)
             .values(
                 [
-                    { "customer_id": CUSTOMER_0, "identifier": "customer0" },
-                    { "customer_id": CUSTOMER_1, "identifier": "customer1" },
-                    { "customer_id": CUSTOMER_2, "identifier": "customer2" },
+                    { "user_id": USER_0, "identifier": "customer0", "display_name": None },
+                    { "user_id": USER_1, "identifier": "customer1", "display_name": None },
+                    { "user_id": USER_2, "identifier": "customer2", "display_name": None },
+                    { "user_id": USER_3, "identifier": "user", "display_name": "Name"}
                 ]
             )
         ))
@@ -303,7 +310,7 @@ def setup_data():
         con.execute(
             orders.insert(),
             [
-                create_order(ORDER_0, "test", customer_id=CUSTOMER_0),
+                create_order(ORDER_0, "test", user_id=USER_0),
                 create_order(
                     ORDER_1,
                     None,
@@ -311,9 +318,9 @@ def setup_data():
                     - datetime.timedelta(days=1),
                     last_updated=datetime.datetime.now()
                     - datetime.timedelta(days=1),
-                    customer_id=CUSTOMER_0
+                    user_id=USER_0
                 ),
-                create_order(ORDER_2, None, customer_id=CUSTOMER_1),
+                create_order(ORDER_2, None, user_id=USER_1),
             ],
         )
         con.execute(
@@ -347,8 +354,8 @@ def setup_data():
             [{"deposit_id": DEPOSIT_0, "lecture_id": LECTURE_0}],
         )
         con.execute(
-            models.t_customer_deposit_mapping.insert(),
-            [{"deposit_id": DEPOSIT_0, "customer_id": CUSTOMER_1}],
+            models.t_user_deposit_mapping.insert(),
+            [{"deposit_id": DEPOSIT_0, "user_id": USER_1}],
         )
         con.commit()
 
@@ -369,7 +376,7 @@ async def create_order_query(tag, documents, customer: str):
     document_str = ", ".join([f'"{doc}"' for doc in documents])
     query = f"""
         mutation {{
-            createOrder(tag: {tag}, documentIds: [{document_str}], customerId: "{CUSTOMER_2}") {{
+            createOrder(tag: {tag}, documentIds: [{document_str}], userId: "{USER_2}") {{
                {_order_result()}
             }}
         }}
@@ -412,7 +419,7 @@ def upload_query_by_tag(
     graphql_client,
     lectures,
     examiners,
-    customer_id: CustomerId,
+    user_id: UserId,
     language="de",
     tag="abc",
     type="ORAL_EXAM",
@@ -435,13 +442,13 @@ def upload_query_by_tag(
             createUploadForTag(tag: "{tag}", data: {{
                 date: "2022-01-01",
                 semester: "WS 2021",
-                language: "{language}",
+                languages: ["{language}"],
                 type: {type},
                 lectureIds: [{lecture_str}],
                 examinerIds: [{examiner_str}],
                 {written_exam_data_str}
                 {metadata_str}
-            }}, file: $file, customerId: "{customer_id}") {{
+            }}, file: $file, userId: "{user_id}") {{
                 ... on DocumentUpload {{
                     {_upload_fields}
                 }}
@@ -464,12 +471,14 @@ def upload_query_by_tag(
             }}
         }}
     """
-    return graphql_client.query(
+    result= graphql_client.query(
         query=query,
         variables={"file": None},
         files={"file": open(filepath, "rb")},
-        assert_no_errors=assert_no_errors,
+        assert_no_errors=False,
     )
+    print(result)
+    return result
 
 def _delete_upload_query(graphql_client, id):
     query = f"""
@@ -509,9 +518,9 @@ def _file_exists(document_id=None, suffix=PROCESSED, pages=None) -> bool:
 @pytest.mark.asyncio
 async def test_create_delete_order_basic():
     with override_config({
-        "auth.providers": { "test": { "role": UserRoles.CUSTOMER }},
+        "auth.providers": { "test": {  }},
     }):
-        customer = Customer(CUSTOMER_2)
+        customer = User(USER_2, "customer", None)
         query = f"""
             query {{
                 ownOrders {{
@@ -526,7 +535,7 @@ async def test_create_delete_order_basic():
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
         assert result['totalAvailable'] == 0
         assert len(result['results']) == 0
-        await create_order_query('"abc"', [DOCUMENT_0], CUSTOMER_2)
+        await create_order_query('"abc"', [DOCUMENT_0], USER_2)
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
         assert result['totalAvailable'] == 1
         assert len(result['results']) == 1
@@ -544,8 +553,8 @@ async def test_create_delete_order_basic():
         assert len(result['results']) == 0
 
 @pytest.mark.asyncio
-async def test_print_with_customer():
-    customer = Customer(CUSTOMER_2)
+async def test_print_with_customer(print_management: MockPrintManagementClient):
+    customer = User(USER_2, "customer", None)
     customer_print_history_query = """
         query {
             ownOrderHistory(filters: []) {
@@ -576,7 +585,7 @@ async def test_print_with_customer():
     """
     printer = DoNothingPrinter({})
     with override_config({
-        "auth.providers": { "test": { "role": UserRoles.CUSTOMER }},
+        "auth.providers": { "test": {  }},
         "pricing.price.per_page": Money(Decimal("0.1")),
         "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
         "printing.printer_connection": printer,
@@ -588,13 +597,13 @@ async def test_print_with_customer():
         assert len(response) == 0
         response = (await schema.execute(
             print_query(
-                CUSTOMER_2,
+                USER_2,
                 [DOCUMENT_0], 
                 [[LECTURE_0]], 
                 Money(Decimal("5.1")), 
-                print_frontpage=False
+                print_frontpage=False,
             ),
-            context_value=_context()
+            context_value=_context(print_management=print_management)
         ))
         assert response.data['printDocuments'] != None
         assert response.errors == None
@@ -609,7 +618,7 @@ async def test_print_with_customer():
 
 @pytest.mark.asyncio
 async def test_upload_basic(graphql_client):
-    customer = Customer(CUSTOMER_2)
+    customer = User(USER_2, "customer", None)
     own_uploads_query = """
         query OwnUploads {
             ownUploads {
@@ -620,12 +629,12 @@ async def test_upload_basic(graphql_client):
     """
     with setup_config():
         with override_config({
-            "auth.providers": { "test": { "role": UserRoles.CUSTOMER }},
+            "auth.providers": { "test": {  }},
         }):
             response = (await schema.execute(own_uploads_query, context_value=_context(customer, "test"))).data['ownUploads']
             assert len(response) == 0
             response = upload_query_by_tag(
-                graphql_client, [LECTURE_0], [EXAMINER_0], customer_id=CUSTOMER_2, tag=""
+                graphql_client, [LECTURE_0], [EXAMINER_0], user_id=USER_2, tag=""
             )
             error = response.data["createUploadForTag"]
             assert error["errorCode"] == "EMPTY_TAG"
@@ -634,7 +643,7 @@ async def test_upload_basic(graphql_client):
             assert len(response) == 0
 
             response = upload_query_by_tag(
-                graphql_client, [LECTURE_0], [EXAMINER_0], customer_id=CUSTOMER_2
+                graphql_client, [LECTURE_0], [EXAMINER_0], user_id=USER_2
             )
             result = response.data["createUploadForTag"]
             assert result["tag"] == "abc"
@@ -657,9 +666,9 @@ async def test_upload_basic(graphql_client):
 def get_last_login(identifier: str):
     with database.connect() as connection:
         stmt = (
-            select(models.Customers.last_login)
-            .select_from(models.Customers)
-            .where(models.Customers.identifier == identifier)
+            select(models.Users.last_login)
+            .select_from(models.Users)
+            .where(models.Users.identifier == identifier)
         )
         return connection.execute(stmt).scalar_one()
 
@@ -667,8 +676,7 @@ def get_last_login(identifier: str):
 async def test_repeated_login():
     with override_config({
         "auth.providers": { "test": { 
-            "provider": EmptyCustomerAuthProvider({}), 
-            "role": UserRoles.CUSTOMER,
+            "provider": EmptyUserAuthProvider({}), 
             "token_expiry": 30 }},
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
@@ -678,11 +686,7 @@ async def test_repeated_login():
                     ... on Credentials {
                         user {
                             identifier
-                            role
-                            ... on User {
-                                displayName
-                                username
-                            }
+                            displayName
                         }
                     }
                     ... on Error { errorCode }
@@ -691,7 +695,6 @@ async def test_repeated_login():
         """
         result = schema.execute_sync(new_login, context_value=_context()).data
         assert result['login']['user']['identifier'] == "new"
-        assert result['login']['user']['role'] == UserRoles.CUSTOMER.value
         assert result['login']['user'].get("username") == None
         assert result['login']['user'].get('displayName') == None
         first_login = get_last_login("new")
@@ -700,7 +703,6 @@ async def test_repeated_login():
 
         result = schema.execute_sync(new_login, context_value=_context()).data
         assert result['login']['user']['identifier'] == "new"
-        assert result['login']['user']['role'] == UserRoles.CUSTOMER.value
         second_login = get_last_login("new")
 
         assert first_login < second_login

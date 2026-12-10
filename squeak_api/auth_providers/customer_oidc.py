@@ -4,7 +4,7 @@ from typing import Dict
 import jwt
 import requests  # type: ignore[import]
 
-from squeak_api.auth import Customer, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
@@ -75,7 +75,7 @@ class UserOIDCAuthProvider(AuthProvider):
         logging.debug(
             f"OIDC: successful customer login {identifier}"
         )
-        return Customer(
+        return User(
             username=identifier,
         )
     

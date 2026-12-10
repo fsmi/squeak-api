@@ -45,7 +45,6 @@ def _generate_prepare_undo_statements(
     undo_payment_method_id: PaymentMethodId
 ) -> List[models.PreparedUndoTransactions]:
     undo_transactions = []
-
     for transaction in job.rollback_info.done_transactions:
         undo_transactions.append(
             operations.prepare_undo_transaction(

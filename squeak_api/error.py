@@ -260,6 +260,7 @@ class DataKind(Enum):
     BILLING_POINT = "BILLING_POINT"
     INFORMATION_BANNER = "INFORMATION_BANNER"
     PRINT_JOB = "PRINT_JOB"
+    USER = "USER"
 
 
 class ExplicitError(Exception):

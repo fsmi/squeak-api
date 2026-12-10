@@ -72,7 +72,7 @@ async def print_management():
     yield print_management
 
 def _context(print_management, user: Optional[User] = None):
-    return context_with_permissions(_all_permissions, user or User("user", "Name"), print_management)
+    return context_with_permissions(_all_permissions, user or User(uuid.uuid4(), "user", "Name"), print_management)
 
 
 def _restrict(
@@ -207,7 +207,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"username": "user", "display_name": "Name"}, {"username": "other", "display_name": "other user"}]
+            [{"identifier": "user", "display_name": "Name"}, {"identifier": "other", "display_name": "other user"}]
         )
         con.execute(
             document_lecture.insert(),
@@ -378,6 +378,7 @@ async def print_query(
             }}
         }}
     """
+    print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management, user=user))
     if print_management is None:
@@ -496,7 +497,7 @@ async def query_own_print_jobs(
                 created
                 username
                 user {{
-                    username
+                    identifier
                     displayName
                 }}
                 numPages
@@ -626,7 +627,7 @@ async def finalize_prepared_undo_transactions(
                         isStorno
                         serialId
                         user {{
-                            username
+                            identifier
                             displayName
                         }}
                         accountingPosition {{
@@ -1124,7 +1125,7 @@ async def test_own_print_jobs(print_management: MockPrintManagementClient, timeo
         assert result is not None
         
         response = await print_query(
-            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management, user=User("other", "other user")
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management, user=User(uuid.uuid4(), "other", "other user")
         )
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None

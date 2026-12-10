@@ -806,8 +806,8 @@ class UserFilter:
     At least one field must be present.
     """
 
-    username: Optional[str] = gql_field(
-        """Any user where the username matches the given pattern."""
+    identifier: Optional[str] = gql_field(
+        """Any user where the identifier matches the given pattern."""
     )
     display_name: Optional[str] = gql_field(
         """Any user where the display name matches the given pattern."""
@@ -823,26 +823,26 @@ class UserFilter:
 
     def __init__(
         self,
-        username: Optional[str] = None,
+        identifier: Optional[str] = None,
         display_name: Optional[str] = None,
         has_an_assigned_task: Optional[bool] = None,
         has_an_assigned_task_of_type: Optional[List[TaskType]] = None,
     ):
-        self.username = username
+        self.identifier = identifier
         self.display_name = display_name
         self.has_an_assigned_task = has_an_assigned_task
         self.has_an_assigned_task_of_type = has_an_assigned_task_of_type
 
     def transform(self) -> Any:
         type_to_clause = {
-            TaskType.UPLOAD: users.c.username.in_(
+            TaskType.UPLOAD: users.c.identifier.in_(
                 select(uploads_unified.c.assigned_user)
                 .select_from(uploads_unified).where(
                     # nulls have really weird effects on 'IN' conditions
                     uploads_unified.c.assigned_user != None  # noqa: E711
                 )
             ),
-            TaskType.EXAM_REQUEST: users.c.username.in_(
+            TaskType.EXAM_REQUEST: users.c.identifier.in_(
                 select(exam_requests.c.assigned_user)
                 .select_from(exam_requests).where(
                     # nulls have really weird effects on 'IN' conditions
@@ -851,7 +851,7 @@ class UserFilter:
             ),
         }
         return create_filter(
-            matching_clause(users.c.username, self.username),
+            matching_clause(users.c.identifier, self.identifier),
             matching_clause(users.c.display_name, self.display_name),
             possibly_negated(
                 self.has_an_assigned_task,
@@ -1076,17 +1076,17 @@ class OrderHistoryFilter:
     def transform(self) -> Any:
         return create_filter(
             comparison_clause(
-                models.CustomerOrderHistory.bought_on,
+                models.UserOrderHistory.bought_on,
                 self.bought_before,
                 FilterOperator.LESS_EQUAL,
             ),
             comparison_clause(
-                models.CustomerOrderHistory.bought_on,
+                models.UserOrderHistory.bought_on,
                 self.bought_after,
                 FilterOperator.GREATER_EQUAL,
             ),
             matching_clause(
-                models.CustomerOrderHistory.tag,
+                models.UserOrderHistory.tag,
                 self.tag,
             ),
         )

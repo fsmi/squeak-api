@@ -544,7 +544,7 @@ def users_query(
     condition = conjunction(f.transform() for f in filters)
     with database.connect() as connection:
         stmt = (
-            select(users.c.username, users.c.display_name)
+            select(users.c.identifier, users.c.display_name)
             .select_from(users)
             .where(condition)
             # return users with recent login first
@@ -636,7 +636,7 @@ def own_transactions_query(
         raise ExplicitError(
             "Endpoint is only accessible for authenticated users."
         )
-    username = actor.user.username
+    username = actor.user.identifier
     return _transactions_query_impl(filters, cursor, count, username)
 
 
@@ -743,19 +743,19 @@ def _order_history_query_impl(
             _elements_after_cursor_clause(
                 cursor,
                 CursorKind.ORDER_HISTORY,
-                models.CustomerOrderHistory.bought_on,
-                models.CustomerOrderHistory.order_history_id
+                models.UserOrderHistory.bought_on,
+                models.UserOrderHistory.order_history_id
             )
         )
     condition = conjunction(clauses)
 
     with database.connect() as connection:
         stmt = (
-            select(models.CustomerOrderHistory)
-            .select_from(models.CustomerOrderHistory)
+            select(models.UserOrderHistory)
+            .select_from(models.UserOrderHistory)
             .where(condition)
             .order_by(
-                desc(models.CustomerOrderHistory.bought_on)
+                desc(models.UserOrderHistory.bought_on)
             )
         )
         rows, count = _execute_orm_with_count(connection, stmt, limit)
@@ -776,7 +776,7 @@ def order_history_query(
     return _order_history_query_impl(filters, cursor, count)
 
 def own_orders(
-    customer_id: str,
+    user_id: UUID,
     filters: List[OrderFilter],
     cursor: Optional[Cursor] = None,
     count: int = 100,
@@ -813,9 +813,9 @@ def own_orders(
                 ).join(
                     order_examiner,
                     orders.c.order_id == order_examiner.c.order_id,
-                ).join(models.t_customer_order_mapping, models.t_customer_order_mapping.c.order_id == orders.c.order_id)
+                ).join(models.t_user_order_mapping, models.t_user_order_mapping.c.order_id == orders.c.order_id)
             )
-            .where(condition, models.t_customer_order_mapping.c.customer_id == customer_id)
+            .where(condition, models.t_user_order_mapping.c.user_id == user_id)
             .order_by(desc(orders.c.last_updated), orders.c.order_id)
         )
         rows, count = _execute_with_count(connection, stmt, limit)

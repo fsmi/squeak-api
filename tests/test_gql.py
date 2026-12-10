@@ -834,19 +834,20 @@ def test_exam_request():
 
 def test_user():
     user = User(
-        username="john",
+        id=uuid.uuid4(),
+        identifier="john",
         display_name="XYZ",
     )
     query = """
         {
             user {
-                username
+                identifier
                 displayName
             }
         }
         """
     expected_data = {
-        "username":     to_data(user.username),
+        "identifier":     to_data(user.identifier),
         "displayName":  to_data(user.display_name),
     }
 

@@ -85,12 +85,13 @@ def setup_data():
             faculties.insert(),
             [{"faculty_id": FACULTY_0, "name": "Info"}],
         )
+        user_id = uuid.uuid4()
         con.execute(
             users.insert(),
-            [{"username": "transaction_user", "display_name": "T"}],
+            [{ "id": user_id, "identifier": "transaction_user", "display_name": "T"}],
         )
         # reference one of the user via a transaction
-        actor = Actor(User("transaction_user", "T"))
+        actor = Actor(User(user_id, "transaction_user", "T"))
         record_transaction(
             con,
             invoice,
@@ -118,24 +119,24 @@ def setup_document_data():
         con.execute(lectures.delete())
         con.execute(examiners.delete())
         con.execute(
-            users.delete().where(users.c.username != "transaction_user")
+            users.delete().where(users.c.identifier != "transaction_user")
         )
         now = datetime.datetime.now()
         con.execute(
             users.insert(),
             [
                 {
-                    "username": "user1",
+                    "identifier": "user1",
                     "display_name": "User 1",
                     "last_login": now
                 },
                 {
-                    "username": "user2",
+                    "identifier": "user2",
                     "display_name": "User 2",
                     "last_login": now - datetime.timedelta(days=2),
                 },
                 {
-                    "username": "user3",
+                    "identifier": "user3",
                     "display_name": "User 3",
                     "last_login": now - datetime.timedelta(days=10),
                 },
@@ -436,7 +437,7 @@ def test_cleanup_examiners():
 
 def _userdata_exists(username) -> bool:
     with database.connect() as con:
-        stmt = select(users.c.username).select_from(users)
+        stmt = select(users.c.identifier).select_from(users)
         result = con.execute(stmt).scalars().all()
         return username in result
 

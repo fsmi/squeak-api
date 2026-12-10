@@ -50,8 +50,8 @@ class OrderHistory:
     async def lectures(self, info: Info[GQLContext, Any]) -> List[str]:
         with database.connect() as connection:
             stmt = (
-                select(models.CustomerOrderHistoryLectures.lecture_name)
-                .where(models.CustomerOrderHistoryLectures.order_history_id == self.id)
+                select(models.UserOrderHistoryLectures.lecture_name)
+                .where(models.UserOrderHistoryLectures.order_history_id == self.id)
             )
             return connection.execute(stmt).scalars().all()
     
@@ -59,8 +59,8 @@ class OrderHistory:
     async def examiners(self, info: Info[GQLContext, Any]) -> List[str]:
         with database.connect() as connection:
             stmt = (
-                select(models.CustomerOrderHistoryExaminers.examiner_name)
-                .where(models.CustomerOrderHistoryExaminers.order_history_id == self.id)
+                select(models.UserOrderHistoryExaminers.examiner_name)
+                .where(models.UserOrderHistoryExaminers.order_history_id == self.id)
             )
             return connection.execute(stmt).scalars().all()
         

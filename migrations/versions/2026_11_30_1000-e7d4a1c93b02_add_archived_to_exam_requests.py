@@ -1,7 +1,7 @@
 """add archived to exam requests
 
 Revision ID: e7d4a1c93b02
-Revises: f227b009c6bc
+Revises: e0f516f95b5a
 Create Date: 2026-11-30 10:00:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision: str = 'e7d4a1c93b02'
-down_revision: Union[str, Sequence[str], None] = 'f227b009c6bc'
+down_revision: Union[str, Sequence[str], None] = 'e0f516f95b5a'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -10,7 +10,7 @@ from squeak_api.database import transactions
 from squeak_api.document import Lecture
 from squeak_api.error import GeneralError, UserError
 from squeak_api.scalars import (AccountingPositionId, Money, PaymentMethodId,
-                                TransactionId, PreparedUndoTransactionId, CustomerId)
+                                TransactionId, PreparedUndoTransactionId, UserId)
 from squeak_api.database import payment_methods
 from squeak_api.accounting import PaymentMethod
 
@@ -33,7 +33,7 @@ def _record_transaction_impl(
     storno_transaction: Optional[int] = None,
     override_taxes: Optional[int] = None,
     comment: Optional[str] = None,
-    customer_id: Optional[CustomerId] = None,
+    user_id: Optional[UserId] = None,
 ) -> Transaction:
     taxes = 0
     if override_taxes is not None:
@@ -57,7 +57,7 @@ def _record_transaction_impl(
             "accounting_position_id": accounting_position,
             "payment_method_id": payment_method,
             "user_identifier": associated_tag,
-            "username": actor.user and actor.user.username,
+            "username": actor.user and actor.user.identifier,
             "storno_id": storno_transaction,
             "undo_data": {
                 op.to_db_str(): val for op, val in undo_data.items()
@@ -79,11 +79,10 @@ def _record_transaction_impl(
         transactions.c.comment,
     )
     result = Transaction.from_db(connection.execute(stmt).one())
-
-    if customer_id is not None:
+    if user_id is not None:
         stmt = (
-            insert(models.t_customer_transactions_mapping)
-            .values(customer_id=customer_id, transaction_id=result.id)
+            insert(models.t_user_transactions_mapping)
+            .values(user_id=user_id, transaction_id=result.id)
         )
         connection.execute(stmt)
 
@@ -104,7 +103,7 @@ def record_transaction(
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
     comment: Optional[str] = None,
-    customer_id: Optional[CustomerId] = None,
+    user_id: Optional[UserId] = None,
 ) -> Transaction:
     """
     Writes a new monetary transaction to the database. A positive value is
@@ -130,7 +129,7 @@ def record_transaction(
         lectures,
         undo_data,
         comment=comment,
-        customer_id=customer_id
+        user_id=user_id
     )
 
 

@@ -12,14 +12,13 @@ from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
 from squeak_api import database, models, cfg
-from squeak_api.auth import UserRoles
 from squeak_api.context import GQLContext
 from squeak_api.database import insert_if_not_empty, order_document, orders
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error, possible_errors)
 from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import Order
-from squeak_api.scalars import DocumentId, OrderId, CustomerId
+from squeak_api.scalars import DocumentId, OrderId, UserId
 
 # define possible errors
 create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
@@ -34,7 +33,7 @@ delete_own_order_errors = (InvalidIdError, GeneralError)
     "DUPLICATE_ID"
 ])
 def create_order(
-    tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId]
+    tag: Optional[str], document_ids: List[DocumentId], user_id: Optional[UserId]
 ) -> Order | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
@@ -59,10 +58,10 @@ def create_order(
                 ],
             )
             result = Order.from_db(row)
-            if customer_id is not None:
+            if user_id is not None:
                 stmt = (
-                    models.t_customer_order_mapping.insert()
-                    .values(customer_id=customer_id, order_id=result.id)
+                    models.t_user_order_mapping.insert()
+                    .values(user_id=user_id, order_id=result.id)
                 )
                 connection.execute(stmt)
             connection.commit()
@@ -137,26 +136,23 @@ async def delete_order(
 @possible_errors(error_codes=["INVALID_ID"])
 async def delete_own_order(
     info: Info[GQLContext, Any], order_id: OrderId
-) -> Order | InvalidIdError | GeneralError :
-    if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
-        raise GeneralError("INVALID_USER_ROLE")
-    
-    customer_id = info.context.actor.user.identifier
+) -> Order | InvalidIdError | GeneralError :    
+    identifier = info.context.actor.user.id
     with database.connect() as connection:
         try:
             stmt = (
-                select(models.t_customer_order_mapping.c.customer_id)
-                .select_from(models.t_customer_order_mapping)
-                .where(models.t_customer_order_mapping.c.order_id == order_id)
+                select(models.Users)
+                .select_from(models.Users)
+                .join(models.t_user_order_mapping, models.t_user_order_mapping.c.user_id == models.Users.user_id)
+                .where(models.t_user_order_mapping.c.order_id == order_id)
             )
-            result = connection.execute(stmt).scalar()
-            if result != customer_id:
-                invalid_id = InvalidIdError(DataKind.CUSTOMER, customer_id)
-                return map_error(
-                    e, delete_order_errors, {NoResultFound: invalid_id}
-                )
+            result = connection.execute(stmt).mappings().one()
+            print("sdf", result.user_id, identifier)
+            if result.user_id != identifier:
+                return InvalidIdError(DataKind.USER, identifier)
             return await delete_order(info, order_id)
         except Exception as e:
+            print(e)
             connection.rollback()
             invalid_id = InvalidIdError(DataKind.ORDER, order_id)
             return map_error(

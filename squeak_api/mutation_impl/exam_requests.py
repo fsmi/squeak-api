@@ -100,14 +100,14 @@ def update_exam_request_state(
 
 @possible_errors(error_codes=["INVALID_ID", "INVALID_CREDENTIALS"])
 def assign_user_to_exam_request(
-    request_id: RequestId, username: Optional[str]
+    request_id: RequestId, identifier: Optional[str]
 ) -> ExamRequest | InvalidIdError | GeneralError:
     with database.connect() as connection:
         try:
             stmt = (
                 exam_requests.update()
                 .where(exam_requests.c.request_id == request_id)
-                .values(assigned_user=username)
+                .values(assigned_user=identifier)
             )
             connection.execute(stmt)
             result = _read_exam_request_from_db(connection, request_id)

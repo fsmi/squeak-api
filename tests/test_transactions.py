@@ -67,7 +67,7 @@ GET_TRANSACTION_RESULT = """
         lectures {
             id
         }
-        user { username }
+        user { identifier }
     }
     ... on InvalidIdError {
         errorCode
@@ -90,7 +90,7 @@ GET_PRINT_RESULT = """
             lectures {
                 id
             }
-            user { username }
+            user { identifier }
         }
     }
     ... on InvalidIdError {
@@ -107,7 +107,7 @@ _all_permissions = [p for p in Permission.__members__.values()]
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
-user = Actor(User("user", "name"))
+user = Actor(User(uuid.uuid4(), "user", "name"))
 cash_register = DummyProvider(None)
 
 
@@ -228,7 +228,7 @@ def setup_data():
             ],
         )
         con.execute(
-            users.insert(), [{"username": "user", "display_name": "name"}]
+            users.insert(), [{"identifier": "user", "display_name": "name"}]
         )
         con.execute(
             deposit_lecture.insert(),
@@ -253,7 +253,7 @@ async def undo_query(transaction_id, print_management: Optional[MockPrintManagem
                     timestamp
                     associatedTag
                     isStorno
-                    user {{ username }}
+                    user {{ identifier }}
                 }}
                 ... on Error {{
                     errorCode
@@ -292,7 +292,8 @@ async def test_undo_transaction():
         assert result["value"] == Money(Decimal(-1)).serialize()
         assert result["transactionType"] == "EXAM_PRINTED"
         assert result["isStorno"] is True
-        assert result["user"]["username"] == "user"
+        print(result)
+        assert result["user"]["identifier"] == "user"
         t2 = result["id"]
 
         response = await undo_query(t2)
@@ -902,7 +903,7 @@ async def test_return_deposit_basic(print_endpoint):
         )
         assert result["associatedTag"] == "a"
         assert result["lectures"] == [{"id": str(LECTURE_0)}]
-        assert result["user"]["username"] == "user"
+        assert result["user"]["identifier"] == "user"
         assert (await get_deposit_of_upload(UPLOAD_0)) is None
 
         value = Money(Decimal(-2))

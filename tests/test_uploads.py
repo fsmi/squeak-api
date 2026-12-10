@@ -75,7 +75,7 @@ _upload_fields = """
     rewardAvailable
     rewardValue
     assignedUser {
-        username
+        identifier
         displayName
     }
     deposit {
@@ -219,7 +219,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"username": "testuser", "display_name": "Testuser"}]
+            [{"identifier": "testuser", "display_name": "Testuser"}]
         )
         con.execute(
             uploads.insert(),
@@ -1334,7 +1334,7 @@ def assign_user_query(graphql_client, upload_id, username):
         mutation {{
             assignUserToUpload(
                 uploadId: "{upload_id}",
-                username: {username_str},
+                identifier: {username_str},
             ) {{
                 ... on DocumentUpload {{
                     {_upload_fields}
@@ -1359,13 +1359,13 @@ def test_assign_user_to_upload(graphql_client):
         response = assign_user_query(graphql_client, UPLOAD_1, "testuser")
         result = response.data["assignUserToUpload"]
         assert result["assignedUser"] == {
-            "username": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser"
         }
 
         response = assign_user_query(graphql_client, UPLOAD_2, "testuser")
         result = response.data["assignUserToUpload"]
         assert result["assignedUser"] == {
-            "username": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser"
         }
 
         response = assign_user_query(graphql_client, UPLOAD_1, None)

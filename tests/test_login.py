@@ -1,5 +1,6 @@
 import logging
 from typing import List, Tuple
+import uuid
 
 import pytest
 from unittest.mock import MagicMock
@@ -8,7 +9,7 @@ from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
 from squeak_api import database
-from squeak_api.auth import User, UserRoles, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
@@ -28,7 +29,7 @@ LOGIN_MUTATION = """
                 token
                 user {
                     ... on User {
-                        username
+                        identifier
                         displayName
                     }
                 }
@@ -45,13 +46,11 @@ ME_QUERY = """
     {
         me {
             user {
-                ... on User {
-                    username
-                    displayName
-                    userSpecificData {
-                        key
-                        value
-                    }
+                identifier
+                displayName
+                userSpecificData {
+                    key
+                    value
                 }
             }
             permissions
@@ -76,7 +75,7 @@ DOCUMENTS_QUERY = """
 def setup():
     with database.connect() as con:
         con.execute(
-            users.insert(), [{"username": "test", "display_name": "test"}]
+            users.insert(), [{"identifier": "test", "display_name": "test"}]
         )
         con.commit()
 
@@ -198,7 +197,6 @@ def test_authorized_query():
     with override_config({
         "auth.providers": { "test": { 
             "provider": EmptyAuthProvider({}), 
-            "role": UserRoles.USER,
             "token_expiry": 30 }},
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
@@ -211,13 +209,13 @@ def test_authorized_query():
             LOGIN_MUTATION,
             context_value=context
         ).data
-
+        
         token = result_login["login"]["token"]
 
         assert result_login["login"] == {
             "token": token,
             "user": {
-                "username": "jonarbuckle",
+                "identifier": "jonarbuckle",
                 "displayName": "Jonarbuckle",
             },
             "permissions": ["QUERY_DOCUMENTS"],
@@ -251,7 +249,8 @@ def test_authorized_query_with_group_mapping():
 
         def authenticate(self, username: str, password: str) -> User:
             return User(
-                username=username,
+                id=uuid.uuid4(),
+                identifier=username,
                 display_name=username.capitalize(),
                 groups=[group]
             )
@@ -259,7 +258,6 @@ def test_authorized_query_with_group_mapping():
     with override_config({
         "auth.providers": { "test": { 
             "provider": SingleGroupProvider({}), 
-            "role": UserRoles.USER,
             "token_expiry": 0,
             "mapping": {"documents": set([Permission.QUERY_DOCUMENTS])} }},
         "auth.default_permissions": set(),
@@ -278,7 +276,7 @@ def test_authorized_query_with_group_mapping():
         assert result_login["login"] == {
             "token": token,
             "user": {
-                "username": "jonarbuckle",
+                "identifier": "jonarbuckle",
                 "displayName": "Jonarbuckle",
             },
             "permissions": ["QUERY_DOCUMENTS"],
@@ -305,7 +303,7 @@ def test_authorized_query_with_group_mapping():
         assert result_login["login"] == {
             "token": token,
             "user": {
-                "username": "jonarbuckle",
+                "identifier": "jonarbuckle",
                 "displayName": "Jonarbuckle",
             },
             "permissions": ["QUERY_DOCUMENTS"],
@@ -335,13 +333,12 @@ def test_me_with_permissions():
 
 
 def test_me_authenticated():
-    user = User('test', 'Test User', [])
+    user = User(uuid.uuid4(), 'test', 'Test User', [])
     context = context_with_permissions([], user=user)
     result = schema.execute_sync(ME_QUERY, context_value=context).data
-
     assert result['me'] == {
         "user": {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": [],
         },
@@ -359,7 +356,7 @@ def _update_user_data_query(
                 newData: [{data_str}], deleteOldData: {str(delete_old).lower()}
             ) {{
                 ... on User {{
-                    username
+                    identifier
                     displayName
                     userSpecificData {{
                         key
@@ -389,17 +386,16 @@ def test_user_data_authenticated():
     with override_config({
         "auth.providers": { "test": { 
             "provider": InvalidAuthProvider({}), 
-            "role": UserRoles.USER,
             "user_data_max_size": 100
         }}
     }):
-        user = User('test', 'Test User', [])
+        user = User(uuid.uuid4(), 'test', 'Test User', [])
         context = context_with_permissions([], user=user, provider="test")
 
         query = _update_user_data_query([])
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": []
         }
@@ -407,7 +403,7 @@ def test_user_data_authenticated():
         query = _update_user_data_query([("k", "v")])
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": [{"key": "k", "value": "v"}],
         }
@@ -415,7 +411,7 @@ def test_user_data_authenticated():
         query = _update_user_data_query([("k2", "v2")])
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": [
                 {"key": "k", "value": "v"}, {"key": "k2", "value": "v2"}
@@ -425,7 +421,7 @@ def test_user_data_authenticated():
         query = _update_user_data_query([("k3", "v3")], delete_old=True)
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": [{"key": "k3", "value": "v3"}],
         }
@@ -433,7 +429,7 @@ def test_user_data_authenticated():
         query = _update_user_data_query([], delete_old=True)
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "test",
+            "identifier": "test",
             "displayName": "Test User",
             "userSpecificData": [],
         }
@@ -452,20 +448,21 @@ def get_last_login(username: str):
         stmt = (
             select(users.c.last_login)
             .select_from(users)
-            .where(users.c.username == username)
+            .where(users.c.identifier == username)
         )
         return connection.execute(stmt).scalar_one()
 
 
 def test_login_creates_and_updates_user_data():
-    user = User('new', 'New User', [])
+    user = User(uuid.uuid4(), 'new', 'New User', [])
     context = context_with_permissions([], user=user, provider="test")
 
     class TestAuthProvider(EmptyAuthProvider):
         def authenticate(self, username: str, password: str) -> User:
-            assert username == user.username
+            assert username == user.identifier
             return User(
-                username=username,
+                id=uuid.uuid4(),
+                identifier=username,
                 display_name=user.display_name,
                 groups=[]
             )
@@ -473,7 +470,6 @@ def test_login_creates_and_updates_user_data():
     with override_config({
         "auth.providers": { "test": { 
             "provider": TestAuthProvider({}), 
-            "role": UserRoles.USER,
             "user_data_max_size": 100,
             "token_expiry": 0
         }}
@@ -483,10 +479,8 @@ def test_login_creates_and_updates_user_data():
                 login(username: "new", password: "1234", provider: "test") {
                     ... on Credentials {
                         user {
-                            ... on User {
-                                username
-                                displayName
-                            }
+                            identifier
+                            displayName
                         }
                     }
                     ... on Error { errorCode }
@@ -496,16 +490,16 @@ def test_login_creates_and_updates_user_data():
         result = schema.execute_sync(new_login, context_value=context).data
         assert result['login'] == {
             "user": {
-                "username": "new",
+                "identifier": "new",
                 "displayName": "New User",
             }
         }
-        first_login = get_last_login(user.username)
+        first_login = get_last_login(user.identifier)
 
         query = _update_user_data_query([])
         result = schema.execute_sync(query, context_value=context).data
         assert result['updateUserSpecificData'] == {
-            "username": "new",
+            "identifier": "new",
             "displayName": "New User",
             "userSpecificData": [],
         }
@@ -514,10 +508,10 @@ def test_login_creates_and_updates_user_data():
         result = schema.execute_sync(new_login, context_value=context).data
         assert result['login'] == {
             "user": {
-                "username": "new",
+                "identifier": "new",
                 "displayName": "Updated User",
             }
         }
-        second_login = get_last_login(user.username)
+        second_login = get_last_login(user.identifier)
         # assert that timestamp was updated
         assert second_login > first_login

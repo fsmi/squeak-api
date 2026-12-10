@@ -153,9 +153,9 @@ class PrintManagementClient:
                 InvoiceProxy,
                 Callable[[],TransactionAbortedError | None],
                 Callable[[],None],
-            ], None, None]:
-        if actor.user and actor.user.username is not None:
-            await asyncio.to_thread(self.check_can_print, actor.user.username)
+            ], None, None]:        
+        if actor.user and actor.user.identifier is not None:
+            await asyncio.to_thread(self.check_can_print, actor.user.identifier)
         tempdir = tempfile.mkdtemp(prefix="squeak_print")
 
         printed = False
@@ -164,7 +164,7 @@ class PrintManagementClient:
         def execute_job_sync(job: PrintJobDefinition) -> TransactionAbortedError | None:
             nonlocal printed
             printed = True
-            return self.print_sync(job, actor.user.username)
+            return self.print_sync(job, actor.user.identifier)
 
         def _submit(job: PrintJobDefinition) -> None:
             nonlocal submit
@@ -179,7 +179,7 @@ class PrintManagementClient:
         yield job, InvoiceProxy(job.id, self), lambda j: execute_job_sync(j), lambda j: _submit(j)
         try:
             if submit and not printed:
-                await asyncio.to_thread(self.create_print_job, job, actor.user.username)
+                await asyncio.to_thread(self.create_print_job, job, actor.user.identifier)
                 # We move the tempdir to the job
                 # and set it here None such that the job execution will cleanup
                 # but still handle exceptions during yielding above

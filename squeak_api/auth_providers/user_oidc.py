@@ -41,7 +41,7 @@ class UserOIDCAuthProvider(AuthProvider):
         self.base_url = cfg["base-url"]
         self.client_id = cfg["client-id"]
         self.client_secret = cfg["client-secret"]
-        self.username_claim = cfg["username-claim"]
+        self.identifier_claim = cfg["username-claim"]
         self.display_name_claim = cfg["display-name-claim"]
         self.groups_claim = cfg["groups-claim"]
 
@@ -72,7 +72,7 @@ class UserOIDCAuthProvider(AuthProvider):
         access_token = resp.json()['access_token']
         claims = jwt.decode(access_token, options={"verify_signature": False})
 
-        username = claims[self.username_claim]
+        username = claims[self.identifier_claim]
         display_name = claims[self.display_name_claim]
         if self.groups_claim in claims:
             groups = claims[self.groups_claim]

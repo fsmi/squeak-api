@@ -148,7 +148,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"username": "testuser", "display_name": "Testuser"}]
+            [{"identifier": "testuser", "display_name": "Testuser"}]
         )
         con.execute(
             exam_requests.insert(),
@@ -208,7 +208,7 @@ def _create_request_query(
                 ... on ExamRequest {{
                     state
                     assignedUser {{
-                        username
+                        identifier
                         displayName
                     }}
                     document {{
@@ -559,11 +559,11 @@ async def _assign_user_query(request_id, username):
         mutation {{
             assignUserToExamRequest(
                 requestId: "{request_id}",
-                username: {username_str},
+                identifier: {username_str},
             ) {{
                 ... on ExamRequest {{
                     assignedUser {{
-                        username
+                        identifier
                         displayName
                     }}
                 }}
@@ -589,7 +589,7 @@ async def test_assign_user_to_exam_request():
         response = await _assign_user_query(REQUEST_0, "testuser")
         result = response.data["assignUserToExamRequest"]
         assert result["assignedUser"] == {
-            "username": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser"
         }
 
         response = await _assign_user_query(REQUEST_0, None)
@@ -599,7 +599,7 @@ async def test_assign_user_to_exam_request():
         response = await _assign_user_query(REQUEST_0, "testuser")
         result = response.data["assignUserToExamRequest"]
         assert result["assignedUser"] == {
-            "username": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser"
         }
 
         response = await _assign_user_query(new_id, "testuser")

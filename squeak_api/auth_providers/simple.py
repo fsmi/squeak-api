@@ -1,6 +1,8 @@
 from typing import Dict
 
-from squeak_api.auth import User, AuthFlowTypes, Customer
+from uuid import uuid4
+
+from squeak_api.auth import User, AuthFlowTypes, User
 from squeak_api.error import GeneralError, UserError
 
 from . import AuthProvider
@@ -21,12 +23,13 @@ class EmptyAuthProvider(AuthProvider):
 
     def authenticate(self, username: str, password: str) -> User:
         return User(
-            username=username,
+            id=uuid4(),
+            identifier=username,
             display_name=username.capitalize(),
             groups=[]
         )
     
-class EmptyCustomerAuthProvider(AuthProvider):
+class EmptyUserAuthProvider(AuthProvider):
     """
     Simple authentication provider that always returns a user without any
     groups, no matter the provided name or password.
@@ -40,7 +43,7 @@ class EmptyCustomerAuthProvider(AuthProvider):
         pass
 
     def authenticate(self, username: str, password: str) -> User:
-        return Customer(identifier=username)
+        return User(uuid4(),identifier=username, display_name=None)
 
 
 class InvalidAuthProvider(AuthProvider):

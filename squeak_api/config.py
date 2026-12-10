@@ -17,7 +17,6 @@ from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
 
 from .accounting.cash_register import AbstractCashRegisterProvider
-from .auth import UserRoles
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import ORIGINAL, PREVIEW, PROCESSED, FileHandler
@@ -685,7 +684,7 @@ class FilesConfig:
             xsendfile = XSendfileConfig._parse(cfg)
 
         if s.get("download-ip-whitelist", None) is not None: 
-            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in json.loads(s["download-ip-whitelist"])]
+            download_ip_whitelist = [ipaddress.ip_network(subnet) for subnet in json.loads(s.get("download-ip-whitelist", None) or "[\"0.0.0.0/0\"]")]
         else:
             download_ip_whitelist = None
 
@@ -807,7 +806,6 @@ class PrintingConfig:
 
 class AuthProviderConfig(TypedDict):
     provider: AuthProvider
-    role: str
     user_data_max_size: int
     token_expiry: int
     mapping: Dict[str, Set[Permission]]
@@ -853,10 +851,8 @@ class AuthConfig:
                             '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]',
                         )
                     )
-                check_value_non_empty(section["role"], f"auth::{key}", "role")
                 providers[name] = {
                     "provider": provider,
-                    "role": UserRoles.from_str(section["role"]),
                     "user_data_max_size": int(section["user-data-max-size"]),
                     "token_expiry": int(section["token-expiry"]),
                     "mapping": mapping

@@ -35,8 +35,11 @@ ACC_POS_0 = AccountingPositionId(uuid.uuid4())
 ACC_POS_1 = AccountingPositionId(uuid.uuid4())
 ACC_POS_2 = AccountingPositionId(uuid.uuid4())
 
-user = Actor(User("user", "Display User"))
-admin = Actor(User("admin", "Display Admin"))
+USER = uuid.uuid4()
+ADMIN = uuid.uuid4()
+
+user = Actor(User(USER, "user", "Display User"))
+admin = Actor(User(ADMIN, "admin", "Display Admin"))
 cash_registers: list[AbstractCashRegisterProvider] = [DummyProvider({})]
 
 

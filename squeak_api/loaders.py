@@ -26,7 +26,7 @@ from .information_banner import InformationBannerText
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, LectureId, OrderId, RequestId,
                       UploadId, InformationBannerId, PreparedUndoTransactionId,
-                      PrintJobId, CustomerId)
+                      PrintJobId, UserId)
 from .utils.general import none_if_empty
 
 
@@ -638,18 +638,17 @@ async def load_user_data_from_username(
     with database.connect() as connection:
         stmt = (
             select(
-                users.c.username,
+                users.c.identifier,
                 users.c.display_name,
             )
             .select_from(users)
-            .where(users.c.username.in_(usernames))
+            .where(users.c.identifier.in_(usernames))
         )
         result = connection.execute(stmt)
 
         mapping = {}
         for row in result:
-            mapping[row.username] = UserData.from_db(row)
-
+            mapping[row.identifier] = UserData.from_db(row)
     return [mapping[name] for name in usernames]
 
 async def load_texts_of_information_banner(
@@ -676,13 +675,13 @@ async def load_texts_of_information_banner(
             )
         return [mapping.get(id) or [] for id in ids]
     
-async def load_customer_of_order(order_id: OrderId) -> Optional[CustomerId]:
+async def load_user_of_order(order_id: OrderId) -> Optional[UserId]:
     with database.connect() as connection:
         stmt = (
             select(
-                models.t_customer_order_mapping,
+                models.t_user_order_mapping,
             )
-            .where(models.Customers.customer_id == order_id)
+            .where(models.Users.user_id == order_id)
             .limit(1)
         )
         return connection.execute(stmt).one_or_none()

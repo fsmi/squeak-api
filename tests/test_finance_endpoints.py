@@ -29,8 +29,8 @@ ACC_POS_0 = uuid.uuid4()
 ACC_POS_1 = uuid.uuid4()
 PAY_MET_0 = uuid.uuid4()
 PAY_MET_1 = uuid.uuid4()
-user = Actor(User("user", "Display User"))
-user_abc = Actor(User("abc", "Display ABC"))
+user = Actor(User(uuid.uuid4(), "user", "Display User"))
+user_abc = Actor(User(uuid.uuid4(), "abc", "Display ABC"))
 cash_register = DummyProvider(None)
 
 
@@ -94,8 +94,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"username": "user", "display_name": "Display User"},
-                {"username": "abc", "display_name": "Display ABC"},
+                {"identifier": "user", "display_name": "Display User"},
+                {"identifier": "abc", "display_name": "Display ABC"},
             ]
         )
         con.commit()

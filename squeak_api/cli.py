@@ -261,21 +261,21 @@ def cleanup_db_impl(
         user_days = _either_or(days, cfg.cleanup.user_data)
         if (user_days > 0 or days == 0) and kind in [None, "user_data"]:
             stmt = (
-                select(users.c.username)
+                select(users.c.identifier)
                 .select_from(users)
                 .where(
                     func.date_part(
                         "day", func.now() - users.c.last_login
                     ) >= user_days,
-                    not_(users.c.username.in_(
+                    not_(users.c.identifier.in_(
                         select(uploads.c.assigned_user)
                         .select_from(uploads)
                     )),
-                    not_(users.c.username.in_(
+                    not_(users.c.identifier.in_(
                         select(exam_requests.c.assigned_user)
                         .select_from(exam_requests)
                     )),
-                    not_(users.c.username.in_(
+                    not_(users.c.identifier.in_(
                         select(transactions.c.username)
                         .select_from(transactions)
                     )),
@@ -284,7 +284,7 @@ def cleanup_db_impl(
             usernames_to_delete = con.execute(stmt).scalars().all()
             if not simulate:
                 con.execute(users.delete().where(
-                    users.c.username.in_(usernames_to_delete)
+                    users.c.identifier.in_(usernames_to_delete)
                 ))
                 con.commit()
             output["user_data"] = get_output(usernames_to_delete)

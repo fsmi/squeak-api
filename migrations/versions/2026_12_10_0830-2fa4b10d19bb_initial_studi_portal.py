@@ -1,8 +1,8 @@
 """initial studi portal
 
-Revision ID: fd97ba6b7a88
-Revises: 8f96e7696f64
-Create Date: 2026-07-02 13:15:58.386910
+Revision ID: 2fa4b10d19bb
+Revises: e7d4a1c93b02
+Create Date: 2026-12-10 08:30:08.365174
 
 """
 from pathlib import Path
@@ -12,8 +12,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = 'fd97ba6b7a88'
-down_revision: Union[str, Sequence[str], None] = '8f96e7696f64'
+revision: str = '2fa4b10d19bb'
+down_revision: Union[str, Sequence[str], None] = 'e7d4a1c93b02'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -255,8 +255,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"username": "user1", "display_name": "User 1"},
-                {"username": "user2", "display_name": "User 2"},
+                {"identifier": "user1", "display_name": "User 1"},
+                {"identifier": "user2", "display_name": "User 2"},
             ],
         )
         con.commit()
@@ -652,7 +652,7 @@ async def test_gql_query():
                 }
                 rewardAvailable
                 assignedUser {
-                    username
+                    identifier
                 }
             }
             request {
@@ -660,7 +660,7 @@ async def test_gql_query():
                     id
                 }
                 assignedUser {
-                    username
+                    identifier
                 }
             }
             transaction {
@@ -718,7 +718,7 @@ async def test_gql_query():
         }
         assert result["request"] == {
             "document": {"id": str(DOCUMENT_1)},
-            "assignedUser": {"username": "user1"},
+            "assignedUser": {"identifier": "user1"},
         }
         assert result["transaction"] == {
             "accountingPosition": {"id": str(ACC_POS_1), "billingPoints": []},

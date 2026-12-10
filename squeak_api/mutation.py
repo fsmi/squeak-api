@@ -16,7 +16,7 @@ from squeak_api import cfg
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction, 
                          TransactionList, FinalizePreparedUndoTransaction)
-from .auth import Credentials, KeyValueInput, User, Customer
+from .auth import Credentials, KeyValueInput, User, User
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        ExaminerInput, ExaminerUpdateInput, Lecture,
@@ -36,7 +36,7 @@ from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
                       TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId, 
-                      AuthProviderId, CustomerId)
+                      AuthProviderId, UserId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 @gql_type
@@ -182,7 +182,7 @@ DeleteOwnOrderResult: Any = Annotated[
     strawberry.union("DeleteOwnOrderResult"),
 ]
 UpdateUserDataResult: Any = Annotated[
-    Union[User | Customer, *login.update_user_data_errors],
+    Union[User | User, *login.update_user_data_errors],
     strawberry.union("UpdateUserDataResult"),
 ]
 LoginResult: Any = Annotated[
@@ -582,16 +582,16 @@ class Mutation:
     @gql_mutation(perm=Permission.ASSIGN_USERS,
                   impl=exam_requests.assign_user_to_exam_request)
     def assign_user_to_exam_request(
-        self, request_id: RequestId, username: Optional[str]
+        self, request_id: RequestId, identifier: Optional[str]
     ) -> AssignUserToExamRequestResult:
         """
         Assigns the specified user to the exam request or unassigns the current
-        user (if `username` is null). Note that the username must match a
+        user (if `identifier` is null). Note that the identifier must match a
         registered user or an error is raised.
 
         Returns the updated exam request or an according error.
         """
-        return exam_requests.assign_user_to_exam_request(request_id, username)
+        return exam_requests.assign_user_to_exam_request(request_id, identifier)
 
     @gql_mutation(perm=Permission.DELETE_EXAM_REQUESTS,
                   impl=exam_requests.delete_exam_request)
@@ -621,7 +621,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
     def create_upload_for_tag(
-        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload, customer_id: Optional[CustomerId] = None
+        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload, user_id: Optional[UserId] = None
     ) -> UploadWithTagResult:
         """
         Creates a new document upload that uses the specified tag for
@@ -639,7 +639,8 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload_for_tag(tag, data, file, customer_id)
+        print("123")
+        return uploads.create_upload_for_tag(tag, data, file, user_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_deposit)
@@ -648,7 +649,7 @@ class Mutation:
         deposit_id: DepositId,
         data: RestrictedDocumentInput,
         file: Upload,
-        customer_id: Optional[CustomerId] = None,
+        user_id: Optional[UserId] = None,
     ) -> UploadResult:
         """
         Creates a new document upload that is assigned to the specified
@@ -665,7 +666,7 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload_for_deposit(deposit_id, data, file, customer_id)
+        return uploads.create_upload_for_deposit(deposit_id, data, file, user_id)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_data)
@@ -741,16 +742,16 @@ class Mutation:
     @gql_mutation(perm=Permission.ASSIGN_USERS,
                   impl=uploads.assign_user_to_upload)
     def assign_user_to_upload(
-        self, upload_id: UploadId, username: Optional[str]
+        self, upload_id: UploadId, identifier: Optional[str]
     ) -> AssignUserToUploadResult:
         """
         Assigns the specified user to the upload or unassigns the current user
-        (if `username` is null). Note that the username must match a registered
+        (if `identifier` is null). Note that the identifier must match a registered
         user or an error is raised.
 
         Returns the updated upload or an according error.
         """
-        return uploads.assign_user_to_upload(upload_id, username)
+        return uploads.assign_user_to_upload(upload_id, identifier)
 
     @gql_mutation(perm=Permission.DELETE_UPLOADS,
                   impl=uploads.delete_upload)
@@ -789,7 +790,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)
     def create_order(
-        self, tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId] = None
+        self, tag: Optional[str], document_ids: List[DocumentId], user_id: Optional[UserId] = None
     ) -> CreateOrderResult:
         """
         Creates a new order with the specified tag containing the documents
@@ -798,7 +799,7 @@ class Mutation:
 
         Returns the created order or an according error.
         """
-        return orders.create_order(tag, document_ids, customer_id)
+        return orders.create_order(tag, document_ids, user_id)
 
     @gql_mutation(perm=Permission.UPDATE_ORDERS,
                   impl=orders.update_order_documents)
@@ -845,7 +846,11 @@ class Mutation:
 
         Returns the currently authenticated user or an according error.
         """
-        return login.update_user_specific_data(info, new_data, delete_old_data)
+        try:
+            return login.update_user_specific_data(info, new_data, delete_old_data)
+        except Exception as e:
+            print(e)
+            return e
 
     @gql_mutation(impl=login.login)
     def login(self, username: str, password: str, provider: AuthProviderId) -> LoginResult:
@@ -889,7 +894,9 @@ class Mutation:
 
         Returns the new transaction or an according error.
         """
-        return transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
+        a = transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
+        print("sfd", a)
+        return a
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
                   impl=transactions.record_donation)
@@ -899,7 +906,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId] = None
+        user_id: Optional[UserId] = None
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
@@ -908,7 +915,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_donation(
-            info.context, amount, accounting_position_id, payment_method_id, customer_id
+            info.context, amount, accounting_position_id, payment_method_id, user_id
         )
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
@@ -942,7 +949,7 @@ class Mutation:
         data: DepositInput,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId] = None,
+        user_id: Optional[UserId] = None,
     ) -> CreateDepositResult:
         """
         Creates a new deposit. At least one associated lecture must be
@@ -956,7 +963,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.create_deposit(
-            info.context, data, accounting_position_id, payment_method_id, customer_id
+            info.context, data, accounting_position_id, payment_method_id, user_id
         )
 
     @gql_mutation(perm=Permission.UPDATE_DEPOSITS,
@@ -983,7 +990,7 @@ class Mutation:
         upload_id: Optional[UploadId],
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId] = None,
+        user_id: Optional[UserId] = None,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1013,7 +1020,7 @@ class Mutation:
             accounting_position_id,
             payment_method_id,
             force,
-            customer_id
+            user_id
         )
 
     @gql_mutation(perm=Permission.PAYOUT_REWARDS,
@@ -1024,7 +1031,7 @@ class Mutation:
         upload_id: UploadId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId] = None,
+        user_id: Optional[UserId] = None,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1045,7 +1052,7 @@ class Mutation:
             accounting_position_id,
             payment_method_id,
             force,
-            customer_id
+            user_id
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
@@ -1060,7 +1067,7 @@ class Mutation:
         printer_id: PrinterId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId] = None,
+        user_id: Optional[UserId] = None,
         donation: Money = Money(Decimal(0)),
         returned_deposits: List[ReturnDepositInput] = [],
         rewards: List[UploadId] = [],
@@ -1109,7 +1116,7 @@ class Mutation:
             rewards,
             print_frontpage,
             force_deposits_and_rewards,
-            customer_id
+            user_id
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
@@ -1124,6 +1131,7 @@ class Mutation:
         printer_id: PrinterId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        user_id: Optional[UserId] = None,
         donation: Money = Money(Decimal(0)),
         returned_deposits: List[ReturnDepositInput] = [],
         rewards: List[UploadId] = [],
@@ -1147,7 +1155,8 @@ class Mutation:
             rewards,
             print_frontpage,
             force_deposits_and_rewards,
-            job=True
+            job=True,
+            user_id=user_id
         )
         if isinstance(result, UUID):
             return PrintJobSuccess(result)

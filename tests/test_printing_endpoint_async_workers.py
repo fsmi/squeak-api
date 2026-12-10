@@ -76,7 +76,7 @@ async def print_management():
     yield print_management
 
 def _context(print_management, user: Optional[User] = None):
-    return context_with_permissions(_all_permissions, user or User("user", "Name"), print_management)
+    return context_with_permissions(_all_permissions, user or User(uuid.uuid4(), "user", "Name"), print_management)
 
 
 def _restrict(
@@ -211,7 +211,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"username": "user", "display_name": "Name"}, {"username": "other", "display_name": "other user"}]
+            [{"identifier": "user", "display_name": "Name"}, {"identifier": "other", "display_name": "other user"}]
         )
         con.execute(
             document_lecture.insert(),
@@ -500,7 +500,7 @@ async def query_own_print_jobs(
                 created
                 username
                 user {{
-                    username
+                    identifier
                     displayName
                 }}
                 numPages

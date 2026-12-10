@@ -15,7 +15,7 @@ from .prometheus.graphql import PrometheusGraphQLExtension
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, PaymentMethod, Transaction,
                          TransactionCursor, TransactionSummary)
-from .auth import Actor, UserData, UserRoles, AuthProviderInfo, Customer
+from .auth import Actor, UserData, AuthProviderInfo
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
@@ -617,23 +617,19 @@ class Query:
     @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
     def own_uploads(self, info: Info[GQLContext, Any]) -> List[DocumentUpload]:
         """
-            Returns all uploads which are associated with the customer performing this request.
-            This will fail if any other user not being a customer tries to query.
+            Returns all uploads which are associated with the user performing this request.
         """
-        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
-            raise GeneralError("INVALID_USER_ROLE")
-
-        customer_id = info.context.actor.user.identifier
+        user_id = info.context.actor.user.id
         with database.connect() as connection:
             stmt = (
                 select(models.Uploads)
-                .select_from(models.t_customer_own_upload_mapping)
-                .join(models.Uploads, models.t_customer_own_upload_mapping.c.upload_id == models.Uploads.upload_id)
-                .where(models.t_customer_own_upload_mapping.c.customer_id == customer_id)
+                .select_from(models.t_user_own_upload_mapping)
+                .join(models.Uploads, models.t_user_own_upload_mapping.c.upload_id == models.Uploads.upload_id)
+                .where(models.t_user_own_upload_mapping.c.user_id == user_id)
             )
             rows = connection.execute(stmt).all()
             return [DocumentUpload.from_db(row) for row in rows]
-    
+
     @gql_field(perm=Permission.QUERY_OWN_ORDERS)
     def own_orders(
         self, 
@@ -643,8 +639,7 @@ class Query:
         count: int = 10
     ) -> OrderCursor:
         """
-            Returns all uploads which are associated with the customer performing this request.
-            This will fail if any other user not being a customer tries to query.
+            Returns all uploads which are associated with the user performing this request.
 
             The endpoint is paginated, i.e. it returns at most 100 results at once.
             If there are more values available, the result contains a cursor object
@@ -652,28 +647,21 @@ class Query:
             additionally provide a number to further limit the number of returned
             results.
         """
-        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
-            return GeneralError("INVALID_USER_ROLE")
-
-        customer_id = info.context.actor.user.identifier
-        return filter_queries.own_orders(customer_id, filters, cursor, count)
+        user_id = info.context.actor.user.id
+        return filter_queries.own_orders(user_id, filters, cursor, count)
         
     @gql_field(perm=Permission.QUERY_OWN_DEPOSITS)
     def own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:
         """
-            Returns all uploads which are associated with the customer performing this request.
-            This will fail if any other user not being a customer tries to query.
+            Returns all uploads which are associated with the user performing this request.
         """
-        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
-            raise GeneralError("INVALID_USER_ROLE")
-
-        customer_id = info.context.actor.user.identifier
+        user_id = info.context.actor.user.id
         with database.connect() as connection:
             stmt = (
                 select(models.Deposits)
-                .select_from(models.t_customer_deposit_mapping)
-                .join(models.Deposits, models.t_customer_deposit_mapping.c.deposit_id == models.Deposits.deposit_id)
-                .where(models.t_customer_deposit_mapping.c.customer_id == customer_id)
+                .select_from(models.t_user_deposit_mapping)
+                .join(models.Deposits, models.t_user_deposit_mapping.c.deposit_id == models.Deposits.deposit_id)
+                .where(models.t_user_deposit_mapping.c.user_id == user_id)
             )
             rows = connection.execute(stmt).all()
             return [Deposit.from_db(row) for row in rows]
@@ -719,7 +707,7 @@ class Query:
             Returns all currently open print jobs of the user.
         """
         with database.connect() as connection:
-            result = query_users_open_print_jobs(connection, info.context.actor.user.username)
+            result = query_users_open_print_jobs(connection, info.context.actor.user.identifier)
         return result
 
 @gql_type
@@ -742,7 +730,7 @@ schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
     subscription=Subscription,
-    types=[WrittenExam, OralExam, Permission, Customer] + metadata.metadata_types,
+    types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
     extensions=[MASK_ERRORS, InitializeDBSchema, PrometheusGraphQLExtension],
     config=StrawberryConfig(scalar_map=scalar_map),
 )

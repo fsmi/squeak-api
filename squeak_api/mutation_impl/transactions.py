@@ -38,7 +38,7 @@ from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               ReturnDepositInput, UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId, CustomerId)
+                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId, UserId)
 from squeak_api.utils.general import new_tmp_path
 from squeak_api.query_impl.id_queries import transactions_by_id
 
@@ -187,7 +187,7 @@ def _create_deposit_impl(
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
-    customer_id: Optional[CustomerId]
+    user_id: Optional[UserId]
 ) -> Transaction:
     _check_valid_payment_method_for_accounting_position(
         connection, accounting_position_id, payment_method_id
@@ -210,10 +210,10 @@ def _create_deposit_impl(
         ],
     )
 
-    if customer_id is not None:
+    if user_id is not None:
         stmt = (
-            insert(models.t_customer_deposit_mapping)
-            .values(customer_id=customer_id, deposit_id=deposit_id)
+            insert(models.t_user_deposit_mapping)
+            .values(user_id=user_id, deposit_id=deposit_id)
         )
         connection.execute(stmt)
 
@@ -235,7 +235,7 @@ def _create_deposit_impl(
         associated_tag=data.tag,
         lectures=result_lectures,
         undo_data=undo_data,
-        customer_id=customer_id
+        user_id=user_id
     )
 
 
@@ -289,7 +289,7 @@ def _return_deposit_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-    customer_id: Optional[CustomerId] = None,
+    user_id: Optional[UserId] = None,
 ) -> Tuple[Transaction, Lecture]:
     # if no upload is specified, we require that "force" is true
     return_is_valid = force
@@ -367,7 +367,7 @@ def _return_deposit_impl(
         row.user_identifier,
         lecture_list,
         undo_data,
-        customer_id
+        user_id
     )
     return result, lecture_list[0]
 
@@ -380,7 +380,7 @@ def _payout_reward_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-    customer_id: Optional[CustomerId] = None,
+    user_id: Optional[UserId] = None,
 ) -> Tuple[Transaction, Lecture]:
     stmt = (
         select(
@@ -429,14 +429,14 @@ def _payout_reward_impl(
         row.user_identifier,
         lecture_list,
         {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
-        customer_id=customer_id
+        user_id=user_id
     )
     return result, lecture_list[0]
 
 def _update_order_history(
     connection: Connection,
     tag: str,
-    customer_id: CustomerId,
+    user_id: UserId,
     document_ids: List[DocumentId]
 ):
     stmt = (
@@ -460,23 +460,23 @@ def _update_order_history(
     lectures = connection.execute(stmt).all()
     bought_on = func.now()
     stmt = (
-        insert(models.CustomerOrderHistory)
+        insert(models.UserOrderHistory)
         .values([{
-            "customer_id": customer_id,
+            "user_id": user_id,
             "document_id": entry.document_id,
             "semester": entry.semester,
             "pages": entry.num_pages,
             "bought_on": bought_on,
             "tag": tag,
         } for entry in documents])
-        .returning(models.CustomerOrderHistory)
+        .returning(models.UserOrderHistory)
     )
     order_entries = connection.execute(stmt).all()
     history_document_id_mapping = {}
     for entry in order_entries:
         history_document_id_mapping[entry.document_id] = entry.order_history_id
     stmt = (
-        insert(models.CustomerOrderHistoryLectures)
+        insert(models.UserOrderHistoryLectures)
         .values([{
             "order_history_id": history_document_id_mapping[entry.document_id],
             "lecture_name": entry.name,
@@ -485,7 +485,7 @@ def _update_order_history(
     connection.execute(stmt)
 
     stmt = (
-        insert(models.CustomerOrderHistoryExaminers)
+        insert(models.UserOrderHistoryExaminers)
         .values([{
             "order_history_id": history_document_id_mapping[entry.document_id],
             "examiner_name": entry.name,
@@ -521,7 +521,7 @@ def undo_transaction(
                     .select_from(models.PrintJobs)
                     .join(models.PrintJobs.transaction)
                     .where(models.Transactions.public_id==transaction_id)
-                    .where(models.PrintJobs.username==user.username)
+                    .where(models.PrintJobs.username==user.identifier)
                 )
                 id = connection.execute(stmt).scalar_one_or_none()
                 print_job_id = id
@@ -576,7 +576,7 @@ def record_donation(
     amount: Money,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
-    customer_id: Optional[CustomerId] = None
+    user_id: Optional[UserId] = None
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -596,7 +596,7 @@ def record_donation(
                 accounting_position_id,
                 payment_method_id,
                 context.actor,
-                customer_id=customer_id
+                user_id=user_id
             )
             invoice.commit()
             connection.commit()
@@ -671,7 +671,7 @@ def create_deposit(
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
-    customer_id: Optional[CustomerId],
+    user_id: Optional[UserId],
 ) -> Transaction | InvalidIdError | StringTooLargeError | GeneralError:
     invoice = None
     with database.connect() as connection:
@@ -689,7 +689,7 @@ def create_deposit(
                 data,
                 accounting_position_id,
                 payment_method_id,
-                customer_id
+                user_id
             )
             invoice.commit()
             connection.commit()
@@ -775,7 +775,7 @@ def return_deposit(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-    customer_id: Optional[CustomerId],
+    user_id: Optional[UserId],
 ) -> Transaction | InvalidIdError | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -798,7 +798,7 @@ def return_deposit(
                 accounting_position_id,
                 payment_method_id,
                 force,
-                customer_id
+                user_id
             )
             invoice.commit()
             connection.commit()
@@ -827,7 +827,7 @@ def payout_reward(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
-    customer_id: Optional[CustomerId],
+    user_id: Optional[UserId],
 ) -> Transaction | InvalidIdError | GeneralError:
     invoice = None
     with database.connect() as connection:
@@ -850,7 +850,7 @@ def payout_reward(
                 accounting_position_id,
                 payment_method_id,
                 force,
-                customer_id
+                user_id
             )
             invoice.commit()
             connection.commit()
@@ -901,7 +901,7 @@ async def print_documents(
     rewards: List[UploadId],
     print_frontpage: bool,
     force_deposits_and_rewards: bool,
-    customer_id: Optional[CustomerId],
+    user_id: Optional[UserId],
     job: Optional[bool] = False
 ) -> (
     TransactionList
@@ -972,7 +972,7 @@ async def print_documents(
                         context.actor,
                         tag,
                         associated_lectures,
-                        customer_id=customer_id
+                        user_id=user_id
                     )
 
                     # set all parameters related to the print job
@@ -984,10 +984,11 @@ async def print_documents(
                     print_job.logging_info.total_price = total_price
                     print_job.logging_info.lectures = [lecture.display_name for lecture in associated_lectures]
 
-                    if customer_id is not None:
+                    if user_id is not None:
                         _update_order_history(
                             connection,
-                            customer_id,
+                            tag,
+                            user_id,
                             document_ids
                         )
 
@@ -1008,7 +1009,7 @@ async def print_documents(
                         DepositInput(tag, lecture_list),
                         accounting_position_id,
                         payment_method_id,
-                        customer_id=customer_id
+                        user_id=user_id
                     )
                     for lecture_list in deposits
                 ]
@@ -1024,7 +1025,7 @@ async def print_documents(
                         accounting_position_id,
                         payment_method_id,
                         force_deposits_and_rewards,
-                        customer_id=customer_id
+                        user_id=user_id
                     )
                     for rd in returned_deposits
                 ]
@@ -1039,7 +1040,7 @@ async def print_documents(
                         accounting_position_id,
                         payment_method_id,
                         force_deposits_and_rewards,
-                        customer_id=customer_id
+                        user_id=user_id
                     )
                     for upload_id in rewards
                 ]
@@ -1107,7 +1108,7 @@ async def print_documents(
                     done_transactions.append(donation_transaction)
 
                 print_job.rollback_info = FailedPrintRollbackInfo(
-                    context.actor.user.username if context.actor.user is not None else None,
+                    context.actor.user.identifier if context.actor.user is not None else None,
                     done_transactions,
                     payment_method_id,
                     accounting_position_id
