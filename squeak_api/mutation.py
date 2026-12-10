@@ -616,7 +616,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
     def create_upload_for_tag(
-        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload, customer_id: Optional[CustomerId]
+        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload, customer_id: Optional[CustomerId] = None
     ) -> UploadWithTagResult:
         """
         Creates a new document upload that uses the specified tag for
@@ -643,7 +643,7 @@ class Mutation:
         deposit_id: DepositId,
         data: RestrictedDocumentInput,
         file: Upload,
-        customer_id: Optional[CustomerId],
+        customer_id: Optional[CustomerId] = None,
     ) -> UploadResult:
         """
         Creates a new document upload that is assigned to the specified
@@ -784,7 +784,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)
     def create_order(
-        self, tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId]
+        self, tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId] = None
     ) -> CreateOrderResult:
         """
         Creates a new order with the specified tag containing the documents
@@ -851,6 +851,7 @@ class Mutation:
 
         Returns the credentials (JWT and user info) or an according error.
         """
+        print("asfsafd", provider)
         return login.login(username, password, provider)
 
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
@@ -894,7 +895,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId]
+        customer_id: Optional[CustomerId] = None
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
@@ -926,7 +927,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_accounting_correction(
-            info.context, amount, accounting_position_id, payment_method_id, comment, customer_id
+            info.context, amount, accounting_position_id, payment_method_id, comment
         )
 
     @gql_mutation(perm=Permission.CREATE_DEPOSITS,
@@ -937,7 +938,7 @@ class Mutation:
         data: DepositInput,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId]
+        customer_id: Optional[CustomerId] = None,
     ) -> CreateDepositResult:
         """
         Creates a new deposit. At least one associated lecture must be
@@ -978,7 +979,7 @@ class Mutation:
         upload_id: Optional[UploadId],
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId],
+        customer_id: Optional[CustomerId] = None,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1019,7 +1020,7 @@ class Mutation:
         upload_id: UploadId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId],
+        customer_id: Optional[CustomerId] = None,
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1055,7 +1056,7 @@ class Mutation:
         printer_id: PrinterId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
-        customer_id: Optional[CustomerId],
+        customer_id: Optional[CustomerId] = None,
         donation: Money = Money(Decimal(0)),
         returned_deposits: List[ReturnDepositInput] = [],
         rewards: List[UploadId] = [],

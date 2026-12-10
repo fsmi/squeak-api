@@ -570,6 +570,7 @@ def record_donation(
     amount: Money,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
+    customer_id: Optional[CustomerId] = None
 ) -> Transaction | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -589,6 +590,7 @@ def record_donation(
                 accounting_position_id,
                 payment_method_id,
                 context.actor,
+                customer_id=customer_id
             )
             invoice.commit()
             connection.commit()

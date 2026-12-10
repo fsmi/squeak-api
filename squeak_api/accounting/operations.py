@@ -27,13 +27,13 @@ def _record_transaction_impl(
     accounting_position: AccountingPositionId,
     payment_method: PaymentMethodId,
     actor: Actor,
-    customer_id: Optional[CustomerId] = None,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
     storno_transaction: Optional[int] = None,
     override_taxes: Optional[int] = None,
     comment: Optional[str] = None,
+    customer_id: Optional[CustomerId] = None,
 ) -> Transaction:
     taxes = 0
     if override_taxes is not None:
@@ -100,11 +100,11 @@ def record_transaction(
     accounting_position: AccountingPositionId,
     payment_method: PaymentMethodId,
     actor: Actor,
-    customer_id: Optional[CustomerId] = None,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
     comment: Optional[str] = None,
+    customer_id: Optional[CustomerId] = None,
 ) -> Transaction:
     """
     Writes a new monetary transaction to the database. A positive value is
