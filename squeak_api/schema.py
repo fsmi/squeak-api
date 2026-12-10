@@ -15,7 +15,7 @@ from .prometheus.graphql import PrometheusGraphQLExtension
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, PaymentMethod, Transaction,
                          TransactionCursor, TransactionSummary)
-from .auth import Actor, UserData, UserRoles
+from .auth import Actor, UserData, UserRoles, AuthProviderInfo, Customer
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
@@ -607,12 +607,12 @@ class Query:
         return filter_queries.information_banner_query(filters, cursor, count)
     
     @gql_field
-    def auth_providers(self) -> List[AuthProviderId]:
+    def auth_providers(self) -> List[AuthProviderInfo]:
         """
             Returns all configured auth providers.
         """
 
-        return cfg.auth.providers.keys()
+        return [ AuthProviderInfo(key, cfg.auth.providers[key]['provider'].flow_type()) for key in cfg.auth.providers.keys() ]
     
     @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
     def own_uploads(self, info: Info[GQLContext, Any]) -> List[DocumentUpload]:
@@ -738,7 +738,7 @@ schema = strawberry.Schema(
     query=Query,
     mutation=Mutation,
     subscription=Subscription,
-    types=[WrittenExam, OralExam, Permission] + metadata.metadata_types,
+    types=[WrittenExam, OralExam, Permission, Customer] + metadata.metadata_types,
     extensions=[MASK_ERRORS, InitializeDBSchema, PrometheusGraphQLExtension],
     config=StrawberryConfig(scalar_map=scalar_map),
 )

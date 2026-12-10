@@ -78,15 +78,15 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
                     )  # this part is PSQL-specific
                 )
             else:
-                pk_constraint_name = insp.get_pk_constraint(models.Customers.__tablename__)["name"]
+                unique_constraint_name = insp.get_unique_constraints(models.Customers.__tablename__)[0]["name"]
                 stmt = (
                     insert(models.Customers).values(
                         identifier=user.identifier,
                     ).on_conflict_do_update(
-                        constraint=pk_constraint_name,
+                        constraint=unique_constraint_name,
                         set_={
-                            users.c.identifier: user.identifier,
-                            users.c.last_login: now,
+                            models.Customers.identifier: user.identifier,
+                            models.Customers.last_login: now,
                         },
                     )  # this part is PSQL-specific
                 )

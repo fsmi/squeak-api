@@ -4,7 +4,7 @@ from typing import Dict, Set
 import ldap  # type: ignore[import]
 import ldap.filter  # type: ignore[import]
 
-from squeak_api.auth import User
+from squeak_api.auth import User, AuthFlowTypes
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
@@ -15,6 +15,9 @@ class LDAPAuthProvider(AuthProvider):
     """
     Provides authentication by checking users against a LDAP server.
     """
+
+    def flow_type(self) -> AuthFlowTypes:
+        return AuthFlowTypes.PASSWORD
 
     # We only need the subsections, thus we assume that config contains dicts.
     def __init__(self, config: Dict[str, Dict[str, str]]):

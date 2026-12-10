@@ -5,13 +5,19 @@ Providers for user authentication.
 from abc import ABC, abstractmethod
 from typing import Dict
 
-from squeak_api.auth import BasicUser
-
+from squeak_api.auth import BasicUser, AuthFlowTypes
 
 class AuthProvider(ABC):
     """
     Provides a generic interface for authentication providers.
     """
+
+    @abstractmethod
+    def flow_type(self) -> AuthFlowTypes:
+        """
+        Declares which kind of auth flow this provider expects.
+        """
+        pass
 
     @abstractmethod
     def __init__(self, config: Dict[str, Dict[str, str]]):

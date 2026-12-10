@@ -4,7 +4,7 @@ from typing import Dict
 import jwt
 import requests  # type: ignore[import]
 
-from squeak_api.auth import Customer
+from squeak_api.auth import Customer, AuthFlowTypes
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
@@ -15,6 +15,9 @@ class UserOIDCAuthProvider(AuthProvider):
     """
     Provides authentication by checking users against a OIDC server.
     """
+
+    def flow_type(self) -> AuthFlowTypes:
+        return AuthFlowTypes.OIDC
 
     # We only need the subsections, thus we assume that config contains dicts.
     def __init__(self, config: Dict[str, Dict[str, str]]):

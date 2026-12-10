@@ -8,11 +8,26 @@ from sqlalchemy import select  # type: ignore[import]
 from . import database
 from .database import users
 from .permission import Permission
-from .utils.gql_annotations import gql_field, gql_input, gql_type, gql_interface
+from .utils.gql_annotations import gql_field, gql_input, gql_type, gql_interface, gql_enum
+from squeak_api.scalars import AuthProviderId
 
 from abc import ABC, abstractmethod
 from enum import Enum
 
+@gql_enum
+class AuthFlowTypes(Enum):
+    OIDC = "OIDC"
+    PASSWORD = "PASSWORD"
+
+@gql_type
+class AuthProviderInfo:
+    id: AuthProviderId
+    flow_type: AuthFlowTypes
+
+    def __init__(self, id: AuthProviderId, flow_type: AuthFlowTypes):
+        print(id, flow_type)
+        self.id = id
+        self.flow_type = flow_type
 
 @gql_type
 class KeyValuePair:
@@ -59,7 +74,6 @@ class BasicUser(ABC):
     @abstractmethod
     def permissions(self, provider: str) -> Set[Permission]:
         pass
-
 
 @gql_type
 class User(BasicUser):
