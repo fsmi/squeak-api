@@ -34,7 +34,7 @@ from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
-                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId)
+                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId, AuthProviderId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 @gql_type
@@ -841,7 +841,7 @@ class Mutation:
         return login.update_user_specific_data(info, new_data, delete_old_data)
 
     @gql_mutation(impl=login.login)
-    def login(self, username: str, password: str) -> LoginResult:
+    def login(self, username: str, password: str, provider: AuthProviderId) -> LoginResult:
         """
         Tries to authenticate the user by using the configured authentication
         provider. If successful, a JSON Web Token (JWT) containing username,
@@ -849,7 +849,7 @@ class Mutation:
 
         Returns the credentials (JWT and user info) or an according error.
         """
-        return login.login(username, password)
+        return login.login(username, password, provider)
 
     @gql_mutation(perm=Permission.UNDO_TRANSACTIONS,
                   impl=transactions.undo_transaction)

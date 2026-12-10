@@ -5,7 +5,7 @@ Providers for user authentication.
 from abc import ABC, abstractmethod
 from typing import Dict
 
-from squeak_api.auth import User
+from squeak_api.auth import BasicUser
 
 
 class AuthProvider(ABC):
@@ -22,7 +22,7 @@ class AuthProvider(ABC):
         pass
 
     @abstractmethod
-    def authenticate(self, username: str, password: str) -> User:
+    def authenticate(self, username: str, password: str, **kwargs) -> BasicUser:
         """
         Tries to authenticate the user using the given name and password.
         Returns an User with username, display name and groups.

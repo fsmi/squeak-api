@@ -561,6 +561,11 @@ define_error(
     "The provided username does not exist or the password is incorrect.",
 )
 define_error(
+    "INVALID_AUTHPROVIDER",
+    GeneralError,
+    "The provided auth provider id is not known."
+)
+define_error(
     "AUTHENTICATION_REQUIRED",
     GeneralError,
     "This endpoint is only usable by an authenticated user.",

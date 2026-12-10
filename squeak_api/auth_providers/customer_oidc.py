@@ -4,14 +4,14 @@ from typing import Dict
 import jwt
 import requests  # type: ignore[import]
 
-from squeak_api.auth import User
+from squeak_api.auth import Customer
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
 from . import AuthProvider
 
 
-class OIDCAuthProvider(AuthProvider):
+class UserOIDCAuthProvider(AuthProvider):
     """
     Provides authentication by checking users against a OIDC server.
     """
@@ -26,7 +26,7 @@ class OIDCAuthProvider(AuthProvider):
             cfg["client-secret"], "auth::oidc", "client-secret"
         )
         check_value_non_empty(
-            cfg["username-claim"], "auth::oidc", "username-claim"
+            cfg["identifier-claim"], "auth::oidc", "identifier-claim"
         )
         check_value_non_empty(
             cfg["display-name-claim"], "auth::oidc", "display-name-claim"
@@ -38,9 +38,7 @@ class OIDCAuthProvider(AuthProvider):
         self.base_url = cfg["base-url"]
         self.client_id = cfg["client-id"]
         self.client_secret = cfg["client-secret"]
-        self.username_claim = cfg["username-claim"]
-        self.display_name_claim = cfg["display-name-claim"]
-        self.groups_claim = cfg["groups-claim"]
+        self.identifier_claim = cfg["identifier-claim"]
 
     def authenticate(self, username: str, password: str) -> User:
         redirect_url = username
@@ -69,18 +67,14 @@ class OIDCAuthProvider(AuthProvider):
         access_token = resp.json()['access_token']
         claims = jwt.decode(access_token, options={"verify_signature": False})
 
-        username = claims[self.username_claim]
-        display_name = claims[self.display_name_claim]
-        if self.groups_claim in claims:
-            groups = claims[self.groups_claim]
-        else:
-            groups = []
+        identifier = claims[self.identifier_claim]
 
         logging.debug(
-            f"OIDC: successful login {username} {display_name} {groups}"
+            f"OIDC: successful customer login {identifier}"
         )
-        return User(
-            username=username,
-            display_name=display_name,
-            groups=groups
+        return Customer(
+            username=identifier,
         )
+    
+    def is_responsible_for_user(self, token: str) -> bool:
+        return self.base_url.startswith(token)

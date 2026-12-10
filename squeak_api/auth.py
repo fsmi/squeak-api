@@ -8,7 +8,10 @@ from sqlalchemy import select  # type: ignore[import]
 from . import database
 from .database import users
 from .permission import Permission
-from .utils.gql_annotations import gql_field, gql_input, gql_type
+from .utils.gql_annotations import gql_field, gql_input, gql_type, gql_interface
+
+from abc import ABC, abstractmethod
+from enum import Enum
 
 
 @gql_type
@@ -30,9 +33,29 @@ class KeyValueInput:
     key: str
     value: str
 
+class UserRoles(Enum):
+    USER = "USER"
+    CUSTOMER = "CUSTOMER"
+
+@gql_interface
+class BasicUser(ABC):
+    identifier: str
+
+    def __init__(
+        self,
+        identifier: str
+    ):
+        self.identifier = identifier
+
+    @property
+    @abstractmethod
+    def permissions(self) -> Set[Permission]:
+        pass
+
 
 @gql_type
-class User:
+class User(BasicUser):
+    identifier: str
     username: str
     display_name: str
 
@@ -55,6 +78,7 @@ class User:
         display_name: str,
         groups: List[str] = list()
     ):
+        self.identifier = username
         self.username = username
         self.display_name = display_name
         self.groups = groups
@@ -91,14 +115,26 @@ class UserData:
     @staticmethod
     def from_db(row: Any) -> UserData:
         return UserData(row.username, row.display_name)
+    
+@gql_type
+class Customer(BasicUser):
+    identifier: str
 
+    def __init__(self, identifier: str):
+        self.identifier = identifier
+
+    @property
+    def permissions(self) -> Set[Permission]:
+        # TODO: Get permissions of a customer
+        from squeak_api import cfg
+        return cfg.auth.default_permissions
 
 @gql_type
 class Credentials:
     token: str
-    user: User
+    user: BasicUser
 
-    def __init__(self, token: str, user: User):
+    def __init__(self, token: str, user: BasicUser):
         self.token = token
         self.user = user
 
@@ -109,10 +145,12 @@ class Credentials:
 
 @gql_type
 class Actor:
-    user: Optional[User]
+    user: Optional[BasicUser]
+    provider: Optional[str]
 
-    def __init__(self, user: Optional[User]):
+    def __init__(self, user: Optional[BasicUser], provider: Optional[str]):
         self.user = user
+        self.provider = provider
 
     @property
     def permission_set(self) -> Set[Permission]:
@@ -137,3 +175,4 @@ class Actor:
             permissions = set(permissions)
 
         return permissions.issubset(self.permission_set)
+    

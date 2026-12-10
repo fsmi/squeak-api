@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast
+from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast, TypedDict
 import json
 import ipaddress
 
@@ -803,31 +803,31 @@ class PrintingConfig:
             ),
         )
 
-
-@dataclass
-class AuthConfig:
+class AuthProviderConfig(TypedDict):
     provider: AuthProvider
-    default_permissions: Set[Permission]
+    role: str
     user_data_max_size: int
     token_expiry: int
     mapping: Dict[str, Set[Permission]]
+
+@dataclass
+class AuthConfig:
+    providers: Dict[str, AuthProviderConfig]
+    default_provider: str
+    default_permissions: Set[Permission]
     subsections: Dict[str, Dict[str, Any]]
 
     def __init__(
         self,
         *,
-        provider: AuthProvider,
+        providers: Dict[str, AuthProvider],
+        default_provider: str,
         default_permissions: Iterable[Permission],
-        user_data_max_size: int,
-        token_expiry: int,
-        mapping: Dict[str, Set[Permission]],
         subsections: Dict[str, Dict[str, Any]] = dict()
     ):
-        self.provider = provider
+        self.providers = providers
+        self.default_provider = default_provider
         self.default_permissions = set(default_permissions)
-        self.user_data_max_size = user_data_max_size
-        self.token_expiry = token_expiry
-        self.mapping = mapping
         self.subsections = subsections
 
     def permissions_for_group(self, group: str) -> Set[Permission]:
@@ -837,10 +837,34 @@ class AuthConfig:
     def _parse(cfg: ConfigParser) -> AuthConfig:
         s = get_config_sections("auth", cfg)
 
-        provider = load_class_from_path(
-            s["provider"], AuthProvider, s
-        )
+        providers: Dict[str, AuthProviderConfig] = {}
+        for key, section in s:
+            if key.startswith("provider::"):
+                name = key[10:]
+                provider = load_class_from_path(
+                    section["provider"], AuthProvider, section
+                )
+                mapping = dict()
+                for group, perms in (section["mapping"] or {}).items():
+                    mapping[group] = set(
+                        str_to_enum_list(
+                            perms, Permission,
+                            error_msg=f"[auth::{key}::mapping] every line must be "
+                            "formatted as follows: some-group = "
+                            '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]',
+                        )
+                    )
+                check_value_non_empty(section["role"], f"auth::{key}", "role")
+                providers[name] = {
+                    "provider": provider,
+                    "role": section["role"],
+                    "user_data_max_size": int(section["user-data-max-size"]),
+                    "token_expiry": int(section["token-expiry"]),
+                    "mapping": mapping
+                }
 
+        check_value_non_empty(s["default-provider"], f"auth", "default-provider")
+        default_provider = s["default-provider"]
         default_permissions: List[Permission] = str_to_enum_list(
             s["default-permissions"],
             Permission,
@@ -848,26 +872,10 @@ class AuthConfig:
             '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]'
         )
 
-        user_data_max_size = int(s["user-data-max-size"])
-        token_expiry = int(s["token-expiry"])
-
-        mapping = dict()
-        for group, perms in s["mapping"].items():
-            mapping[group] = set(
-                str_to_enum_list(
-                    perms, Permission,
-                    error_msg="[auth::mapping] every line must be "
-                    "formatted as follows: some-group = "
-                    '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]',
-                )
-            )
-
         return AuthConfig(
-            provider=provider,
+            providers=providers,
+            default_provider=default_provider,
             default_permissions=default_permissions,
-            user_data_max_size=user_data_max_size,
-            token_expiry=token_expiry,
-            mapping=mapping
         )
 
 

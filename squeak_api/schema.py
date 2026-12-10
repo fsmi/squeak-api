@@ -40,7 +40,7 @@ from .permission import Permission
 from .query_impl import filter_queries, id_queries
 from .sales_stats import SalesStats, SalesStatsInput, query_sales_stats
 from .scalars import (Cursor, DepositId, DocumentId, Money, OrderId, PrinterId,
-                      RequestId, TransactionId, UploadId, PrintJobId, scalar_map)
+                      RequestId, TransactionId, UploadId, PrintJobId, AuthProviderId, scalar_map)
 from .utils.gql_annotations import gql_field, gql_type, gql_subscription
 from .utils.mask_errors import MASK_ERRORS
 
@@ -604,6 +604,14 @@ class Query:
         """
 
         return filter_queries.information_banner_query(filters, cursor, count)
+    
+    @gql_field
+    def auth_providers(self) -> List[AuthProviderId]:
+        """
+            Returns all configured auth providers.
+        """
+
+        return cfg.auth.providers.keys()
 
     @gql_field(perm=Permission.QUERY_SALES_STATS)
     def sales_stats(

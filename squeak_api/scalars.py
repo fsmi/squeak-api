@@ -85,6 +85,11 @@ _define_id_scalar(InformationBannerId)
 
 PrintJobId = NewType("PrintJobId", UUID)
 _define_id_scalar(PrintJobId)
+AuthProviderId = NewType("AuthProviderId", str)
+_define_id_scalar(AuthProviderId)
+
+CustomerId = NewType("CustomerId", UUID)
+_define_id_scalar(CustomerId)
 
 Url = NewType("Url", str)
 scalar_map[Url] = strawberry.scalar(
