@@ -815,7 +815,6 @@ class AuthProviderConfig(TypedDict):
 @dataclass
 class AuthConfig:
     providers: Dict[str, AuthProviderConfig]
-    default_provider: Optional[str]
     default_permissions: Set[Permission]
     subsections: Dict[str, Dict[str, Any]]
 
@@ -823,12 +822,10 @@ class AuthConfig:
         self,
         *,
         providers: Dict[str, AuthProvider],
-        default_provider: str,
         default_permissions: Iterable[Permission],
         subsections: Dict[str, Dict[str, Any]] = dict()
     ):
         self.providers = providers
-        self.default_provider = default_provider
         self.default_permissions = set(default_permissions)
         self.subsections = subsections
 
@@ -865,8 +862,6 @@ class AuthConfig:
                     "mapping": mapping
                 }
 
-        check_value_non_empty(s["default-provider"], f"auth", "default-provider")
-        default_provider = s["default-provider"]
         default_permissions: List[Permission] = str_to_enum_list(
             s["default-permissions"],
             Permission,
@@ -876,7 +871,6 @@ class AuthConfig:
 
         return AuthConfig(
             providers=providers,
-            default_provider=default_provider,
             default_permissions=default_permissions,
         )
 

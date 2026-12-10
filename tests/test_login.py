@@ -380,52 +380,6 @@ def test_user_data_unauthenticated():
 
 
 def test_user_data_authenticated():
-    user = User('test', 'Test User', [])
-    context = context_with_permissions([], user=user)
-
-    query = _update_user_data_query([])
-    result = schema.execute_sync(query, context_value=context).data
-    assert result['updateUserSpecificData'] == {
-        "username": "test",
-        "displayName": "Test User",
-        "userSpecificData": []
-    }
-
-    query = _update_user_data_query([("k", "v")])
-    result = schema.execute_sync(query, context_value=context).data
-    assert result['updateUserSpecificData'] == {
-        "username": "test",
-        "displayName": "Test User",
-        "userSpecificData": [{"key": "k", "value": "v"}],
-    }
-
-    query = _update_user_data_query([("k2", "v2")])
-    result = schema.execute_sync(query, context_value=context).data
-    assert result['updateUserSpecificData'] == {
-        "username": "test",
-        "displayName": "Test User",
-        "userSpecificData": [
-            {"key": "k", "value": "v"}, {"key": "k2", "value": "v2"}
-        ],
-    }
-
-    query = _update_user_data_query([("k3", "v3")], delete_old=True)
-    result = schema.execute_sync(query, context_value=context).data
-    assert result['updateUserSpecificData'] == {
-        "username": "test",
-        "displayName": "Test User",
-        "userSpecificData": [{"key": "k3", "value": "v3"}],
-    }
-
-    query = _update_user_data_query([], delete_old=True)
-    result = schema.execute_sync(query, context_value=context).data
-    assert result['updateUserSpecificData'] == {
-        "username": "test",
-        "displayName": "Test User",
-        "userSpecificData": [],
-    }
-
-    context = context_with_permissions([], user=user, provider="test")
     with override_config({
         "auth.providers": { "test": { 
             "provider": InvalidAuthProvider({}), 
@@ -433,6 +387,52 @@ def test_user_data_authenticated():
             "user_data_max_size": 100
         }}
     }):
+        user = User('test', 'Test User', [])
+        context = context_with_permissions([], user=user, provider="test")
+
+        query = _update_user_data_query([])
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "test",
+            "displayName": "Test User",
+            "userSpecificData": []
+        }
+
+        query = _update_user_data_query([("k", "v")])
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "test",
+            "displayName": "Test User",
+            "userSpecificData": [{"key": "k", "value": "v"}],
+        }
+
+        query = _update_user_data_query([("k2", "v2")])
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "test",
+            "displayName": "Test User",
+            "userSpecificData": [
+                {"key": "k", "value": "v"}, {"key": "k2", "value": "v2"}
+            ],
+        }
+
+        query = _update_user_data_query([("k3", "v3")], delete_old=True)
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "test",
+            "displayName": "Test User",
+            "userSpecificData": [{"key": "k3", "value": "v3"}],
+        }
+
+        query = _update_user_data_query([], delete_old=True)
+        result = schema.execute_sync(query, context_value=context).data
+        assert result['updateUserSpecificData'] == {
+            "username": "test",
+            "displayName": "Test User",
+            "userSpecificData": [],
+        }
+
+        context = context_with_permissions([], user=user, provider="test")
         long_string = "".join(["x" for x in range(0, 60)])
         query = _update_user_data_query([(long_string, long_string)])
         result = schema.execute_sync(query, context_value=context).data

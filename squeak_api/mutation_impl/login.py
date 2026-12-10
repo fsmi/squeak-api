@@ -105,7 +105,7 @@ def update_user_specific_data(
     delete_old_data: bool,
 ) -> User | StringTooLargeError | GeneralError:
     user = info.context.actor.user
-    provider = info.context.actor.provider or cfg.auth.default_provider
+    provider = info.context.actor.provider
     if user is None:
         return GeneralError("AUTHENTICATION_REQUIRED")
 
