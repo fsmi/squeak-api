@@ -615,7 +615,7 @@ class Query:
         return cfg.auth.providers.keys()
     
     @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
-    def get_own_uploads(self, info: Info[GQLContext, Any]) -> List[DocumentUpload]:
+    def own_uploads(self, info: Info[GQLContext, Any]) -> List[DocumentUpload]:
         """
             Returns all uploads which are associated with the customer performing this request.
             This will fail if any other user not being a customer tries to query.
@@ -635,7 +635,7 @@ class Query:
             return [DocumentUpload.from_row(row) for row in rows]
         
     @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
-    def get_own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:
+    def own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:
         """
             Returns all uploads which are associated with the customer performing this request.
             This will fail if any other user not being a customer tries to query.
