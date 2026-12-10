@@ -641,9 +641,13 @@ define_error(
     "REVERT_INVOICE_PREFERRED",
     RevertInvoicePrintJobError,
     "There is a failed print job containing this transaction which potentially could be reverted."
-    "",
 )
 
+define_error(
+    "INVALID_USER_ROLE",
+    GeneralError,
+    "The queried endpoint is not accessible to the current user."
+)
 
 # define error mapping
 

@@ -3,7 +3,7 @@ import datetime
 import enum
 import uuid
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Double, Enum, ForeignKeyConstraint, Index, Integer, PrimaryKeyConstraint, String, Table, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import ARRAY, HSTORE, INET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -119,6 +119,7 @@ class Customers(Base):
     transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='customer_transactions_mapping', back_populates='customer')
     upload: Mapped[list['Uploads']] = relationship('Uploads', secondary='customer_own_upload_mapping', back_populates='customer')
     customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='customer')
+    customer_exam_grade: Mapped[list['CustomerExamGrade']] = relationship('CustomerExamGrade', back_populates='customer')
 
 
 class Documents(Base):
@@ -456,6 +457,7 @@ class CustomerOrderHistory(Base):
     semester: Mapped[str] = mapped_column(String(6), nullable=False)
     pages: Mapped[int] = mapped_column(Integer, nullable=False)
     bought_on: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    tag: Mapped[str] = mapped_column(String(255), nullable=False)
     document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
 
     customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_order_history')
@@ -558,6 +560,7 @@ class Lectures(Base):
     document: Mapped[list['Documents']] = relationship('Documents', secondary='document_lecture', back_populates='lecture')
     deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='deposit_lecture', back_populates='lecture')
     faculty: Mapped['Faculties'] = relationship('Faculties', back_populates='lectures')
+    exam_grade_statistics: Mapped[list['ExamGradeStatistics']] = relationship('ExamGradeStatistics', back_populates='lectures')
     lecture_alias: Mapped[list['LectureAlias']] = relationship('LectureAlias', back_populates='lecture')
 
 
@@ -718,6 +721,25 @@ t_document_lecture = Table(
 )
 
 
+class ExamGradeStatistics(Base):
+    __tablename__ = 'exam_grade_statistics'
+    __table_args__ = (
+        ForeignKeyConstraint(['lecture'], ['lectures.lecture_id'], name='exam_grade_statistics_lecture_fkey'),
+        PrimaryKeyConstraint('statistics_id', name='exam_grade_statistics_pkey')
+    )
+
+    statistics_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
+    lecture: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    semester: Mapped[str] = mapped_column(String(6), nullable=False)
+    passed_points: Mapped[Optional[float]] = mapped_column(Double(53))
+    pass_rate: Mapped[Optional[float]] = mapped_column(Double(53))
+    max_points: Mapped[Optional[float]] = mapped_column(Double(53))
+    participants: Mapped[Optional[int]] = mapped_column(Integer)
+
+    lectures: Mapped['Lectures'] = relationship('Lectures', back_populates='exam_grade_statistics')
+    customer_exam_grade: Mapped[list['CustomerExamGrade']] = relationship('CustomerExamGrade', back_populates='statistics')
+
+
 class LectureAlias(Base):
     __tablename__ = 'lecture_alias'
     __table_args__ = (
@@ -846,6 +868,23 @@ class CustomerOrderHistory(Base):
     customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='order_history')
 
 
+class CustomerExamGrade(Base):
+    __tablename__ = 'customer_exam_grade'
+    __table_args__ = (
+        ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_exam_grade_customer_id_fkey'),
+        ForeignKeyConstraint(['statistics_id'], ['exam_grade_statistics.statistics_id'], name='customer_exam_grade_statistics_id_fkey'),
+        PrimaryKeyConstraint('customer_id', 'statistics_id', name='customer_exam_grade_pkey')
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    statistics_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    grade: Mapped[float] = mapped_column(Double(53), nullable=False)
+    points: Mapped[float] = mapped_column(Double(53), nullable=False)
+
+    customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_exam_grade')
+    statistics: Mapped['ExamGradeStatistics'] = relationship('ExamGradeStatistics', back_populates='customer_exam_grade')
+
+
 t_customer_own_upload_mapping = Table(
     'customer_own_upload_mapping', Base.metadata,
     Column('customer_id', Uuid, primary_key=True),
@@ -854,3 +893,29 @@ t_customer_own_upload_mapping = Table(
     ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_own_upload_mapping_upload_id_fkey'),
     PrimaryKeyConstraint('customer_id', 'upload_id', name='customer_own_upload_mapping_pkey')
 )
+
+
+class DistributionPercentiles(ExamGradeStatistics):
+    __tablename__ = 'distribution_percentiles'
+    __table_args__ = (
+        ForeignKeyConstraint(['statistics_id'], ['exam_grade_statistics.statistics_id'], name='distribution_percentiles_statistics_id_fkey'),
+        PrimaryKeyConstraint('statistics_id', name='distribution_percentiles_pkey')
+    )
+
+    statistics_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    percentile: Mapped[float] = mapped_column(Double(53), nullable=False)
+    entries: Mapped[int] = mapped_column(Integer, nullable=False)
+    empirical: Mapped[Optional[bool]] = mapped_column(Boolean)
+
+
+class ExamGradeDistribution(ExamGradeStatistics):
+    __tablename__ = 'exam_grade_distribution'
+    __table_args__ = (
+        ForeignKeyConstraint(['statistics_id'], ['exam_grade_statistics.statistics_id'], name='exam_grade_distribution_statistics_id_fkey'),
+        PrimaryKeyConstraint('statistics_id', name='exam_grade_distribution_pkey')
+    )
+
+    statistics_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    grade: Mapped[float] = mapped_column(Double(53), nullable=False)
+    points: Mapped[float] = mapped_column(Double(53), nullable=False)
+    empirical: Mapped[Optional[bool]] = mapped_column(Boolean)

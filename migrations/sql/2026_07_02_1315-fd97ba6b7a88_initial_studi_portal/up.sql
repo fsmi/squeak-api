@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS customer_order_history (
     document_id uuid REFERENCES documents NULL,
     semester VARCHAR(6) NOT NULL,
     pages INT NOT NULL,
-    bought_on timestamp NOT NULL
+    bought_on timestamp NOT NULL,
+    tag VARCHAR(255) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS customer_transactions_mapping (

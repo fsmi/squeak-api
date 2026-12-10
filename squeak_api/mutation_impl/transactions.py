@@ -428,6 +428,7 @@ def _payout_reward_impl(
 
 async def _update_order_history(
     connection: Connection,
+    tag: str,
     customer_id: CustomerId,
     document_ids: List[DocumentId]
 ):
@@ -460,7 +461,8 @@ async def _update_order_history(
             "document_id": entry.document_id,
             "semester": entry.semester,
             "pages": entry.pages,
-            "bought_on": bought_on
+            "bought_on": bought_on,
+            "tag": tag,
         } for entry in documents])
         .returning(models.CustomerOrderHistory)
     )
