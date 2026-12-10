@@ -11,6 +11,7 @@ from importlib import import_module, resources
 from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast, TypedDict
 import json
 import ipaddress
+import re
 
 from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
@@ -813,7 +814,7 @@ class AuthProviderConfig(TypedDict):
 @dataclass
 class AuthConfig:
     providers: Dict[str, AuthProviderConfig]
-    default_provider: str
+    default_provider: Optional[str]
     default_permissions: Set[Permission]
     subsections: Dict[str, Dict[str, Any]]
 
@@ -836,16 +837,16 @@ class AuthConfig:
     @staticmethod
     def _parse(cfg: ConfigParser) -> AuthConfig:
         s = get_config_sections("auth", cfg)
-
+        provider_pattern = re.compile(r"provider::\w*$")
         providers: Dict[str, AuthProviderConfig] = {}
-        for key, section in s:
-            if key.startswith("provider::"):
+        for key, section in s.items():
+            if provider_pattern.match(key) is not None:
                 name = key[10:]
                 provider = load_class_from_path(
                     section["provider"], AuthProvider, section
                 )
                 mapping = dict()
-                for group, perms in (section["mapping"] or {}).items():
+                for group, perms in (s[f"{key}::mapping"] or {}).items():
                     mapping[group] = set(
                         str_to_enum_list(
                             perms, Permission,
