@@ -676,7 +676,7 @@ async def load_texts_of_information_banner(
             )
         return [mapping.get(id) or [] for id in ids]
     
-async def load_customer_of_order(order_id: OrderId) -> CustomerId:
+async def load_customer_of_order(order_id: OrderId) -> Optional[CustomerId]:
     with database.connect() as connection:
         stmt = (
             select(

@@ -49,7 +49,7 @@ class Order:
     )
     
     @gql_field
-    async def customer_id(self, info: Info[GQLContext, Any]) -> CustomerId:
+    async def customer_id(self, info: Info[GQLContext, Any]) -> Optional[CustomerId]:
         loader = info.context.order_customer
         return (await loader.load(self.id))
 
