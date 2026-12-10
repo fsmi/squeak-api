@@ -16,7 +16,7 @@ from .config import Prices
 from .document import Document, Examiner, Lecture, StringUpdateInput
 from .permission import Permission
 from .scalars import (Cursor, DepositId, LectureId, Money, OrderId, RequestId,
-                      UploadId)
+                      UploadId, CustomerId)
 from .utils.general import none_if_empty
 from .utils.gql_annotations import (gql_enum, gql_enum_value, gql_field,
                                     gql_input, gql_interface, gql_type)
@@ -47,6 +47,11 @@ class Order:
     last_updated: datetime.datetime = gql_field(
         """Timestamp of last change of the selected documents or the state."""
     )
+    
+    @gql_field
+    async def customer_id(self, info: Info[GQLContext, Any]) -> CustomerId:
+        loader = info.context.order_customer
+        return (await loader.load(self.id))
 
     @gql_field
     async def num_pages(self, info: Info[GQLContext, Any]) -> int:

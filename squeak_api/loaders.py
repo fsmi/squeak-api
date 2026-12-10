@@ -26,7 +26,7 @@ from .information_banner import InformationBannerText
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, LectureId, OrderId, RequestId,
                       UploadId, InformationBannerId, PreparedUndoTransactionId,
-                      PrintJobId)
+                      PrintJobId, CustomerId)
 from .utils.general import none_if_empty
 
 
@@ -675,3 +675,14 @@ async def load_texts_of_information_banner(
                 texts_list, key=lambda text: text.language_code, reverse=True
             )
         return [mapping.get(id) or [] for id in ids]
+    
+async def load_customer_of_order(order_id: OrderId) -> CustomerId:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                models.t_customer_order_mapping,
+            )
+            .where(models.Customers.customer_id == order_id)
+            .limit(1)
+        )
+        return connection.execute(stmt).one_or_none()

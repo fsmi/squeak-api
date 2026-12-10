@@ -11,14 +11,14 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
-from squeak_api import database
+from squeak_api import database, models
 from squeak_api.context import GQLContext
 from squeak_api.database import insert_if_not_empty, order_document, orders
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
                               StringTooLargeError, map_error, possible_errors)
 from squeak_api.mutation_impl.common import delete_by_id
 from squeak_api.order import Order
-from squeak_api.scalars import DocumentId, OrderId
+from squeak_api.scalars import DocumentId, OrderId, CustomerId
 
 # define possible errors
 create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
@@ -31,7 +31,7 @@ delete_order_errors = (InvalidIdError,)
     "DUPLICATE_ID"
 ])
 def create_order(
-    tag: Optional[str], document_ids: List[DocumentId]
+    tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId]
 ) -> Order | InvalidIdError | StringTooLargeError | GeneralError:
     with database.connect() as connection:
         try:
@@ -56,6 +56,12 @@ def create_order(
                 ],
             )
             result = Order.from_db(row)
+            if customer_id is not None:
+                stmt = (
+                    models.t_customer_order_mapping.insert()
+                    .values(customer_id=customer_id, order_id=result.id)
+                )
+                connection.execute(stmt)
             connection.commit()
             return result
 
