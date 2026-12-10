@@ -62,12 +62,12 @@ def initialize_test_db(dbname: str, initialize_schema: bool = True):
 
     command.downgrade(alembic_cfg, "base")
     command.upgrade(alembic_cfg, "heads")
-
     with database._engine.connect() as conn:
         conn.commit()
 
     if initialize_schema:
         database.initialize_schema()
+    print("database migrated")
 
 def drop_test_db(dbname: str):
     database.close()
