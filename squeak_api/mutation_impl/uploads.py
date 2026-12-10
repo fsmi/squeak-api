@@ -9,12 +9,12 @@ from typing import Any, Optional
 from uuid import UUID
 
 from psycopg2.errors import ForeignKeyViolation  # type: ignore[import]
-from sqlalchemy import select  # type: ignore[import]
+from sqlalchemy import select, insert  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
-from squeak_api import cfg, database
+from squeak_api import cfg, database, models
 from squeak_api.context import GQLContext
 from squeak_api.database import (documents, examiners, lectures,
                                  update_if_not_empty, uploads, uploads_unified)
@@ -30,7 +30,7 @@ from squeak_api.files.pdf import process_pdf
 from squeak_api.metadata import metadata_from_input
 from squeak_api.metadata_handling import DocumentBasicData
 from squeak_api.order import DocumentUpload, UploadState, UploadStateInput
-from squeak_api.scalars import DepositId, DocumentId, Upload, UploadId
+from squeak_api.scalars import DepositId, DocumentId, Upload, UploadId, CustomerId
 from squeak_api.utils.general import get_file_url, new_tmp_path
 from squeak_api.utils.typing import check_upload_type
 
@@ -77,9 +77,10 @@ def create_upload_for_tag(
     tag: Optional[str],
     data: RestrictedDocumentInput,
     file: Upload,
+    customer_id: Optional[CustomerId] = None,
 ) -> (DocumentUpload | InvalidIdError | FileTooLargeError
       | StringTooLargeError | MetadataError | GeneralError):
-    return _create_upload(tag, None, data, file)
+    return _create_upload(tag, None, data, file, customer_id)
 
 
 @possible_errors(error_codes=[
@@ -93,12 +94,13 @@ def create_upload_for_deposit(
     deposit: DepositId,
     data: RestrictedDocumentInput,
     file: Upload,
+    customer_id: Optional[CustomerId]
 ) -> (DocumentUpload | InvalidIdError
       | FileTooLargeError | MetadataError | GeneralError):
     # StringTooLargeError is not possible here, but this is rather hard
     # to type statically
     return _create_upload(
-        None, deposit, data, file
+        None, deposit, data, file, customer_id
     )  # type: ignore[return-value]
 
 
@@ -107,6 +109,7 @@ def _create_upload(
     deposit: Optional[DepositId],
     data: RestrictedDocumentInput,
     file: Upload,
+    customer_id: Optional[CustomerId]
 ) -> (DocumentUpload | InvalidIdError | FileTooLargeError
       | StringTooLargeError | MetadataError | GeneralError):
     check_upload_type(file, allow_none=False)
@@ -134,6 +137,13 @@ def _create_upload(
                 stmt = uploads.update().where(
                     uploads.c.upload_id == upload_id
                 ).values(reward_available=False)
+                connection.execute(stmt)
+
+            if customer_id is not None:
+                stmt = (
+                    insert(models.t_customer_own_upload_mapping)
+                    .values(upload_id=upload_id, customer_id=customer_id)
+                )
                 connection.execute(stmt)
 
             result = _read_upload_from_db(connection, upload_id)

@@ -616,7 +616,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_tag)
     def create_upload_for_tag(
-        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload
+        self, tag: Optional[str], data: RestrictedDocumentInput, file: Upload, customer_id: Optional[CustomerId]
     ) -> UploadWithTagResult:
         """
         Creates a new document upload that uses the specified tag for
@@ -634,7 +634,7 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload_for_tag(tag, data, file)
+        return uploads.create_upload_for_tag(tag, data, file, customer_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
                   impl=uploads.create_upload_for_deposit)
@@ -643,6 +643,7 @@ class Mutation:
         deposit_id: DepositId,
         data: RestrictedDocumentInput,
         file: Upload,
+        customer_id: Optional[CustomerId],
     ) -> UploadResult:
         """
         Creates a new document upload that is assigned to the specified
@@ -659,7 +660,7 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        return uploads.create_upload_for_deposit(deposit_id, data, file)
+        return uploads.create_upload_for_deposit(deposit_id, data, file, customer_id)
 
     @gql_mutation(perm=Permission.UPDATE_UPLOADS,
                   impl=uploads.update_upload_data)
