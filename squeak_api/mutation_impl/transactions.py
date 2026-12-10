@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import List, Optional, Sequence, Tuple
 from uuid import UUID
 
-from sqlalchemy import Table, func, select  # type: ignore[import]
+from sqlalchemy import Table, func, select, insert  # type: ignore[import]
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
@@ -425,6 +425,67 @@ def _payout_reward_impl(
         customer_id=customer_id
     )
     return result, lecture_list[0]
+
+async def _update_order_history(
+    connection: Connection,
+    customer_id: CustomerId,
+    document_ids: List[DocumentId]
+):
+    stmt = (
+        select(models.Documents.document_id, models.Documents.semester, models.Documents.num_pages)
+        .where(models.Documents.document_id.in_(document_ids))
+    )
+    documents = connection.execute(stmt).all()
+    stmt = (
+        select(models.t_document_examiner, models.Examiners.name)
+        .select_from(models.t_document_examiner)
+        .join(models.Examiners)
+        .where(models.Documents.document_id.in_(document_ids))
+        .group_by(models.Documents.document_id)
+    )
+    examiners = connection.execute(stmt).all()
+    stmt = (
+        select(models.Documents.document_id, models.Lectures.name)
+        .select_from(models.t_document_lecture)
+        .join(models.Lectures)
+        .where(models.Documents.document_id.in_(document_ids))
+        .group_by(models.Documents.document_id)
+    )
+    lectures = connection.execute(stmt).all()
+    bought_on = func.now()
+    stmt = (
+        insert(models.CustomerOrderHistory)
+        .values([{
+            "customer_id": customer_id,
+            "document_id": entry.document_id,
+            "semester": entry.semester,
+            "pages": entry.pages,
+            "bought_on": bought_on
+        } for entry in documents])
+        .returning(models.CustomerOrderHistory)
+    )
+    order_entries = connection.execute(stmt).all()
+    history_document_id_mapping = {}
+    for entry in order_entries:
+        history_document_id_mapping[entry.document_id] = entry.order_history_id
+    stmt = (
+        insert(models.CustomerOrderHistoryExaminers)
+        .values([{
+            "order_history_id": history_document_id_mapping[entry.document_id],
+            "lecture_name": entry.name,
+        } for entry in lectures])
+    )
+    connection.execute(stmt)
+    stmt = (
+        insert(models.CustomerOrderHistoryExaminers)
+        .values([{
+            "order_history_id": history_document_id_mapping[entry.document_id],
+            "examiner_name": entry.name,
+        } for entry in examiners])
+    )
+    connection.execute(stmt)
+    
+
 
 @possible_errors(
     error_codes=[
@@ -913,6 +974,16 @@ async def print_documents(
                     print_job.logging_info.total_price = total_price
                     print_job.logging_info.lectures = [lecture.display_name for lecture in associated_lectures]
 
+                    if customer_id is not None:
+                        _update_order_history(
+                            connection,
+                            customer_id,
+                            document_ids
+                        )
+
+            # Note: The follosing uses separate SQL queries for each
+            # deposit/reward. This should be okay, as the print endpoint
+            # is expected to be comparatively slow
 
                 # Note: The follosing uses separate SQL queries for each
                 # deposit/reward. This should be okay, as the print endpoint

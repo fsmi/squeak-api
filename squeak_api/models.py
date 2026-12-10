@@ -148,9 +148,9 @@ class Documents(Base):
     order: Mapped[list['Orders']] = relationship('Orders', secondary='order_document', back_populates='document')
     lecture: Mapped[list['Lectures']] = relationship('Lectures', secondary='document_lecture', back_populates='document')
     print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_job_documents', back_populates='document')
+    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='document')
     exam_requests: Mapped['ExamRequests'] = relationship('ExamRequests', uselist=False, back_populates='document')
     uploads: Mapped['Uploads'] = relationship('Uploads', uselist=False, back_populates='document')
-    customer_order_history: Mapped[list['CustomerOrderHistory']] = relationship('CustomerOrderHistory', back_populates='document')
 
 
 t_documents_unified = Table(
@@ -189,7 +189,6 @@ class Examiners(Base):
     validated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
 
     document: Mapped[list['Documents']] = relationship('Documents', secondary='document_examiner', back_populates='examiner')
-    customer_order_history_examiners: Mapped[list['CustomerOrderHistoryExaminers']] = relationship('CustomerOrderHistoryExaminers', back_populates='examiners')
 
 
 class Faculties(Base):
@@ -444,6 +443,27 @@ class AccountingPositionsIpMapping(Base):
     accounting_position: Mapped[Optional['AccountingPositions']] = relationship('AccountingPositions', back_populates='accounting_positions_ip_mapping')
 
 
+class CustomerOrderHistory(Base):
+    __tablename__ = 'customer_order_history'
+    __table_args__ = (
+        ForeignKeyConstraint(['customer_id'], ['customers.customer_id'], name='customer_order_history_customer_id_fkey'),
+        ForeignKeyConstraint(['document_id'], ['documents.document_id'], name='customer_order_history_document_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', name='customer_order_history_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    semester: Mapped[str] = mapped_column(String(6), nullable=False)
+    pages: Mapped[int] = mapped_column(Integer, nullable=False)
+    bought_on: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    document_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
+
+    customer: Mapped['Customers'] = relationship('Customers', back_populates='customer_order_history')
+    document: Mapped[Optional['Documents']] = relationship('Documents', back_populates='customer_order_history')
+    customer_order_history_examiners: Mapped[list['CustomerOrderHistoryExaminers']] = relationship('CustomerOrderHistoryExaminers', back_populates='order_history')
+    customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='order_history')
+
+
 t_customer_order_mapping = Table(
     'customer_order_mapping', Base.metadata,
     Column('customer_id', Uuid, primary_key=True),
@@ -539,7 +559,6 @@ class Lectures(Base):
     deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='deposit_lecture', back_populates='lecture')
     faculty: Mapped['Faculties'] = relationship('Faculties', back_populates='lectures')
     lecture_alias: Mapped[list['LectureAlias']] = relationship('LectureAlias', back_populates='lecture')
-    customer_order_history_lectures: Mapped[list['CustomerOrderHistoryLectures']] = relationship('CustomerOrderHistoryLectures', back_populates='lecture')
 
 
 t_order_document = Table(
@@ -641,6 +660,32 @@ class BillingPoints(Base):
 
     accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='billing_points')
     transactions: Mapped[Optional['Transactions']] = relationship('Transactions', back_populates='billing_points')
+
+
+class CustomerOrderHistoryExaminers(Base):
+    __tablename__ = 'customer_order_history_examiners'
+    __table_args__ = (
+        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_examiners_order_history_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', 'examiner_name', name='customer_order_history_examiners_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    examiner_name: Mapped[str] = mapped_column(Text, primary_key=True)
+
+    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_examiners')
+
+
+class CustomerOrderHistoryLectures(Base):
+    __tablename__ = 'customer_order_history_lectures'
+    __table_args__ = (
+        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_lectures_order_history_id_fkey'),
+        PrimaryKeyConstraint('order_history_id', 'lecture_name', name='customer_order_history_lectures_pkey')
+    )
+
+    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    lecture_name: Mapped[str] = mapped_column(Text, primary_key=True)
+
+    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_lectures')
 
 
 t_customer_transactions_mapping = Table(
@@ -809,34 +854,3 @@ t_customer_own_upload_mapping = Table(
     ForeignKeyConstraint(['upload_id'], ['uploads.upload_id'], name='customer_own_upload_mapping_upload_id_fkey'),
     PrimaryKeyConstraint('customer_id', 'upload_id', name='customer_own_upload_mapping_pkey')
 )
-
-class CustomerOrderHistoryExaminers(Base):
-    __tablename__ = 'customer_order_history_examiners'
-    __table_args__ = (
-        ForeignKeyConstraint(['examiners_id'], ['examiners.examiner_id'], name='customer_order_history_examiners_examiners_id_fkey'),
-        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_examiners_order_history_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', 'examiner_name', name='customer_order_history_examiners_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    examiner_name: Mapped[str] = mapped_column(Text, primary_key=True)
-    examiners_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-
-    examiners: Mapped[Optional['Examiners']] = relationship('Examiners', back_populates='customer_order_history_examiners')
-    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_examiners')
-
-
-class CustomerOrderHistoryLectures(Base):
-    __tablename__ = 'customer_order_history_lectures'
-    __table_args__ = (
-        ForeignKeyConstraint(['lecture_id'], ['lectures.lecture_id'], name='customer_order_history_lectures_lecture_id_fkey'),
-        ForeignKeyConstraint(['order_history_id'], ['customer_order_history.order_history_id'], name='customer_order_history_lectures_order_history_id_fkey'),
-        PrimaryKeyConstraint('order_history_id', 'lecture_name', name='customer_order_history_lectures_pkey')
-    )
-
-    order_history_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    lecture_name: Mapped[str] = mapped_column(Text, primary_key=True)
-    lecture_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-
-    lecture: Mapped[Optional['Lectures']] = relationship('Lectures', back_populates='customer_order_history_lectures')
-    order_history: Mapped['CustomerOrderHistory'] = relationship('CustomerOrderHistory', back_populates='customer_order_history_lectures')

@@ -2,6 +2,7 @@
 
 DROP TABLE customer_order_history_examiners;
 DROP TABLE customer_order_history_lectures;
+DROP TABLE customer_transactions_mapping;
 DROP TABLE customer_order_history;
 DROP TABLE customer_order_mapping;
 DROP TABLE customer_own_upload_mapping;

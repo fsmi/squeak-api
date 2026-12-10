@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS customer_order_history (
     order_history_id uuid DEFAULT gen_random_uuid () PRIMARY KEY,
     customer_id uuid REFERENCES customers(customer_id) NOT NULL,
     document_id uuid REFERENCES documents NULL,
-    upload_id uuid REFERENCES uploads(upload_id) NULL,
     semester VARCHAR(6) NOT NULL,
-    pages INT NOT NULL
+    pages INT NOT NULL,
+    bought_on timestamp NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS customer_transactions_mapping (
@@ -37,14 +37,12 @@ CREATE TABLE IF NOT EXISTS customer_transactions_mapping (
 
 CREATE TABLE IF NOT EXISTS customer_order_history_lectures (
     order_history_id uuid REFERENCES customer_order_history(order_history_id) NOT NULL,
-    lecture_id uuid REFERENCES lectures(lecture_id) NULL,
     lecture_name TEXT NOT NULL,
     PRIMARY KEY (order_history_id, lecture_name)
 );
 
 CREATE TABLE IF NOT EXISTS customer_order_history_examiners (
     order_history_id uuid REFERENCES customer_order_history(order_history_id) NOT NULL,
-    examiners_id uuid REFERENCES examiners(examiner_id) NULL,
     examiner_name TEXT NOT NULL,
     PRIMARY KEY (order_history_id, examiner_name)
 );
