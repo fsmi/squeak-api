@@ -634,6 +634,26 @@ class Query:
             rows = connection.execute(stmt).all()
             return [DocumentUpload.from_row(row) for row in rows]
         
+    @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
+    def get_own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:
+        """
+            Returns all uploads which are associated with the customer performing this request.
+            This will fail if any other user not being a customer tries to query.
+        """
+        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
+            raise GeneralError("INVALID_USER_ROLE")
+
+        customer_id = info.context.actor.user.identifier
+        with database.connect() as connection:
+            stmt = (
+                select(models.Deposits)
+                .select_from(models.t_customer_deposit_mapping)
+                .join(models.Deposits)
+                .where(models.Customers.customer_id == customer_id)
+            )
+            rows = connection.execute(stmt).all()
+            return [Deposit.from_row(row) for row in rows]
+        
     @gql_field(perm=Permission.QUERY_OWN_ORDER_HISTORY)
     def own_order_history(
         self,

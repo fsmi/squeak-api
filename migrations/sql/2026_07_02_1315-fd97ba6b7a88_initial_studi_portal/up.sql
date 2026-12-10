@@ -47,3 +47,9 @@ CREATE TABLE IF NOT EXISTS customer_order_history_examiners (
     examiner_name TEXT NOT NULL,
     PRIMARY KEY (order_history_id, examiner_name)
 );
+
+CREATE TABLE IF NOT EXISTS customer_deposit_mapping (
+    deposit_id uuid REFERENCES deposits(deposit_id) NOT NULL,
+    customer_id uuid REFERENCES customers(customer_id) NOT NULL,
+    PRIMARY KEY (deposit_id, customer_id)
+);

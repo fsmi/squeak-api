@@ -210,6 +210,13 @@ def _create_deposit_impl(
         ],
     )
 
+    if customer_id is not None:
+        stmt = (
+            insert(models.t_customer_deposit_mapping)
+            .values(customer_id=customer_id, deposit_id=deposit_id)
+        )
+        connection.execute(stmt)
+
     result_lectures = _get_associated_lectures(
         connection, deposit_lecture, "deposit_id", [deposit_id]
     )
