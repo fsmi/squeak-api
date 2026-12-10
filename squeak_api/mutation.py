@@ -34,7 +34,8 @@ from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
-                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId, AuthProviderId)
+                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId, 
+                      AuthProviderId, CustomerId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
 @gql_type
@@ -782,7 +783,7 @@ class Mutation:
     @gql_mutation(perm=Permission.CREATE_ORDERS,
                   impl=orders.create_order)
     def create_order(
-        self, tag: Optional[str], document_ids: List[DocumentId]
+        self, tag: Optional[str], document_ids: List[DocumentId], customer_id: Optional[CustomerId]
     ) -> CreateOrderResult:
         """
         Creates a new order with the specified tag containing the documents
@@ -791,7 +792,7 @@ class Mutation:
 
         Returns the created order or an according error.
         """
-        return orders.create_order(tag, document_ids)
+        return orders.create_order(tag, document_ids, customer_id)
 
     @gql_mutation(perm=Permission.UPDATE_ORDERS,
                   impl=orders.update_order_documents)
@@ -892,6 +893,7 @@ class Mutation:
         amount: Money,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        customer_id: Optional[CustomerId]
     ) -> TransactionResult:
         """
         Records a donation. Both positive amount (revenue) and negative amount
@@ -900,7 +902,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_donation(
-            info.context, amount, accounting_position_id, payment_method_id
+            info.context, amount, accounting_position_id, payment_method_id, customer_id
         )
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,
@@ -923,7 +925,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.record_accounting_correction(
-            info.context, amount, accounting_position_id, payment_method_id, comment
+            info.context, amount, accounting_position_id, payment_method_id, comment, customer_id
         )
 
     @gql_mutation(perm=Permission.CREATE_DEPOSITS,
@@ -934,6 +936,7 @@ class Mutation:
         data: DepositInput,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        customer_id: Optional[CustomerId]
     ) -> CreateDepositResult:
         """
         Creates a new deposit. At least one associated lecture must be
@@ -947,7 +950,7 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         return transactions.create_deposit(
-            info.context, data, accounting_position_id, payment_method_id
+            info.context, data, accounting_position_id, payment_method_id, customer_id
         )
 
     @gql_mutation(perm=Permission.UPDATE_DEPOSITS,
@@ -974,6 +977,7 @@ class Mutation:
         upload_id: Optional[UploadId],
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        customer_id: Optional[CustomerId],
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1003,6 +1007,7 @@ class Mutation:
             accounting_position_id,
             payment_method_id,
             force,
+            customer_id
         )
 
     @gql_mutation(perm=Permission.PAYOUT_REWARDS,
@@ -1013,6 +1018,7 @@ class Mutation:
         upload_id: UploadId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        customer_id: Optional[CustomerId],
         force: bool = False,
     ) -> ReturnDepositResult:
         """
@@ -1033,6 +1039,7 @@ class Mutation:
             accounting_position_id,
             payment_method_id,
             force,
+            customer_id
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,
@@ -1047,6 +1054,7 @@ class Mutation:
         printer_id: PrinterId,
         accounting_position_id: AccountingPositionId,
         payment_method_id: PaymentMethodId,
+        customer_id: Optional[CustomerId],
         donation: Money = Money(Decimal(0)),
         returned_deposits: List[ReturnDepositInput] = [],
         rewards: List[UploadId] = [],
@@ -1095,6 +1103,7 @@ class Mutation:
             rewards,
             print_frontpage,
             force_deposits_and_rewards,
+            customer_id
         )
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS,

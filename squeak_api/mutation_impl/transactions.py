@@ -38,7 +38,7 @@ from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               ReturnDepositInput, UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId)
+                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId, CustomerId)
 from squeak_api.utils.general import new_tmp_path
 from squeak_api.query_impl.id_queries import transactions_by_id
 
@@ -187,6 +187,7 @@ def _create_deposit_impl(
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
+    customer_id: Optional[CustomerId]
 ) -> Transaction:
     _check_valid_payment_method_for_accounting_position(
         connection, accounting_position_id, payment_method_id
@@ -227,6 +228,7 @@ def _create_deposit_impl(
         associated_tag=data.tag,
         lectures=result_lectures,
         undo_data=undo_data,
+        customer_id=customer_id
     )
 
 
@@ -280,6 +282,7 @@ def _return_deposit_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
+    customer_id: Optional[CustomerId] = None,
 ) -> Tuple[Transaction, Lecture]:
     # if no upload is specified, we require that "force" is true
     return_is_valid = force
@@ -357,6 +360,7 @@ def _return_deposit_impl(
         row.user_identifier,
         lecture_list,
         undo_data,
+        customer_id
     )
     return result, lecture_list[0]
 
@@ -369,6 +373,7 @@ def _payout_reward_impl(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
+    customer_id: Optional[CustomerId] = None,
 ) -> Tuple[Transaction, Lecture]:
     stmt = (
         select(
@@ -417,6 +422,7 @@ def _payout_reward_impl(
         row.user_identifier,
         lecture_list,
         {UndoOperation.REWARD_AVAILABLE: str(upload_id)},
+        customer_id=customer_id
     )
     return result, lecture_list[0]
 
@@ -594,6 +600,7 @@ def create_deposit(
     data: DepositInput,
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
+    customer_id: Optional[CustomerId],
 ) -> Transaction | InvalidIdError | StringTooLargeError | GeneralError:
     invoice = None
     with database.connect() as connection:
@@ -611,6 +618,7 @@ def create_deposit(
                 data,
                 accounting_position_id,
                 payment_method_id,
+                customer_id
             )
             invoice.commit()
             connection.commit()
@@ -696,6 +704,7 @@ def return_deposit(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
+    customer_id: Optional[CustomerId],
 ) -> Transaction | InvalidIdError | GeneralError:
     with database.connect() as connection:
         invoice = None
@@ -718,6 +727,7 @@ def return_deposit(
                 accounting_position_id,
                 payment_method_id,
                 force,
+                customer_id
             )
             invoice.commit()
             connection.commit()
@@ -746,6 +756,7 @@ def payout_reward(
     accounting_position_id: AccountingPositionId,
     payment_method_id: PaymentMethodId,
     force: bool,
+    customer_id: Optional[CustomerId],
 ) -> Transaction | InvalidIdError | GeneralError:
     invoice = None
     with database.connect() as connection:
@@ -768,6 +779,7 @@ def payout_reward(
                 accounting_position_id,
                 payment_method_id,
                 force,
+                customer_id
             )
             invoice.commit()
             connection.commit()
@@ -818,6 +830,7 @@ async def print_documents(
     rewards: List[UploadId],
     print_frontpage: bool,
     force_deposits_and_rewards: bool,
+    customer_id: Optional[CustomerId],
     job: Optional[bool] = False
 ) -> (
     TransactionList
@@ -888,6 +901,7 @@ async def print_documents(
                         context.actor,
                         tag,
                         associated_lectures,
+                        customer_id=customer_id
                     )
 
                     # set all parameters related to the print job
@@ -913,6 +927,7 @@ async def print_documents(
                         DepositInput(tag, lecture_list),
                         accounting_position_id,
                         payment_method_id,
+                        customer_id=customer_id
                     )
                     for lecture_list in deposits
                 ]
@@ -928,6 +943,7 @@ async def print_documents(
                         accounting_position_id,
                         payment_method_id,
                         force_deposits_and_rewards,
+                        customer_id=customer_id
                     )
                     for rd in returned_deposits
                 ]
@@ -942,6 +958,7 @@ async def print_documents(
                         accounting_position_id,
                         payment_method_id,
                         force_deposits_and_rewards,
+                        customer_id=customer_id
                     )
                     for upload_id in rewards
                 ]

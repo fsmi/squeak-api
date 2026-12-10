@@ -10,7 +10,7 @@ from squeak_api.database import transactions
 from squeak_api.document import Lecture
 from squeak_api.error import GeneralError, UserError
 from squeak_api.scalars import (AccountingPositionId, Money, PaymentMethodId,
-                                TransactionId, PreparedUndoTransactionId)
+                                TransactionId, PreparedUndoTransactionId, CustomerId)
 from squeak_api.database import payment_methods
 from squeak_api.accounting import PaymentMethod
 
@@ -27,6 +27,7 @@ def _record_transaction_impl(
     accounting_position: AccountingPositionId,
     payment_method: PaymentMethodId,
     actor: Actor,
+    customer_id: Optional[CustomerId] = None,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
@@ -78,6 +79,14 @@ def _record_transaction_impl(
         transactions.c.comment,
     )
     result = Transaction.from_db(connection.execute(stmt).one())
+
+    if customer_id is not None:
+        stmt = (
+            insert(models.t_customer_transactions_mapping)
+            .values(customer_id=customer_id, transaction_id=result.id)
+        )
+        connection.execute(stmt)
+
     result.lectures = lectures
     invoice.record_transaction(result)
     return result
@@ -91,6 +100,7 @@ def record_transaction(
     accounting_position: AccountingPositionId,
     payment_method: PaymentMethodId,
     actor: Actor,
+    customer_id: Optional[CustomerId] = None,
     associated_tag: Optional[str] = None,
     lectures: Optional[List[Lecture]] = None,
     undo_data: Dict[UndoOperation, str] = {},
@@ -120,6 +130,7 @@ def record_transaction(
         lectures,
         undo_data,
         comment=comment,
+        customer_id=customer_id
     )
 
 
