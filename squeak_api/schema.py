@@ -15,7 +15,7 @@ from .prometheus.graphql import PrometheusGraphQLExtension
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, PaymentMethod, Transaction,
                          TransactionCursor, TransactionSummary)
-from .auth import Actor, UserData
+from .auth import Actor, UserData, UserRoles
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
 from .database import (InitializeDBSchema, accounting_positions, documents,
@@ -612,6 +612,26 @@ class Query:
         """
 
         return cfg.auth.providers.keys()
+    
+    @gql_field(perm=Permission.QUERY_OWN_UPLOADS)
+    def get_own_uploads(self, info: Info[GQLContext, Any]) -> List[DocumentUpload]:
+        """
+            Returns all uploads which are associated with the customer performing this request.
+            This will fail if any other user not being a customer tries to query.
+        """
+        if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
+            raise GeneralError("INVALID_USER_ROLE")
+
+        customer_id = info.context.actor.user.identifier
+        with database.connect() as connection:
+            stmt = (
+                select(models.Uploads)
+                .select_from(models.t_customer_own_upload_mapping)
+                .join(models.Uploads)
+                .where(models.Customers.customer_id == customer_id)
+            )
+            rows = connection.execute(stmt).all()
+            return [DocumentUpload.from_row(row) for row in rows]
 
     @gql_field(perm=Permission.QUERY_SALES_STATS)
     def sales_stats(
