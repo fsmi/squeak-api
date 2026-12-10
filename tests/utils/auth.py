@@ -13,6 +13,7 @@ def context_with_permissions(
     permissions: Union[Iterable[Permission], Permission],
     user: Optional[User] = None,
     print_management: Optional[MockPrintManagementClient | MagicMock] = None,
+    provider: Optional[str] = None
 ) -> GQLContext:
     permission_set: set[Permission]
     if isinstance(permissions, Permission):
@@ -35,4 +36,4 @@ def context_with_permissions(
         ),
     )
 
-    return create_context(MockActor(user), mock_request)
+    return create_context(MockActor(user, provider), mock_request)

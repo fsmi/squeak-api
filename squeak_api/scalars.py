@@ -461,3 +461,11 @@ scalar_map[Cursor] = strawberry.scalar(
     serialize=lambda v: str(v),
     parse_value=lambda v: Cursor.parse(v),
 )
+
+AuthProviderId = NewType("AuthProviderId", str)
+scalar_map[AuthProviderId] = strawberry.scalar(
+    name="AuthProviderId",
+    description="format: clear",
+    serialize=lambda v: str(v),
+    parse_value=lambda v: str(v)
+)

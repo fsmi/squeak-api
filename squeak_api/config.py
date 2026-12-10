@@ -17,6 +17,7 @@ from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
 
 from .accounting.cash_register import AbstractCashRegisterProvider
+from .auth import UserRoles
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import ORIGINAL, PREVIEW, PROCESSED, FileHandler
@@ -831,8 +832,8 @@ class AuthConfig:
         self.default_permissions = set(default_permissions)
         self.subsections = subsections
 
-    def permissions_for_group(self, group: str) -> Set[Permission]:
-        return self.mapping[group] if group in self.mapping else set()
+    def permissions_for_group(self, group: str, provider: str) -> Set[Permission]:
+        return self.providers[provider]['mapping'][group] if group in self.providers[provider]['mapping'] else set()
 
     @staticmethod
     def _parse(cfg: ConfigParser) -> AuthConfig:
@@ -858,7 +859,7 @@ class AuthConfig:
                 check_value_non_empty(section["role"], f"auth::{key}", "role")
                 providers[name] = {
                     "provider": provider,
-                    "role": section["role"],
+                    "role": UserRoles.from_str(section["role"]),
                     "user_data_max_size": int(section["user-data-max-size"]),
                     "token_expiry": int(section["token-expiry"]),
                     "mapping": mapping

@@ -12,7 +12,7 @@ from squeak_api import cfg, database
 from squeak_api.auth import Credentials, KeyValueInput, User, Customer, UserRoles
 from squeak_api.context import GQLContext
 from squeak_api.database import users
-from squeak_api.error import (GeneralError, StringTooLargeError, map_error,
+from squeak_api.error import (GeneralError, UserError, StringTooLargeError, map_error,
                               possible_errors)
 from squeak_api import models
 
@@ -30,7 +30,7 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
     # provider) and guarantees that the data is available (the auth provider
     # could be down)
     if not provider in cfg.auth.providers:
-        return GeneralError("INVALID_AUTHPROVIDER")
+        raise UserError(GeneralError("INVALID_AUTHPROVIDER"))
     with database.connect() as connection:
         try:
             user = cfg.auth.providers[provider]["provider"].authenticate(username, password)
@@ -47,7 +47,7 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
                 })
 
             now = datetime.now(tz=timezone.utc)
-            expiry = cfg.auth.token_expiry
+            expiry = cfg.auth.providers[provider]["token_expiry"]
             if expiry > 0:
                 payload["exp"] = now + timedelta(days=expiry)
 
@@ -58,7 +58,7 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
                 algorithm="HS256",
             )
 
-            creds = Credentials(str(token), user)
+            creds = Credentials(str(token), user, provider)
 
             insp = inspect(connection)
 
@@ -105,7 +105,7 @@ def update_user_specific_data(
     delete_old_data: bool,
 ) -> User | StringTooLargeError | GeneralError:
     user = info.context.actor.user
-    provider = info.context.actor.provider
+    provider = info.context.actor.provider or cfg.auth.default_provider
     if user is None:
         return GeneralError("AUTHENTICATION_REQUIRED")
 
@@ -137,9 +137,9 @@ def update_user_specific_data(
                 )))
             )
         length_of_data = connection.execute(stmt).scalar_one()
-        if length_of_data > cfg.auth.user_data_max_size:
+        if length_of_data > (max_size := cfg.auth.providers[provider]["user_data_max_size"]):
             connection.rollback()
-            return StringTooLargeError(cfg.auth.user_data_max_size)
+            return StringTooLargeError(max_size)
 
         connection.commit()
         return user

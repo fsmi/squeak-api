@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
 from squeak_api import database
-from squeak_api.auth import User
+from squeak_api.auth import User, UserRoles
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
@@ -23,12 +23,14 @@ from .utils.config import override_config
 
 LOGIN_MUTATION = """
     mutation {
-        login(username: "jonarbuckle", password: "garfield") {
+        login(username: "jonarbuckle", password: "garfield", provider: "test") {
             ... on Credentials {
                 token
                 user {
-                    username
-                    displayName
+                    ... on User {
+                        username
+                        displayName
+                    }
                 }
                 permissions
             }
@@ -43,11 +45,13 @@ ME_QUERY = """
     {
         me {
             user {
-                username
-                displayName
-                userSpecificData {
-                    key
-                    value
+                ... on User {
+                    username
+                    displayName
+                    userSpecificData {
+                        key
+                        value
+                    }
                 }
             }
             permissions
@@ -79,7 +83,7 @@ def setup():
 
 def test_invalid_login():
     with override_config({
-        "auth.provider": InvalidAuthProvider({}),
+        "auth.providers": { "test": { "provider": InvalidAuthProvider({}) }},
     }):
         result = schema.execute_sync(
             LOGIN_MUTATION,
@@ -111,7 +115,7 @@ def test_login_password_is_not_logged(caplog):
             raise ValueError("an intentional error")
 
     with caplog.at_level(logging.DEBUG), override_config(
-        "auth.provider", ErrorAuthProvider()
+        "auth.providers", { "test": { "provider": ErrorAuthProvider() }}
     ):
         logger = logging.getLogger()
         my_handler = MyLoggingHandler()
@@ -189,7 +193,10 @@ def test_invalid_token():
 
 def test_authorized_query():
     with override_config({
-        "auth.provider": EmptyAuthProvider({}),
+        "auth.providers": { "test": { 
+            "provider": EmptyAuthProvider({}), 
+            "role": UserRoles.USER,
+            "token_expiry": 30 }},
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
         context = GraphQLWithContext(schema, print_management=MagicMock)
@@ -244,10 +251,12 @@ def test_authorized_query_with_group_mapping():
             )
 
     with override_config({
-        "auth.provider": SingleGroupProvider({}),
+        "auth.providers": { "test": { 
+            "provider": SingleGroupProvider({}), 
+            "role": UserRoles.USER,
+            "token_expiry": 0,
+            "mapping": {"documents": set([Permission.QUERY_DOCUMENTS])} }},
         "auth.default_permissions": set(),
-        "auth.token_expiry": 0,
-        "auth.mapping": {"documents": set([Permission.QUERY_DOCUMENTS])},
     }):
         context = GraphQLWithContext(schema, print_management=MagicMock)
         client = GraphQLTestClient(TestClient(context))
@@ -416,7 +425,14 @@ def test_user_data_authenticated():
         "userSpecificData": [],
     }
 
-    with override_config("auth.user_data_max_size", 100):
+    context = context_with_permissions([], user=user, provider="test")
+    with override_config({
+        "auth.providers": { "test": { 
+            "provider": InvalidAuthProvider({}), 
+            "role": UserRoles.USER,
+            "user_data_max_size": 100
+        }}
+    }):
         long_string = "".join(["x" for x in range(0, 60)])
         query = _update_user_data_query([(long_string, long_string)])
         result = schema.execute_sync(query, context_value=context).data
@@ -437,7 +453,7 @@ def get_last_login(username: str):
 
 def test_login_creates_and_updates_user_data():
     user = User('new', 'New User', [])
-    context = context_with_permissions([], user=user)
+    context = context_with_permissions([], user=user, provider="test")
 
     class TestAuthProvider(EmptyAuthProvider):
         def authenticate(self, username: str, password: str) -> User:
@@ -448,14 +464,23 @@ def test_login_creates_and_updates_user_data():
                 groups=[]
             )
 
-    with override_config("auth.provider", TestAuthProvider({})):
+    with override_config({
+        "auth.providers": { "test": { 
+            "provider": TestAuthProvider({}), 
+            "role": UserRoles.USER,
+            "user_data_max_size": 100,
+            "token_expiry": 0
+        }}
+    }):
         new_login = """
             mutation {
-                login(username: "new", password: "1234") {
+                login(username: "new", password: "1234", provider: "test") {
                     ... on Credentials {
                         user {
-                            username
-                            displayName
+                            ... on User {
+                                username
+                                displayName
+                            }
                         }
                     }
                     ... on Error { errorCode }

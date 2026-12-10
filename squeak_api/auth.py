@@ -37,6 +37,15 @@ class UserRoles(Enum):
     USER = "USER"
     CUSTOMER = "CUSTOMER"
 
+    @staticmethod
+    def from_str(value: str) -> UserRoles:
+        if value == "USER":
+            return UserRoles.USER
+        elif value == "CUSTOMER":
+            return UserRoles.CUSTOMER
+        else:
+            raise f"Invalid role specified: {value}"
+
 @gql_interface
 class BasicUser(ABC):
     identifier: str
@@ -47,9 +56,8 @@ class BasicUser(ABC):
     ):
         self.identifier = identifier
 
-    @property
     @abstractmethod
-    def permissions(self) -> Set[Permission]:
+    def permissions(self, provider: str) -> Set[Permission]:
         pass
 
 
@@ -83,13 +91,12 @@ class User(BasicUser):
         self.display_name = display_name
         self.groups = groups
 
-    @property
-    def permissions(self) -> Set[Permission]:
+    def permissions(self, provider: str) -> Set[Permission]:
         from squeak_api import cfg
 
         perms = cfg.auth.default_permissions.copy()
         for group in self.groups:
-            perms.update(cfg.auth.permissions_for_group(group))
+            perms.update(cfg.auth.permissions_for_group(group, provider))
 
         return perms
 
@@ -123,8 +130,7 @@ class Customer(BasicUser):
     def __init__(self, identifier: str):
         self.identifier = identifier
 
-    @property
-    def permissions(self) -> Set[Permission]:
+    def permissions(self, provider: str) -> Set[Permission]:
         # TODO: Get permissions of a customer
         from squeak_api import cfg
         return cfg.auth.default_permissions
@@ -133,14 +139,16 @@ class Customer(BasicUser):
 class Credentials:
     token: str
     user: BasicUser
+    provider: str
 
-    def __init__(self, token: str, user: BasicUser):
+    def __init__(self, token: str, user: BasicUser, provider: str):
         self.token = token
         self.user = user
+        self.provider = provider
 
     @gql_field
     def permissions(self) -> Sequence[Permission]:
-        return list(self.user.permissions)
+        return list(self.user.permissions(self.provider))
 
 
 @gql_type
@@ -148,7 +156,7 @@ class Actor:
     user: Optional[BasicUser]
     provider: Optional[str]
 
-    def __init__(self, user: Optional[BasicUser], provider: Optional[str]):
+    def __init__(self, user: Optional[BasicUser], provider: Optional[str] = None):
         self.user = user
         self.provider = provider
 
@@ -156,8 +164,8 @@ class Actor:
     def permission_set(self) -> Set[Permission]:
         from squeak_api import cfg
 
-        if self.user is not None:
-            return self.user.permissions
+        if self.user is not None and self.provider is not None:
+            return self.user.permissions(self.provider)
         else:
             return cfg.auth.default_permissions
 
