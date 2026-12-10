@@ -48,6 +48,7 @@ class KeyValueInput:
     key: str
     value: str
 
+@gql_enum
 class UserRoles(Enum):
     USER = "USER"
     CUSTOMER = "CUSTOMER"
@@ -64,12 +65,15 @@ class UserRoles(Enum):
 @gql_interface
 class BasicUser(ABC):
     identifier: str
+    role: UserRoles
 
     def __init__(
         self,
-        identifier: str
+        identifier: str,
+        role: UserRoles
     ):
         self.identifier = identifier
+        self.role = role
 
     @abstractmethod
     def permissions(self, provider: str) -> Set[Permission]:
@@ -80,6 +84,7 @@ class User(BasicUser):
     identifier: str
     username: str
     display_name: str
+    role: UserRoles
 
     @gql_field
     def user_specific_data(self) -> List[KeyValuePair]:
@@ -104,6 +109,7 @@ class User(BasicUser):
         self.username = username
         self.display_name = display_name
         self.groups = groups
+        self.role = UserRoles.USER
 
     def permissions(self, provider: str) -> Set[Permission]:
         from squeak_api import cfg
@@ -140,9 +146,11 @@ class UserData:
 @gql_type
 class Customer(BasicUser):
     identifier: str
+    role: UserRoles
 
     def __init__(self, identifier: str):
         self.identifier = identifier
+        self.role = UserRoles.CUSTOMER
 
     def permissions(self, provider: str) -> Set[Permission]:
         # TODO: Get permissions of a customer

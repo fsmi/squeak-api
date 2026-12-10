@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
 from squeak_api import database
-from squeak_api.auth import User, UserRoles
+from squeak_api.auth import User, UserRoles, AuthFlowTypes
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
@@ -108,6 +108,9 @@ def test_login_password_is_not_logged(caplog):
                 self.logged_password = True
 
     class ErrorAuthProvider(AuthProvider):
+        def flow_type(self):
+            return AuthFlowTypes.PASSWORD
+
         def __init__(self):
             pass
 
@@ -240,6 +243,9 @@ def test_authorized_query_with_group_mapping():
     group = "documents"
 
     class SingleGroupProvider(AuthProvider):
+        def flow_type(self):
+            return AuthFlowTypes.PASSWORD
+        
         def __init__(self, config):
             pass
 
