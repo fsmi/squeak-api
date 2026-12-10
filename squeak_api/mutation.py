@@ -12,10 +12,11 @@ from uuid import UUID
 
 import strawberry
 from strawberry.types import Info
+from squeak_api import cfg
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction, 
                          TransactionList, FinalizePreparedUndoTransaction)
-from .auth import Credentials, KeyValueInput, User
+from .auth import Credentials, KeyValueInput, User, Customer
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
                        ExaminerInput, ExaminerUpdateInput, Lecture,
@@ -176,8 +177,12 @@ DeleteOrderResult: Any = Annotated[
     Union[Order, *orders.delete_order_errors],
     strawberry.union("DeleteOrderResult"),
 ]
+DeleteOwnOrderResult: Any = Annotated[
+    Union[Order, *orders.delete_own_order_errors],
+    strawberry.union("DeleteOwnOrderResult"),
+]
 UpdateUserDataResult: Any = Annotated[
-    Union[User, *login.update_user_data_errors],
+    Union[User | Customer, *login.update_user_data_errors],
     strawberry.union("UpdateUserDataResult"),
 ]
 LoginResult: Any = Annotated[
@@ -1348,3 +1353,15 @@ class Mutation:
         Returns the deleted information banner or an accoding error.
         """
         return information_banner.delete_information_banner(info, id)
+    
+    @gql_mutation(perm=Permission.DELETE_OWN_ORDERS,
+                  impl=orders.delete_own_order)
+    async def delete_own_order(
+        self, info: Info[GQLContext, Any], order_id: OrderId,
+    ) -> DeleteOwnOrderResult:
+        """
+        Deletes the existing order with the specified id.
+
+        Returns the deleted order or an according error.
+        """
+        return await orders.delete_own_order(info, order_id)

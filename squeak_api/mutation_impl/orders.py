@@ -11,7 +11,8 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 from strawberry.types import Info
 
-from squeak_api import database, models
+from squeak_api import database, models, cfg
+from squeak_api.auth import UserRoles
 from squeak_api.context import GQLContext
 from squeak_api.database import insert_if_not_empty, order_document, orders
 from squeak_api.error import (DataKind, GeneralError, InvalidIdError,
@@ -24,6 +25,8 @@ from squeak_api.scalars import DocumentId, OrderId, CustomerId
 create_order_errors = (InvalidIdError, StringTooLargeError, GeneralError)
 update_order_errors = (InvalidIdError, GeneralError)
 delete_order_errors = (InvalidIdError,)
+
+delete_own_order_errors = (InvalidIdError, GeneralError)
 
 
 @possible_errors(error_codes=[
@@ -130,6 +133,36 @@ async def delete_order(
             return map_error(
                 e, delete_order_errors, {NoResultFound: invalid_id}
             )
+        
+@possible_errors(error_codes=["INVALID_ID"])
+async def delete_own_order(
+    info: Info[GQLContext, Any], order_id: OrderId
+) -> Order | InvalidIdError | GeneralError :
+    if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
+        raise GeneralError("INVALID_USER_ROLE")
+    
+    customer_id = info.context.actor.user.identifier
+    with database.connect() as connection:
+        try:
+            stmt = (
+                select(models.t_customer_order_mapping.c.customer_id)
+                .select_from(models.t_customer_order_mapping)
+                .where(models.t_customer_order_mapping.c.order_id == order_id)
+            )
+            result = connection.execute(stmt).scalar()
+            if result != customer_id:
+                invalid_id = InvalidIdError(DataKind.CUSTOMER, customer_id)
+                return map_error(
+                    e, delete_order_errors, {NoResultFound: invalid_id}
+                )
+            return await delete_order(info, order_id)
+        except Exception as e:
+            connection.rollback()
+            invalid_id = InvalidIdError(DataKind.ORDER, order_id)
+            return map_error(
+                e, delete_order_errors, {NoResultFound: invalid_id}
+            )
+
 
 
 def _read_order_from_db(connection: Connection, order_id: OrderId) -> Order:

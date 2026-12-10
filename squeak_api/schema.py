@@ -635,24 +635,28 @@ class Query:
             return [DocumentUpload.from_db(row) for row in rows]
     
     @gql_field(perm=Permission.QUERY_OWN_ORDERS)
-    def own_orders(self, info: Info[GQLContext, Any]) -> List[Order]:
+    def own_orders(
+        self, 
+        info: Info[GQLContext, Any],
+        filters: List[OrderFilter] = [],
+        cursor: Optional[Cursor] = None,
+        count: int = 10
+    ) -> OrderCursor:
         """
             Returns all uploads which are associated with the customer performing this request.
             This will fail if any other user not being a customer tries to query.
+
+            The endpoint is paginated, i.e. it returns at most 100 results at once.
+            If there are more values available, the result contains a cursor object
+            that can be used to query subsequent values. The client can
+            additionally provide a number to further limit the number of returned
+            results.
         """
         if cfg.auth.providers[info.context.actor.provider]["role"] != UserRoles.CUSTOMER:
             return GeneralError("INVALID_USER_ROLE")
 
         customer_id = info.context.actor.user.identifier
-        with database.connect() as connection:
-            stmt = (
-                select(models.Orders)
-                .select_from(models.t_customer_order_mapping)
-                .join(models.Orders, models.t_customer_order_mapping.c.order_id == models.Orders.order_id)
-                .where(models.t_customer_order_mapping.c.customer_id == customer_id)
-            )
-            rows = connection.execute(stmt).all()
-            return [Order.from_db(row) for row in rows]
+        return filter_queries.own_orders(customer_id, filters, cursor, count)
         
     @gql_field(perm=Permission.QUERY_OWN_DEPOSITS)
     def own_deposits(self, info: Info[GQLContext, Any]) -> List[Deposit]:

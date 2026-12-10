@@ -25,7 +25,6 @@ class AuthProviderInfo:
     flow_type: AuthFlowTypes
 
     def __init__(self, id: AuthProviderId, flow_type: AuthFlowTypes):
-        print(id, flow_type)
         self.id = id
         self.flow_type = flow_type
 
@@ -67,17 +66,6 @@ class BasicUser(ABC):
     identifier: str
     role: UserRoles
 
-    def __init__(
-        self,
-        identifier: str,
-        role: UserRoles
-    ):
-        self.identifier = identifier
-        self.role = role
-
-    @abstractmethod
-    def permissions(self, provider: str) -> Set[Permission]:
-        pass
 
 @gql_type
 class User(BasicUser):

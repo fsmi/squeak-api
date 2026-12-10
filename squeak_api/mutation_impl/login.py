@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert  # type: ignore[import]
 from strawberry.types import Info
 
 from squeak_api import cfg, database
-from squeak_api.auth import Credentials, KeyValueInput, User, Customer, UserRoles
+from squeak_api.auth import Credentials, KeyValueInput, User, Customer, UserRoles, BasicUser
 from squeak_api.context import GQLContext
 from squeak_api.database import users
 from squeak_api.error import (GeneralError, UserError, StringTooLargeError, map_error,
@@ -92,7 +92,6 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
                 )
             connection.execute(stmt)
             connection.commit()
-
             return creds
         except Exception as e:
             return map_error(e, login_errors)

@@ -774,3 +774,57 @@ def order_history_query(
     count: int = 100,
 ) -> OrderHistoryCursor:
     return _order_history_query_impl(filters, cursor, count)
+
+def own_orders(
+    customer_id: str,
+    filters: List[OrderFilter],
+    cursor: Optional[Cursor] = None,
+    count: int = 100,
+) -> OrderCursor:
+    limit = _restrict_pagination_count(count)
+    clauses = [f.transform() for f in filters]
+
+    if cursor is not None:
+        clauses.append(
+            _elements_after_cursor_clause(
+                cursor,
+                CursorKind.ORDER,
+                orders.c.last_updated,
+                orders.c.order_id,
+            )
+        )
+    condition = conjunction(clauses)
+
+    with database.connect() as connection:
+        stmt = (
+            select(
+                orders.c.order_id,
+                orders.c.user_identifier,
+                orders.c.state,
+                orders.c.created,
+                orders.c.last_updated,
+            )
+            # columns for DISTINCT ON must correspond to ORDER BY
+            .distinct(orders.c.last_updated, orders.c.order_id)
+            .select_from(
+                orders.join(
+                    order_lecture,
+                    orders.c.order_id == order_lecture.c.order_id,
+                ).join(
+                    order_examiner,
+                    orders.c.order_id == order_examiner.c.order_id,
+                ).join(models.t_customer_order_mapping, models.t_customer_order_mapping.c.order_id == orders.c.order_id)
+            )
+            .where(condition, models.t_customer_order_mapping.c.customer_id == customer_id)
+            .order_by(desc(orders.c.last_updated), orders.c.order_id)
+        )
+        rows, count = _execute_with_count(connection, stmt, limit)
+        result = [Order.from_db(row) for row in rows]
+
+        cursor = None
+        if count > limit:
+            # we need to paginate the result, using the last row as cursor
+            last = result[-1]
+            cursor = Cursor(CursorKind.ORDER, last.last_updated, last.id)
+
+    return OrderCursor(result, cursor, count)

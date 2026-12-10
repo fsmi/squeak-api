@@ -72,7 +72,7 @@ class GQLContext:
     documents_of_print_job: DataLoader[PrintJobId, List[Document]]
     transactions_of_print_job: DataLoader[PrintJobId, List[Transaction]]
     num_pages_of_print_job: DataLoader[PrintJobId, int]
-    order_customer: DataLoader[OrderId, CustomerId]
+    order_customer: DataLoader[OrderId, Optional[CustomerId]]
 
 
 def create_context(actor: Actor, request: Request, print_management: Optional[PrintManagementClient] = None) -> GQLContext:

@@ -4,6 +4,7 @@ import shutil
 import pytest
 import os
 import pikepdf
+import time
 from typing import Optional, List, Tuple
 from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
@@ -12,9 +13,10 @@ from importlib import resources
 from decimal import Decimal
 from contextlib import contextmanager
 from tests.utils.general import tempdir
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 from squeak_api import cfg, database, models
 from squeak_api.auth import UserRoles
+from squeak_api.auth_providers.simple import EmptyCustomerAuthProvider, EmptyAuthProvider
 from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, examiners,
@@ -26,7 +28,7 @@ from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.error import DataKind
 from squeak_api.order import OrderState
 from squeak_api.permission import Permission
-from squeak_api.auth import Customer, BasicUser
+from squeak_api.auth import Customer, BasicUser, User
 from squeak_api.scalars import (AccountingPositionId, DocumentId, LectureId, PrinterId,
                                 UploadId, PaymentMethodId, Money, DepositId, CustomerId)
 from tests.test_db import (create_deposit, create_document, create_examiner,
@@ -513,28 +515,32 @@ async def test_create_delete_order_basic():
         query = f"""
             query {{
                 ownOrders {{
-                    tag
-                    id
+                    totalAvailable
+                    results {{
+                        tag
+                        id
+                    }}
                 }}
             }}
         """
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
-        assert len(result) == 0
+        assert result['totalAvailable'] == 0
+        assert len(result['results']) == 0
         await create_order_query('"abc"', [DOCUMENT_0], CUSTOMER_2)
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
-        assert len(result) == 1
-        assert result[0]['tag'] == 'abc'
+        assert result['totalAvailable'] == 1
+        assert len(result['results']) == 1
+        assert result['results'][0]['tag'] == 'abc'
 
         mutation = f"""
             mutation {{
-                deleteOrder(orderId: "{str(result[0]['id'])}") {{
+                deleteOwnOrder(orderId: "{str(result['results'][0]['id'])}") {{
                    {_order_result()}
                 }}
             }}
         """
-        await schema.execute(mutation, context_value=_context())
         result = (await schema.execute(query, context_value=_context(customer, "test"))).data['ownOrders']
-        assert len(result) == 0
+        assert len(result['results']) == 0
 
 @pytest.mark.asyncio
 async def test_print_with_customer():
@@ -644,7 +650,57 @@ async def test_upload_basic(graphql_client):
             assert response[0]['id'] == upload_id
 
             result = _delete_upload_query(graphql_client, upload_id)
-            print(result)
             response = (await schema.execute(own_uploads_query, context_value=_context(customer, "test"))).data['ownUploads']
             assert len(response) == 0
 
+def get_last_login(identifier: str):
+    with database.connect() as connection:
+        stmt = (
+            select(models.Customers.last_login)
+            .select_from(models.Customers)
+            .where(models.Customers.identifier == identifier)
+        )
+        return connection.execute(stmt).scalar_one()
+
+@pytest.mark.asyncio
+async def test_repeated_login():
+    with override_config({
+        "auth.providers": { "test": { 
+            "provider": EmptyCustomerAuthProvider({}), 
+            "role": UserRoles.CUSTOMER,
+            "token_expiry": 30 }},
+        "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
+    }):
+        new_login = """
+            mutation {
+                login(username: "new", password: "1234", provider: "test") {
+                    ... on Credentials {
+                        user {
+                            identifier
+                            role
+                            ... on User {
+                                displayName
+                                username
+                            }
+                        }
+                    }
+                    ... on Error { errorCode }
+                }
+            }
+        """
+        result = schema.execute_sync(new_login, context_value=_context()).data
+        assert result['login']['user']['identifier'] == "new"
+        assert result['login']['user']['role'] == UserRoles.CUSTOMER.value
+        assert result['login']['user'].get("username") == None
+        assert result['login']['user'].get('displayName') == None
+        first_login = get_last_login("new")
+
+        time.sleep(1)
+
+        result = schema.execute_sync(new_login, context_value=_context()).data
+        assert result['login']['user']['identifier'] == "new"
+        assert result['login']['user']['role'] == UserRoles.CUSTOMER.value
+        second_login = get_last_login("new")
+
+        assert first_login < second_login
+        
