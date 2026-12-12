@@ -9,7 +9,7 @@ from starlette.testclient import TestClient
 from strawberry.asgi.test import GraphQLTestClient
 
 from squeak_api import database
-from squeak_api.auth import User, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes, UserRoles
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.auth_providers.simple import (EmptyAuthProvider,
                                               InvalidAuthProvider)
@@ -75,7 +75,7 @@ DOCUMENTS_QUERY = """
 def setup():
     with database.connect() as con:
         con.execute(
-            users.insert(), [{"identifier": "test", "display_name": "test"}]
+            users.insert(), [{"identifier": "test", "role": "clerk", "display_name": "test"}]
         )
         con.commit()
 
@@ -196,7 +196,8 @@ def test_invalid_token():
 def test_authorized_query():
     with override_config({
         "auth.providers": { "test": { 
-            "provider": EmptyAuthProvider({}), 
+            "provider": EmptyAuthProvider({}, UserRoles.CLERK), 
+            "role": UserRoles.CLERK,
             "token_expiry": 30 }},
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):
@@ -251,6 +252,7 @@ def test_authorized_query_with_group_mapping():
             return User(
                 id=uuid.uuid4(),
                 identifier=username,
+                role=UserRoles.CLERK,
                 display_name=username.capitalize(),
                 groups=[group]
             )
@@ -333,7 +335,7 @@ def test_me_with_permissions():
 
 
 def test_me_authenticated():
-    user = User(uuid.uuid4(), 'test', 'Test User', [])
+    user = User(uuid.uuid4(), 'test', UserRoles.CLERK, 'Test User', [])
     context = context_with_permissions([], user=user)
     result = schema.execute_sync(ME_QUERY, context_value=context).data
     assert result['me'] == {
@@ -389,7 +391,7 @@ def test_user_data_authenticated():
             "user_data_max_size": 100
         }}
     }):
-        user = User(uuid.uuid4(), 'test', 'Test User', [])
+        user = User(uuid.uuid4(), 'test', UserRoles.CLERK, 'Test User', [])
         context = context_with_permissions([], user=user, provider="test")
 
         query = _update_user_data_query([])
@@ -454,7 +456,7 @@ def get_last_login(username: str):
 
 
 def test_login_creates_and_updates_user_data():
-    user = User(uuid.uuid4(), 'new', 'New User', [])
+    user = User(uuid.uuid4(), 'new', UserRoles.CLERK, 'New User', [])
     context = context_with_permissions([], user=user, provider="test")
 
     class TestAuthProvider(EmptyAuthProvider):
@@ -463,13 +465,14 @@ def test_login_creates_and_updates_user_data():
             return User(
                 id=uuid.uuid4(),
                 identifier=username,
+                role=UserRoles.CLERK,
                 display_name=user.display_name,
                 groups=[]
             )
 
     with override_config({
         "auth.providers": { "test": { 
-            "provider": TestAuthProvider({}), 
+            "provider": TestAuthProvider({}, UserRoles.CLERK), 
             "user_data_max_size": 100,
             "token_expiry": 0
         }}

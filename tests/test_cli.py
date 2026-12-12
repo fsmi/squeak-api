@@ -12,7 +12,7 @@ from squeak_api import database, files
 from squeak_api.accounting import TransactionType
 from squeak_api.accounting.cash_register.dummy import DummyProvider
 from squeak_api.accounting.operations import record_transaction
-from squeak_api.auth import Actor, User
+from squeak_api.auth import Actor, User, UserRoles
 from squeak_api.cli import parse_cli_args
 from squeak_api.database import (accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
@@ -88,10 +88,10 @@ def setup_data():
         user_id = uuid.uuid4()
         con.execute(
             users.insert(),
-            [{ "id": user_id, "identifier": "transaction_user", "display_name": "T"}],
+            [{ "id": user_id, "identifier": "transaction_user", "role": "clerk", "display_name": "T"}],
         )
         # reference one of the user via a transaction
-        actor = Actor(User(user_id, "transaction_user", "T"))
+        actor = Actor(User(user_id, "transaction_user", UserRoles.CLERK, "T"))
         record_transaction(
             con,
             invoice,
@@ -127,16 +127,19 @@ def setup_document_data():
             [
                 {
                     "identifier": "user1",
+                    "role": "clerk",
                     "display_name": "User 1",
                     "last_login": now
                 },
                 {
                     "identifier": "user2",
+                    "role": "clerk",
                     "display_name": "User 2",
                     "last_login": now - datetime.timedelta(days=2),
                 },
                 {
                     "identifier": "user3",
+                    "role": "clerk",
                     "display_name": "User 3",
                     "last_login": now - datetime.timedelta(days=10),
                 },

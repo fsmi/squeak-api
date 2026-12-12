@@ -148,7 +148,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"identifier": "testuser", "display_name": "Testuser"}]
+            [{"identifier": "testuser", "role": "clerk", "display_name": "Testuser"}]
         )
         con.execute(
             exam_requests.insert(),
@@ -589,7 +589,7 @@ async def test_assign_user_to_exam_request():
         response = await _assign_user_query(REQUEST_0, "testuser")
         result = response.data["assignUserToExamRequest"]
         assert result["assignedUser"] == {
-            "identifier": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser",
         }
 
         response = await _assign_user_query(REQUEST_0, None)
@@ -599,7 +599,7 @@ async def test_assign_user_to_exam_request():
         response = await _assign_user_query(REQUEST_0, "testuser")
         result = response.data["assignUserToExamRequest"]
         assert result["assignedUser"] == {
-            "identifier": "testuser", "displayName": "Testuser"
+            "identifier": "testuser", "displayName": "Testuser",
         }
 
         response = await _assign_user_query(new_id, "testuser")

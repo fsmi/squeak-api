@@ -17,6 +17,7 @@ from squeak_api.metadata_handling import MetadataHandler
 from squeak_api.metadata_typing import MetaDefinition
 
 from .accounting.cash_register import AbstractCashRegisterProvider
+from .auth import UserRoles
 from .auth_providers import AuthProvider
 from .document import DocumentType
 from .files import ORIGINAL, PREVIEW, PROCESSED, FileHandler
@@ -187,7 +188,8 @@ class Config:
 def load_class_from_path(
     orig_path: str,
     cls: type,
-    config: Union[SectionProxy, Dict[str, Any]]
+    config: Union[SectionProxy, Dict[str, Any]],
+    **kwargs
 ) -> Any:
     path, _, cls_name = orig_path.rpartition(".")
     mod = import_module(path)
@@ -195,7 +197,7 @@ def load_class_from_path(
 
     # we cast the config to a dict, so that plugins can assume they receive
     # a dict for initialization
-    instance = loaded_class(dict(config))
+    instance = loaded_class(dict(config), **kwargs)
     assert isinstance(instance, cls)
 
     return instance
@@ -837,9 +839,11 @@ class AuthConfig:
         providers: Dict[str, AuthProviderConfig] = {}
         for key, section in s.items():
             if provider_pattern.match(key) is not None:
+                check_value_non_empty(section["role"], f"auth::{key}", "role")
+                role = UserRoles.from_str(section["role"])
                 name = key[10:]
                 provider = load_class_from_path(
-                    section["provider"], AuthProvider, section
+                    section["provider"], AuthProvider, section, role=role
                 )
                 mapping = dict()
                 for group, perms in (s[f"{key}::mapping"] or {}).items():

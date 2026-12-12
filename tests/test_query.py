@@ -236,21 +236,25 @@ def setup_data():
             [
                 {
                     "identifier": "user1",
+                    "role": "clerk",
                     "display_name": "User 1",
                     "last_login": _future(days=-1),
                 },
                 {
                     "identifier": "user2",
+                    "role": "clerk",
                     "display_name": "User 2",
                     "last_login": datetime.datetime.now(),
                 },
                 {
                     "identifier": "user3",
+                    "role": "clerk",
                     "display_name": "User 3",
                     "last_login": _future(days=-1, hours=-1),
                 },
                 {
                     "identifier": "user4",
+                    "role": "clerk",
                     "display_name": "User 4",
                     "last_login": _future(days=-2),
                 },

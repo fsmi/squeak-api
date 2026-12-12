@@ -219,7 +219,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"identifier": "testuser", "display_name": "Testuser"}]
+            [{"identifier": "testuser", "role": "clerk", "display_name": "Testuser"}]
         )
         con.execute(
             uploads.insert(),

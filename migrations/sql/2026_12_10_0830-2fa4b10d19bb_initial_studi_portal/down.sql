@@ -8,6 +8,11 @@ DROP TABLE user_order_mapping;
 DROP TABLE user_own_upload_mapping;
 DROP TABLE user_deposit_mapping;
 
+DROP VIEW clerks;
+DROP VIEW customers;
+ALTER TABLE users DROP COLUMN role;
+DROP TYPE user_role;
+
 -- DROP old foreign key references
 ALTER TABLE uploads DROP CONSTRAINT uploads_assigned_user_fkey;
 ALTER TABLE exam_requests DROP CONSTRAINT exam_requests_assigned_user_fkey;

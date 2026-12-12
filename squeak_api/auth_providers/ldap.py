@@ -4,7 +4,7 @@ from typing import Dict, Set
 import ldap  # type: ignore[import]
 import ldap.filter  # type: ignore[import]
 
-from squeak_api.auth import User, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes, UserRoles
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
@@ -20,7 +20,7 @@ class LDAPAuthProvider(AuthProvider):
         return AuthFlowTypes.PASSWORD
 
     # We only need the subsections, thus we assume that config contains dicts.
-    def __init__(self, config: Dict[str, Dict[str, str]]):
+    def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
         cfg = config["ldap"]
 
         check_value_non_empty(cfg["host"], "auth::ldap", "host")
@@ -43,6 +43,7 @@ class LDAPAuthProvider(AuthProvider):
             cfg["groups-attr-groupname"], "auth::ldap", "groups-attr-groupname"
         )
 
+        self.role = role
         self.host = cfg["host"]
         self.bind_dn = cfg["bind-dn"] or None
         self.bind_pass = cfg["bind-pass"] or None
@@ -131,6 +132,8 @@ class LDAPAuthProvider(AuthProvider):
                 )
 
             return User(
+                id=None,
+                role=self.role,
                 username=user_name,
                 display_name=user_display,
                 groups=list(groups),

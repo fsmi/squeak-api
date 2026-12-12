@@ -2,7 +2,7 @@ from typing import Dict
 
 from uuid import uuid4
 
-from squeak_api.auth import User, AuthFlowTypes, User
+from squeak_api.auth import User, AuthFlowTypes, User, UserRoles
 from squeak_api.error import GeneralError, UserError
 
 from . import AuthProvider
@@ -18,12 +18,14 @@ class EmptyAuthProvider(AuthProvider):
     def flow_type(self) -> AuthFlowTypes:
         return AuthFlowTypes.PASSWORD
 
-    def __init__(self, config: Dict[str, Dict[str, str]]):
+    def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
+        self.role = role
         pass
 
     def authenticate(self, username: str, password: str) -> User:
         return User(
             id=uuid4(),
+            role=self.role,
             identifier=username,
             display_name=username.capitalize(),
             groups=[]
@@ -39,11 +41,12 @@ class EmptyUserAuthProvider(AuthProvider):
     def flow_type(self) -> AuthFlowTypes:
         return AuthFlowTypes.PASSWORD
 
-    def __init__(self, config: Dict[str, Dict[str, str]]):
+    def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
+        self.role = role
         pass
 
     def authenticate(self, username: str, password: str) -> User:
-        return User(uuid4(),identifier=username, display_name=None)
+        return User(uuid4(),identifier=username, role=self.role, display_name=None)
 
 
 class InvalidAuthProvider(AuthProvider):

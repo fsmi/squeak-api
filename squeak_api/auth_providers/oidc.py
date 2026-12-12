@@ -4,7 +4,7 @@ from typing import Dict
 import jwt
 import requests  # type: ignore[import]
 
-from squeak_api.auth import User, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes, UserRoles
 from squeak_api.error import GeneralError, UserError
 from squeak_api.utils.general import check_value_non_empty
 
@@ -20,7 +20,7 @@ class UserOIDCAuthProvider(AuthProvider):
         return AuthFlowTypes.OIDC
 
     # We only need the subsections, thus we assume that config contains dicts.
-    def __init__(self, config: Dict[str, Dict[str, str]]):
+    def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
         cfg = config["oidc"]
 
         check_value_non_empty(cfg["base-url"], "auth::oidc", "base-url")
@@ -29,7 +29,7 @@ class UserOIDCAuthProvider(AuthProvider):
             cfg["client-secret"], "auth::oidc", "client-secret"
         )
         check_value_non_empty(
-            cfg["username-claim"], "auth::oidc", "username-claim"
+            cfg["identifier-claim"], "auth::oidc", "identifier-claim"
         )
         check_value_non_empty(
             cfg["display-name-claim"], "auth::oidc", "display-name-claim"
@@ -41,9 +41,10 @@ class UserOIDCAuthProvider(AuthProvider):
         self.base_url = cfg["base-url"]
         self.client_id = cfg["client-id"]
         self.client_secret = cfg["client-secret"]
-        self.identifier_claim = cfg["username-claim"]
+        self.identifier_claim = cfg["identifier-claim"]
         self.display_name_claim = cfg["display-name-claim"]
         self.groups_claim = cfg["groups-claim"]
+        self.role = role
 
     def authenticate(self, username: str, password: str) -> User:
         redirect_url = username
@@ -72,7 +73,7 @@ class UserOIDCAuthProvider(AuthProvider):
         access_token = resp.json()['access_token']
         claims = jwt.decode(access_token, options={"verify_signature": False})
 
-        username = claims[self.identifier_claim]
+        identifier = claims[self.identifier_claim]
         display_name = claims[self.display_name_claim]
         if self.groups_claim in claims:
             groups = claims[self.groups_claim]
@@ -80,10 +81,12 @@ class UserOIDCAuthProvider(AuthProvider):
             groups = []
 
         logging.debug(
-            f"OIDC: successful login {username} {display_name} {groups}"
+            f"OIDC: successful login {identifier} {display_name} {groups} {self.role}"
         )
         return User(
-            username=username,
+            id=None,
+            identifier=identifier,
+            role=self.role,
             display_name=display_name,
             groups=groups
         )

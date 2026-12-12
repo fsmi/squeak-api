@@ -34,15 +34,34 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
     with database.connect() as connection:
         try:
             user = cfg.auth.providers[provider]["provider"].authenticate(username, password)
+            # add user to the database or update it, if the user already exists
+            now = datetime.now(tz=timezone.utc)
+            insp = inspect(connection)
+            pk_constraint_name = insp.get_unique_constraints(users.name)[0]["name"]
+            stmt = (
+                insert(users).values(
+                    role=user.role.to_db_str(),
+                    identifier=user.identifier,
+                    display_name=user.display_name,
+                ).on_conflict_do_update(
+                    constraint=pk_constraint_name,
+                    set_={
+                        users.c.display_name: user.display_name,
+                        users.c.last_login: now,
+                    },
+                ).returning(users.c.user_id)
+            )
+            user.id = connection.execute(stmt).scalar_one()
+            
             payload: Dict[str, Any] = {
                 "id": str(user.id),
                 "identifier": user.identifier,
+                "role": str(user.role),
                 "provider": provider,
                 "displayName": user.display_name,
                 "groups": user.groups,
             }
 
-            now = datetime.now(tz=timezone.utc)
             expiry = cfg.auth.providers[provider]["token_expiry"]
             if expiry > 0:
                 payload["exp"] = now + timedelta(days=expiry)
@@ -55,23 +74,7 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
             )
 
             creds = Credentials(str(token), user, provider)
-            insp = inspect(connection)
 
-            # add user to the database or update it, if the user already exists
-            pk_constraint_name = insp.get_unique_constraints(users.name)[0]["name"]
-            stmt = (
-                insert(users).values(
-                    identifier=user.identifier,
-                    display_name=user.display_name,
-                ).on_conflict_do_update(
-                    constraint=pk_constraint_name,
-                    set_={
-                        users.c.display_name: user.display_name,
-                        users.c.last_login: now,
-                    },
-                )  # this part is PSQL-specific
-            )
-            connection.execute(stmt)
             connection.commit()
             return creds
         except Exception as e:

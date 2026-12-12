@@ -31,6 +31,7 @@ class AuthProvider(ABC):
     def authenticate(self, username: str, password: str, **kwargs) -> User:
         """
         Tries to authenticate the user using the given name and password.
-        Returns an User with username, display name and groups.
+        Returns an User with username, display name, groups and the associated role,
+        but explicitly without an id.
         """
         pass

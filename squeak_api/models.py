@@ -103,6 +103,28 @@ t_active_deposits = Table(
 )
 
 
+t_clerks = Table(
+    'clerks', Base.metadata,
+    Column('identifier', Text),
+    Column('display_name', Text),
+    Column('stored_data', HSTORE(Text())),
+    Column('last_login', DateTime(True)),
+    Column('role', Text),
+    Column('user_id', Uuid)
+)
+
+
+t_customers = Table(
+    'customers', Base.metadata,
+    Column('identifier', Text),
+    Column('display_name', Text),
+    Column('stored_data', HSTORE(Text())),
+    Column('last_login', DateTime(True)),
+    Column('role', Text),
+    Column('user_id', Uuid)
+)
+
+
 class Documents(Base):
     __tablename__ = 'documents'
     __table_args__ = (
@@ -392,10 +414,11 @@ class Users(Base):
     )
 
     identifier: Mapped[str] = mapped_column(Text, nullable=False)
-    display_name: Mapped[str] = mapped_column(Text, nullable=False)
     stored_data: Mapped[Any] = mapped_column(HSTORE(Text()), nullable=False, server_default=text("''::hstore"))
     last_login: Mapped[datetime.datetime] = mapped_column(DateTime(True), nullable=False, server_default=text('now()'))
+    role: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
+    display_name: Mapped[Optional[str]] = mapped_column(Text)
 
     order: Mapped[list['Orders']] = relationship('Orders', secondary='user_order_mapping', back_populates='user')
     deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='user_deposit_mapping', back_populates='user')

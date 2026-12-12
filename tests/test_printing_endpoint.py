@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.engine.base import Connection  # type: ignore[import]
 
 from squeak_api import cfg, database
-from squeak_api.auth import User
+from squeak_api.auth import User, UserRoles
 from squeak_api.database import (accounting_position_payment_method,
                                  accounting_positions, deposit_lecture,
                                  deposits, document_examiner, document_lecture,
@@ -68,7 +68,7 @@ async def print_management():
         yield print_management
 
 def _context(print_management):
-    return context_with_permissions(_all_permissions, User(uuid.uuid4(), "user", "Name"), print_management)
+    return context_with_permissions(_all_permissions, User(uuid.uuid4(), "user", UserRoles.CLERK, "Name"), print_management)
 
 
 def _restrict(
@@ -209,7 +209,7 @@ def setup_data():
         )
         con.execute(
             users.insert(),
-            [{"identifier": "user", "display_name": "Name"}]
+            [{"identifier": "user", "role": "clerk", "display_name": "Name"}]
         )
         con.execute(
             document_lecture.insert(),

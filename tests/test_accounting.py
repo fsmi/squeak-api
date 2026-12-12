@@ -10,7 +10,7 @@ from squeak_api.accounting.cash_register import AbstractCashRegisterProvider
 from squeak_api.accounting.cash_register.dummy import DummyProvider
 from squeak_api.accounting.operations import (record_transaction,
                                               undo_transaction)
-from squeak_api.auth import Actor, User
+from squeak_api.auth import Actor, User, UserRoles
 from squeak_api.database import (accounting_position_payment_method,
                                  accounting_positions, payment_methods,
                                  printer_accounting_position, printers,
@@ -31,8 +31,8 @@ PRINTER_1 = uuid.uuid4()
 USER = uuid.uuid4()
 ADMIN = uuid.uuid4()
 
-user = Actor(User(USER, "user", "Display User"))
-admin = Actor(User(ADMIN, "admin", "Display Admin"))
+user = Actor(User(USER, "user", UserRoles.CLERK, "Display User"))
+admin = Actor(User(ADMIN, "admin", UserRoles.CLERK,"Display Admin"))
 cash_registers: list[AbstractCashRegisterProvider] = [DummyProvider({})]
 
 if find_spec("arlene_core"):
@@ -88,8 +88,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"id": USER, "identifier": "user", "display_name": "Display User"},
-                {"id": ADMIN, "identifier": "admin", "display_name": "Display Admin"},
+                {"id": USER, "identifier": "user", "role": "clerk", "display_name": "Display User"},
+                {"id": ADMIN, "identifier": "admin", "role": "clerk", "display_name": "Display Admin"},
             ],
         )
         con.commit()

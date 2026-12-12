@@ -1,5 +1,14 @@
 -- UPGRADE SQL for 2026_12_10_0830-2fa4b10d19bb_initial_studi_portal
 
+CREATE TYPE user_role AS ENUM (
+    'clerk',
+    'customer'
+);
+
+ALTER TABLE users ADD COLUMN role text NULL;
+UPDATE users SET role = 'clerk';
+ALTER TABLE users ALTER COLUMN role SET NOT NULL;
+
 ALTER TABLE users ADD COLUMN user_id uuid DEFAULT gen_random_uuid();
 ALTER TABLE users RENAME COLUMN username TO identifier;
 ALTER TABLE users ADD CONSTRAINT users_identifier_key UNIQUE (identifier);
@@ -68,3 +77,9 @@ CREATE TABLE IF NOT EXISTS user_deposit_mapping (
     user_id uuid REFERENCES users(user_id) ON DELETE CASCADE NOT NULL,
     PRIMARY KEY (deposit_id, user_id)
 );
+
+CREATE VIEW clerks AS
+    SELECT * FROM users WHERE role = 'clerk';
+
+CREATE VIEW customers AS
+    SELECT * FROM users WHERE role = 'customer';

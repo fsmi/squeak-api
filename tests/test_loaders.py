@@ -255,8 +255,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"identifier": "user1", "display_name": "User 1"},
-                {"identifier": "user2", "display_name": "User 2"},
+                {"identifier": "user1", "role": "clerk", "display_name": "User 1"},
+                {"identifier": "user2", "role": "clerk", "display_name": "User 2"},
             ],
         )
         con.commit()

@@ -10,7 +10,7 @@ from squeak_api import database
 from squeak_api.accounting import TransactionType, UndoOperation
 from squeak_api.accounting.cash_register.dummy import DummyProvider
 from squeak_api.accounting.operations import record_transaction
-from squeak_api.auth import Actor, User
+from squeak_api.auth import Actor, User, UserRoles
 from squeak_api.database import (accounting_position_payment_method,
                                  accounting_positions, all_deposits,
                                  deposit_lecture, deposits, document_examiner,
@@ -107,7 +107,7 @@ _all_permissions = [p for p in Permission.__members__.values()]
 
 long_string = "".join(["x" for x in range(0, 1000)])
 
-user = Actor(User(uuid.uuid4(), "user", "name"))
+user = Actor(User(uuid.uuid4(), "user", UserRoles.CLERK, "name"))
 cash_register = DummyProvider(None)
 
 
@@ -228,7 +228,7 @@ def setup_data():
             ],
         )
         con.execute(
-            users.insert(), [{"identifier": "user", "display_name": "name"}]
+            users.insert(), [{"identifier": "user", "role": "clerk", "display_name": "name"}]
         )
         con.execute(
             deposit_lecture.insert(),

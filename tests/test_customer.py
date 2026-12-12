@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from tests.utils.general import tempdir
 from sqlalchemy import insert, select
 from squeak_api import cfg, database, models
+from squeak_api.auth import UserRoles
 from squeak_api.auth_providers.simple import EmptyUserAuthProvider, EmptyAuthProvider
 from squeak_api.context import GQLContext, GraphQLWithContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
@@ -59,7 +60,7 @@ ACCOUNTING_POSITION = uuid.uuid4()
 PAYMENT_METHOD = uuid.uuid4()
 TEST_FOLDER = "documents"
 
-user = User(USER_3, "user", "Name")
+user = User(USER_3, "user", UserRoles.CLERK, "Name")
 
 _all_permissions = [p for p in Permission.__members__.values()]
 
@@ -238,10 +239,10 @@ def setup_data():
             insert(models.Users)
             .values(
                 [
-                    { "user_id": USER_0, "identifier": "customer0", "display_name": None },
-                    { "user_id": USER_1, "identifier": "customer1", "display_name": None },
-                    { "user_id": USER_2, "identifier": "customer2", "display_name": None },
-                    { "user_id": USER_3, "identifier": "user", "display_name": "Name"}
+                    { "user_id": USER_0, "role": "clerk", "identifier": "customer0", "display_name": None },
+                    { "user_id": USER_1, "role": "clerk", "identifier": "customer1", "display_name": None },
+                    { "user_id": USER_2, "role": "clerk", "identifier": "customer2", "display_name": None },
+                    { "user_id": USER_3, "role": "clerk", "identifier": "user", "display_name": "Name"}
                 ]
             )
         ))
@@ -520,7 +521,7 @@ async def test_create_delete_order_basic():
     with override_config({
         "auth.providers": { "test": {  }},
     }):
-        customer = User(USER_2, "customer", None)
+        customer = User(USER_2, "customer", UserRoles.CUSTOMER, None)
         query = f"""
             query {{
                 ownOrders {{
@@ -554,7 +555,7 @@ async def test_create_delete_order_basic():
 
 @pytest.mark.asyncio
 async def test_print_with_customer(print_management: MockPrintManagementClient):
-    customer = User(USER_2, "customer", None)
+    customer = User(USER_2, "customer", UserRoles.CUSTOMER, None)
     customer_print_history_query = """
         query {
             ownOrderHistory(filters: []) {
@@ -618,7 +619,7 @@ async def test_print_with_customer(print_management: MockPrintManagementClient):
 
 @pytest.mark.asyncio
 async def test_upload_basic(graphql_client):
-    customer = User(USER_2, "customer", None)
+    customer = User(USER_2, "customer", UserRoles.CUSTOMER, None)
     own_uploads_query = """
         query OwnUploads {
             ownUploads {
@@ -676,7 +677,7 @@ def get_last_login(identifier: str):
 async def test_repeated_login():
     with override_config({
         "auth.providers": { "test": { 
-            "provider": EmptyUserAuthProvider({}), 
+            "provider": EmptyUserAuthProvider({}, role=UserRoles.CLERK), 
             "token_expiry": 30 }},
         "auth.default_permissions": {Permission.QUERY_DOCUMENTS}
     }):

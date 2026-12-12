@@ -12,7 +12,7 @@ from squeak_api.accounting import TransactionType, _taxes_to_db
 from squeak_api.accounting.cash_register.dummy import DummyProvider
 from squeak_api.accounting.operations import (record_transaction,
                                               undo_transaction)
-from squeak_api.auth import Actor, User
+from squeak_api.auth import Actor, User, UserRoles
 from squeak_api.database import (accounting_positions, deposit_lecture,
                                  deposits, faculties, lectures,
                                  payment_methods, users)
@@ -29,8 +29,8 @@ ACC_POS_0 = uuid.uuid4()
 ACC_POS_1 = uuid.uuid4()
 PAY_MET_0 = uuid.uuid4()
 PAY_MET_1 = uuid.uuid4()
-user = Actor(User(uuid.uuid4(), "user", "Display User"))
-user_abc = Actor(User(uuid.uuid4(), "abc", "Display ABC"))
+user = Actor(User(uuid.uuid4(), "user", UserRoles.CLERK, "Display User"))
+user_abc = Actor(User(uuid.uuid4(), "abc", UserRoles.CLERK, "Display ABC"))
 cash_register = DummyProvider(None)
 
 
@@ -94,8 +94,8 @@ def setup_data():
         con.execute(
             users.insert(),
             [
-                {"identifier": "user", "display_name": "Display User"},
-                {"identifier": "abc", "display_name": "Display ABC"},
+                {"identifier": "user", "role": "clerk", "display_name": "Display User"},
+                {"identifier": "abc", "role": "clerk", "display_name": "Display ABC"},
             ]
         )
         con.commit()

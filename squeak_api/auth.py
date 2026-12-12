@@ -47,12 +47,44 @@ class KeyValueInput:
     key: str
     value: str
 
+@gql_enum
+class UserRoles(Enum):
+    CLERK = "CLERK"
+    CUSTOMER = "CUSTOMER"
+    
+    @staticmethod
+    def from_str(value: str) -> UserRoles:
+        if value == "CLERK":
+            return UserRoles.CLERK
+        elif value == "CUSTOMER":
+            return UserRoles.CUSTOMER
+        else:
+            raise f"Invalid role specified: {value}"
+
+    @staticmethod
+    def from_db_str(value: str) -> UserRoles:
+        if value == "clerk":
+            return UserRoles.CLERK
+        elif value == "customer":
+            return UserRoles.CUSTOMER
+        else:
+            raise f"Invalid role specified: {value}"
+
+    def to_db_str(self) -> UserRoles:
+        if self == UserRoles.CLERK:
+            return "clerk"
+        elif self == UserRoles.CUSTOMER:
+            return "customer"
+        else:
+            raise f"Invalid role specified: {self}"
+
 @gql_type
 class User:
     id: UUID
     # The identifier is still unique, even though there is now an id field.
     identifier: str
     display_name: Optional[str]
+    role: UserRoles
 
     @gql_field
     def user_specific_data(self) -> List[KeyValuePair]:
@@ -71,11 +103,13 @@ class User:
         self,
         id: UUID,
         identifier: str,
+        role: UserRoles,
         display_name: Optional[str],
         groups: List[str] = list()
     ):
         self.id = id
         self.identifier = identifier
+        self.role = role
         self.display_name = display_name
         self.groups = groups
 

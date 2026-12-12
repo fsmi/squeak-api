@@ -14,7 +14,7 @@ from squeak_api import (Cursor, CursorKind, Deposit, DepositCursor, DocumentId,
                         Rating, Semester, SemesterKind, SolutionType,
                         UploadCursor, UploadState, WrittenExam,
                         WrittenExamType)
-from squeak_api.auth import User
+from squeak_api.auth import User, UserRoles
 from squeak_api.document import DocumentCursor, DocumentType
 from squeak_api.order import ExamRequest, ExamRequestCursor, RequestState
 from squeak_api.permission import Permission
@@ -836,6 +836,7 @@ def test_user():
     user = User(
         id=uuid.uuid4(),
         identifier="john",
+        role=UserRoles.CLERK,
         display_name="XYZ",
     )
     query = """

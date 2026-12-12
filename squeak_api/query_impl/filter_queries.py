@@ -12,7 +12,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from squeak_api import database, models
 from squeak_api.accounting import (Transaction, TransactionCursor,
                                    TransactionSummary, TransactionType)
-from squeak_api.auth import Actor, UserData
+from squeak_api.auth import Actor, UserData, UserRoles
 from squeak_api.context import GQLContext
 from squeak_api.database import (deposit_lecture, deposits, document_examiner,
                                  document_lecture, documents, exam_requests,
@@ -337,7 +337,14 @@ def _get_uploads(
             uploads_unified.c.created, uploads_unified.c.upload_id
         )
         .select_from(tables)
+        .outerjoin(users, uploads_unified.c.assigned_user == users.c.identifier)
         .where(condition)
+        .where(
+            or_(
+                uploads_unified.c.assigned_user.is_(None),
+                users.c.role == UserRoles.CLERK.to_db_str(),
+            )
+        )
         .order_by(
             desc(uploads_unified.c.created),
             uploads_unified.c.upload_id,
@@ -415,7 +422,14 @@ def _get_exam_requests(
         # columns for DISTINCT ON must correspond to ORDER BY
         .distinct(exam_requests.c.created, exam_requests.c.request_id)
         .select_from(tables)
+        .outerjoin(users, exam_requests.c.assigned_user == users.c.identifier)
         .where(condition)
+        .where(
+            or_(
+                exam_requests.c.assigned_user.is_(None),
+                users.c.role == UserRoles.CLERK.to_db_str(),
+            )
+        )
         .order_by(
             desc(exam_requests.c.created),
             exam_requests.c.request_id,
@@ -547,6 +561,7 @@ def users_query(
             select(users.c.identifier, users.c.display_name)
             .select_from(users)
             .where(condition)
+            .where(users.c.role==UserRoles.CLERK.to_db_str())
             # return users with recent login first
             .order_by(desc(users.c.last_login))
         )
@@ -600,7 +615,9 @@ def _transactions_query_impl(
             # columns for DISTINCT ON must correspond to ORDER BY
             .distinct(transactions.c.timestamp, transactions.c.transaction_id)
             .select_from(transactions)
+            .join(users, transactions.c.username == users.c.identifier)
             .where(condition)
+            .where(users.c.role == UserRoles.CLERK.to_db_str())
             .order_by(
                 desc(transactions.c.timestamp), transactions.c.transaction_id
             )

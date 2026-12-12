@@ -184,6 +184,7 @@ def get_context_for_request(request: Union[Request, WebSocket], print_management
                 user = User(
                     claims["id"],
                     claims["identifier"],
+                    claims["role"],
                     claims.get("displayName"),
                     claims["groups"],
                 )

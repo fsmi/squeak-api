@@ -13,7 +13,7 @@ import pytest
 import sqlalchemy
 
 from squeak_api import cfg, database
-from squeak_api.auth import User, AuthFlowTypes
+from squeak_api.auth import User, AuthFlowTypes, UserRoles
 from squeak_api.auth_providers import AuthProvider
 from squeak_api.database import (document_examiner, document_lecture,
                                  documents, examiners, faculties, lectures)
@@ -287,12 +287,13 @@ class SingleGroupProvider(AuthProvider):
     def flow_type(self):
         return AuthFlowTypes.PASSWORD
 
-    def __init__(self, config):
+    def __init__(self, config, role: UserRoles):
         pass
 
     def authenticate(self, username: str, password: str) -> User:
         return User(
             username=username,
             display_name=username.capitalize(),
+            role=UserRoles.CLERK,
             groups=["documents"],
         )
