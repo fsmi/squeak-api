@@ -82,7 +82,7 @@ def setup():
 
 def test_invalid_login():
     with override_config({
-        "auth.providers": { "test": { "provider": InvalidAuthProvider({}) }},
+        "auth.providers": { "test": { "provider": InvalidAuthProvider({}, UserRoles.CLERK) }},
     }):
         result = schema.execute_sync(
             LOGIN_MUTATION,
@@ -387,7 +387,7 @@ def test_user_data_unauthenticated():
 def test_user_data_authenticated():
     with override_config({
         "auth.providers": { "test": { 
-            "provider": InvalidAuthProvider({}), 
+            "provider": InvalidAuthProvider({}, UserRoles.CLERK), 
             "user_data_max_size": 100
         }}
     }):

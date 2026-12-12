@@ -12,6 +12,7 @@ DROP VIEW clerks;
 DROP VIEW customers;
 ALTER TABLE users DROP COLUMN role;
 DROP TYPE user_role;
+ALTER TABLE users DROP COLUMN provider;
 
 -- DROP old foreign key references
 ALTER TABLE uploads DROP CONSTRAINT uploads_assigned_user_fkey;

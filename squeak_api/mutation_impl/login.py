@@ -43,11 +43,13 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
                     role=user.role.to_db_str(),
                     identifier=user.identifier,
                     display_name=user.display_name,
+                    provider=provider
                 ).on_conflict_do_update(
                     constraint=pk_constraint_name,
                     set_={
                         users.c.display_name: user.display_name,
                         users.c.last_login: now,
+                        users.c.provider: provider
                     },
                 ).returning(users.c.user_id)
             )

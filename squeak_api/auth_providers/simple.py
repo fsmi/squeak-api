@@ -59,7 +59,7 @@ class InvalidAuthProvider(AuthProvider):
     def flow_type(self) -> AuthFlowTypes:
         return AuthFlowTypes.PASSWORD
 
-    def __init__(self, config: Dict[str, Dict[str, str]]):
+    def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
         pass
 
     def authenticate(self, username: str, password: str) -> User:

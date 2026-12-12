@@ -110,6 +110,7 @@ t_clerks = Table(
     Column('stored_data', HSTORE(Text())),
     Column('last_login', DateTime(True)),
     Column('role', Text),
+    Column('provider', Text),
     Column('user_id', Uuid)
 )
 
@@ -121,6 +122,7 @@ t_customers = Table(
     Column('stored_data', HSTORE(Text())),
     Column('last_login', DateTime(True)),
     Column('role', Text),
+    Column('provider', Text),
     Column('user_id', Uuid)
 )
 
@@ -419,6 +421,7 @@ class Users(Base):
     role: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
     display_name: Mapped[Optional[str]] = mapped_column(Text)
+    provider: Mapped[Optional[str]] = mapped_column(Text)
 
     order: Mapped[list['Orders']] = relationship('Orders', secondary='user_order_mapping', back_populates='user')
     deposit: Mapped[list['Deposits']] = relationship('Deposits', secondary='user_deposit_mapping', back_populates='user')

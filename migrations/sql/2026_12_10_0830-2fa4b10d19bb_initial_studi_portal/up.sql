@@ -8,6 +8,7 @@ CREATE TYPE user_role AS ENUM (
 ALTER TABLE users ADD COLUMN role text NULL;
 UPDATE users SET role = 'clerk';
 ALTER TABLE users ALTER COLUMN role SET NOT NULL;
+ALTER TABLE users ADD COLUMN provider TEXT NULL;
 
 ALTER TABLE users ADD COLUMN user_id uuid DEFAULT gen_random_uuid();
 ALTER TABLE users RENAME COLUMN username TO identifier;
