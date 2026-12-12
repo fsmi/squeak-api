@@ -49,6 +49,7 @@ class KeyValueInput:
 
 @gql_enum
 class UserRoles(Enum):
+    """Currently only used to differentiate between assignable users (=clerk) or plain users (=customers)."""
     CLERK = "CLERK"
     CUSTOMER = "CUSTOMER"
     
