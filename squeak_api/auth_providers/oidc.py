@@ -31,19 +31,15 @@ class UserOIDCAuthProvider(AuthProvider):
         check_value_non_empty(
             cfg["identifier-claim"], "auth::oidc", "identifier-claim"
         )
-        check_value_non_empty(
-            cfg["display-name-claim"], "auth::oidc", "display-name-claim"
-        )
-        check_value_non_empty(
-            cfg["groups-claim"], "auth::oidc", "groups-claim"
-        )
+        cfg["display-name-claim"], "auth::oidc", "display-name-claim"
+        cfg["groups-claim"], "auth::oidc", "groups-claim"
 
         self.base_url = cfg["base-url"]
         self.client_id = cfg["client-id"]
         self.client_secret = cfg["client-secret"]
         self.identifier_claim = cfg["identifier-claim"]
-        self.display_name_claim = cfg["display-name-claim"]
-        self.groups_claim = cfg["groups-claim"]
+        self.display_name_claim = cfg.get("display-name-claim", None)
+        self.groups_claim = cfg.get("groups-claim", None)
         self.role = role
 
     def authenticate(self, username: str, password: str) -> User:
@@ -74,8 +70,11 @@ class UserOIDCAuthProvider(AuthProvider):
         claims = jwt.decode(access_token, options={"verify_signature": False})
 
         identifier = claims[self.identifier_claim]
-        display_name = claims[self.display_name_claim]
-        if self.groups_claim in claims:
+        if self.display_name_claim and self.display_name_claim in claims:
+            display_name = claims[self.display_name_claim]
+        else:
+            self.display_name_claim = None
+        if self.groups_claim and self.groups_claim in claims:
             groups = claims[self.groups_claim]
         else:
             groups = []
