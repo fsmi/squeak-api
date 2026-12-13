@@ -129,13 +129,6 @@ class PrintJobStateDescription:
         self.pages_printed= pages_printed
 
 @gql_type
-class PrintJobSuccess:
-    id: PrintJobId
-
-    def __init__(self, id: UUID):
-        self.id = id
-
-@gql_type
 class PrintJob:
     """
     A print job consists of an id, its state, a starting timestamp and the associated user which created the job.
@@ -303,3 +296,12 @@ def query_users_open_print_jobs(connection: Connection, username: str) -> List[P
     )
     rows = connection.execute(stmt).all()
     return [PrintJob.from_db(row) for row in rows]
+
+def query_print_job_by_id(connection: Connection, id: PrintJobId) -> Optional[PrintJob]:
+    stmt = (
+        select(models.PrintJobs)
+        .where(models.PrintJobs.job_state.not_in([models.PrintJobState.ABORTED, models.PrintJobState.CANCELLED, models.PrintJobState.FINISHED]))
+        .where(models.PrintJobs.print_job_id==str(id))
+    )
+    row = connection.execute(stmt).one_or_none()
+    return PrintJob.from_db(row) if row is not None else None

@@ -12,7 +12,7 @@ from uuid import UUID
 
 import strawberry
 from strawberry.types import Info
-from squeak_api import cfg
+from squeak_api import cfg, database
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction, 
                          TransactionList, FinalizePreparedUndoTransaction)
@@ -30,7 +30,7 @@ from .mutation_impl import (core_data, exam_requests, finance, login, orders,
 from .order import (Deposit, DepositInput, DepositUpdateInput, DocumentUpload,
                     ExamRequest, Order, RequestState, ReturnDepositInput,
                     UploadStateInput)
-from .printing import PrintJobSuccess
+from .printing import PrintJob, query_print_job_by_id
 from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
@@ -218,7 +218,7 @@ PrintResult: Any = Annotated[
     strawberry.union("PrintResult"),
 ]
 PrintJobResult: Any = Annotated[
-    Union[PrintJobSuccess, *transactions.print_errors],
+    Union[PrintJob, *transactions.print_errors],
     strawberry.union("PrintJobResult"),
 ]
 CancelPrintJobResult: Any = Annotated[
@@ -1159,7 +1159,8 @@ class Mutation:
             user_id=user_id
         )
         if isinstance(result, UUID):
-            return PrintJobSuccess(result)
+            with database.connect() as connection:
+                return query_print_job_by_id(connection, result)
         return result
 
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.print_documents)

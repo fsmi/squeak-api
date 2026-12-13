@@ -24,7 +24,7 @@ from .database import (InitializeDBSchema, accounting_positions, documents,
 from . import models
 from .document import (Document, DocumentCursor, Examiner, Faculty, Lecture,
                        OralExam, WrittenExam)
-from .error import (DataKind, GeneralError, InvalidIdError, UserError,
+from .error import (DataKind, GeneralError, InvalidIdError, UserError, APIPermissionError,
                     map_error, possible_errors)
 from .filters import (DepositFilter, DocumentFilter, ExamRequestFilter,
                       OrderFilter, TaskFilter, TransactionFilter, UploadFilter,
@@ -35,7 +35,7 @@ from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, TaskCursor,
                     UploadCursor)
-from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs
+from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs, query_print_job_by_id
 from .order_history import OrderHistoryCursor
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
@@ -709,6 +709,20 @@ class Query:
         with database.connect() as connection:
             result = query_users_open_print_jobs(connection, info.context.actor.user.identifier)
         return result
+
+    @gql_field(perm=Permission.PRINT_DOCUMENTS)
+    def print_job_state(
+        self,
+        info: Info[GQLContext, Any],
+        print_job_id: PrintJobId
+    ) -> PrintJobStateDescription:
+        with database.connect() as connection:
+            job = query_print_job_by_id(connection, print_job_id)
+            if job is None:
+                return InvalidIdError(DataKind.PRINT_JOB, print_job_id)
+            elif job.username != info.context.actor.user.identifier:
+                return APIPermissionError()
+            return job
 
 @gql_type
 class Subscription:

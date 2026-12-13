@@ -338,7 +338,7 @@ async def print_query(
                 rewards: [{rewards_str}],
                 printFrontpage: {str(print_frontpage).lower()},
             ) {{
-                ... on PrintJobSuccess {{
+                ... on PrintJob {{
                     id
                 }}
                 ... on InvalidIdError {{
@@ -378,7 +378,6 @@ async def print_query(
             }}
         }}
     """
-    print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management, user=user))
     if print_management is None:

@@ -342,7 +342,7 @@ async def print_query(
                 rewards: [{rewards_str}],
                 printFrontpage: {str(print_frontpage).lower()},
             ) {{
-                ... on PrintJobSuccess {{
+                ... on PrintJob {{
                     id
                 }}
                 ... on InvalidIdError {{
@@ -728,6 +728,7 @@ async def test_two_workers_submit_observe_finish(timeout):
 
         response = await print_query([DOCUMENT_0], [], Money(Decimal("0.1")),
                                     print_frontpage=False, print_management=worker_a)
+        print(response)
         id = uuid.UUID(response.data["submitPrintDocumentsJob"]["id"])
 
         current_state = None
