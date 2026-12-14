@@ -60,7 +60,7 @@ class UserRoles(Enum):
         elif value == "CUSTOMER":
             return UserRoles.CUSTOMER
         else:
-            raise f"Invalid role specified: {value}"
+            raise ValueError(f"Invalid role specified: {value}")
 
     @staticmethod
     def from_db_str(value: str) -> UserRoles:
@@ -69,7 +69,7 @@ class UserRoles(Enum):
         elif value == "customer":
             return UserRoles.CUSTOMER
         else:
-            raise f"Invalid role specified: {value}"
+            raise ValueError(f"Invalid role specified: {value}")
 
     def to_db_str(self) -> UserRoles:
         if self == UserRoles.CLERK:
@@ -77,7 +77,7 @@ class UserRoles(Enum):
         elif self == UserRoles.CUSTOMER:
             return "customer"
         else:
-            raise f"Invalid role specified: {self}"
+            raise ValueError(f"Invalid role specified: {self}")
 
 @gql_type
 class User:
