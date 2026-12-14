@@ -76,8 +76,11 @@ def _spawn(config_file: str) -> None:
     _last_spawn_time = time.monotonic()
     logging.info("starting squeak management process")
     p = subprocess.Popen(
-        [sys.executable, "-m", MANAGEMENT_MODULE, "--watch-pid", str(pid()), "--config-file", str(config_file)],
-        cwd=str(Path(__file__).resolve().parents[2]),
+        [sys.executable, "-m", MANAGEMENT_MODULE, "--watch-pid", str(pid()), "--config-file", str(Path(__file__).resolve().parents[2] / config_file)],
+        env={
+            **os.environ,
+            "PYTHONPATH":os.pathsep.join(os.path.abspath(path) for path in sys.path),
+        },
         start_new_session=True,
         stdin=subprocess.DEVNULL,
         text=True
