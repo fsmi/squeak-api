@@ -136,9 +136,9 @@ def create_print_job(
             insert(models.t_print_job_transactions)
             .values([{ 'print_job_id': job.id, 'transaction_id': transaction.serial_id } for transaction in job.rollback_info.done_transactions])
         )
-        len = connection.execute(stmt).rowcount
-        logging.error(f"rowcount: {len}, transactions: {len(job.rollback_info.done_transactions)}")
-        assert len == len(job.rollback_info.done_transactions)
+        l = connection.execute(stmt).rowcount
+        logging.error(f"rowcount: {l}, transactions: {len(job.rollback_info.done_transactions)}")
+        assert l == len(job.rollback_info.done_transactions)
         stmt = (
             insert(models.t_print_job_documents)
             .values([{ 'print_job_id': job.id, 'document_id': document_id } for document_id in job.document_ids])
