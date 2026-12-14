@@ -36,6 +36,8 @@ from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .print_management.client import PrintManagementClient
+else:
+    PrintManagementClient = Any
 
 
 @dataclass
