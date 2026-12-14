@@ -15,7 +15,7 @@ from strawberry.types import Info
 from squeak_api import cfg, database
 
 from .accounting import (BillingPoint, DepositConfiscationResult, Transaction, 
-                         TransactionList, FinalizePreparedUndoTransaction)
+                         TransactionList, FinalizePrintJobTransactions)
 from .auth import Credentials, KeyValueInput, User, User
 from .context import GQLContext
 from .document import (DocumentInput, DocumentUpdateInput, Examiner,
@@ -233,9 +233,9 @@ MarkPrintJobFinishedResult: Any = Annotated[
     Union[None, *transactions.mark_print_finished_errors],
     strawberry.union("MarkPrintJobFinishedResult"),
 ]
-FinalizePreparedUndoTransactionResult: Any = Annotated[
-    Union[FinalizePreparedUndoTransaction, *transactions.finalize_prepared_undo_transaction_errors],
-    strawberry.union("FinalizePreparedUndoTransactionResult"),
+FinalizePrintJobTransactions: Any = Annotated[
+    Union[FinalizePrintJobTransactions, *transactions.finalize_prepared_undo_transaction_errors],
+    strawberry.union("FinalizePrintJobTransactions"),
 ]
 PreparePrintResult: Any = Annotated[
     Union[DocumentIdList, *transactions.prepare_print_errors],
@@ -1230,6 +1230,23 @@ class Mutation:
             transaction_ids,
             payment_method_id,
             print_job_id
+        )
+        return result
+
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.finalize_prepared_undo_transactions)
+    def revert_print_job(
+        info: Info[GQLContext, Any],
+        print_job_id: PrintJobId,
+        payment_method_id: Optional[PaymentMethodId] = None,
+    ) -> FinalizePreparedUndoTransactionResult:
+        """
+        Attempts to revert a previously made print_job.
+        This may however fail. In this case, a new invoice will be created to correct the transactions.
+        """
+        result = transactions.revert_print_job(
+            info.context,
+            print_job_id,
+            payment_method_id,
         )
         return result
 

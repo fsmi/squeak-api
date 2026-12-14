@@ -508,7 +508,7 @@ class PreparedUndoTransaction:
         )
 
 @gql_type
-class FinalizePreparedUndoTransaction:
+class FinalizePrintJobTransactions:
     invoice_reverted: bool = gql_field(
         """
         Whether the previously created invoice could be reverted or 

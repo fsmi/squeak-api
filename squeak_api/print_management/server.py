@@ -52,7 +52,7 @@ class SqueakPrintManagementService:
     # print jobs
     def check_can_print(self, username: str):
         return self.printing.check_can_print(username)
-    def create_print_job(self, job: PrintJobDefinition, username: str) -> PrintJobId:
+    def submit(self, job: PrintJobDefinition, username: str) -> PrintJobId:
         return self.printing.submit(job, username)
     def print_sync(self, job: PrintJobDefinition, username: str) -> None | TransactionAbortedError:
         return self.printing.print_sync(job, username)

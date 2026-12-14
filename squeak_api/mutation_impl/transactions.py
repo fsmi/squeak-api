@@ -15,7 +15,7 @@ from sqlalchemy.engine.base import Connection  # type: ignore[import]
 from sqlalchemy.exc import NoResultFound  # type: ignore[import]
 
 from squeak_api import cfg, database, models
-from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod, FinalizePreparedUndoTransaction,
+from squeak_api.accounting import (Transaction, TransactionList, PaymentMethod, FinalizePrintJobTransactions,
                                    TransactionType, UndoOperation, operations)
 from squeak_api.accounting.cash_register import Invoice
 from squeak_api.files import FileHandler
@@ -1193,7 +1193,7 @@ def finalize_prepared_undo_transactions(
     transaction_ids: List[PreparedUndoTransactionId],
     payment_method_id: Optional[PaymentMethodId],
     print_job_id: Optional[PrintJobId]
-) -> FinalizePreparedUndoTransaction | PaymentMethodNegativePriceError | InvalidIdError | GeneralError:
+) -> FinalizePrintJobTransactions | PaymentMethodNegativePriceError | InvalidIdError | GeneralError:
     with database.connect() as connection:
         new_invoice = False
         try:
@@ -1238,7 +1238,66 @@ def finalize_prepared_undo_transactions(
             connection.commit()
             if new_invoice:
                 invoice.commit()
-            return FinalizePreparedUndoTransaction(undone_transactions, not new_invoice)
+            return FinalizePrintJobTransactions(undone_transactions, not new_invoice)
+        except Exception as e:
+            logging.error(e)
+            connection.rollback()
+            if new_invoice:
+                invoice.revert()
+            return map_error(e, print_errors)
+
+@possible_errors(
+    error_codes=[
+        "INVALID_ID", 
+        "PRINT_JOB_ALREADY_FINISHED", 
+        "DOUBLE_UNDO", 
+        "UNDO_TRANSACTION_FAILED",
+        "PAYMENT_METHOD_NEGATIVE_PRICE",
+    ]
+)
+def revert_print(
+    context: GQLContext,
+    print_job_id: PrintJobId,
+    payment_method_id: Optional[PaymentMethodId],
+) -> FinalizePrintJobTransactions | PaymentMethodNegativePriceError | InvalidIdError | GeneralError:
+    with database.connect() as connection:
+        new_invoice = False
+        try:
+            stmt = (
+                select(models.Transactions.transaction_id, models.Transactions.accounting_position_id)
+                .select_from(models.PrintJobs)
+                .join(models.PrintJobs.transaction)
+            )
+            trans_data = connection.execute(stmt).all()
+            accounting_position_id = trans_data[0].accounting_position_id
+            ids = [transaction.id for transaction in trans_data]
+            
+            invoice = context.print_management.get_invoice(print_job_id)
+
+            if invoice is not None:
+                invoice.revert()
+                invoice = None
+            else:
+                stmt = (
+                    select(models.PrintJobs.print_job_id)
+                    .select_from(models.PrintJobs)
+                    .where(models.PrintJobs.print_job_id==print_job_id)
+                )
+                if connection.execute(stmt).one_or_none() is None:
+                    raise UserError(InvalidIdError(DataKind.PRINT_JOB, print_job_id))
+                # create a new undo-invoice
+                invoice = cfg.accounting.cash_register.create_invoice(accounting_position_id, payment_method_id)
+                new_invoice = True
+                _check_payment_method_can_payout(connection, payment_method_id)
+
+            undone_transactions = []
+            for transaction_id in ids:
+                transaction = operations.undo_transaction(connection, transaction_id, transaction_id, payment_method_id, invoice)
+                undone_transactions.append(transaction)
+            connection.commit()
+            if new_invoice:
+                invoice.commit()
+            return FinalizePrintJobTransactions(undone_transactions, not new_invoice)
         except Exception as e:
             logging.error(e)
             connection.rollback()
