@@ -179,7 +179,7 @@ class PrintManagementClient:
         yield job, InvoiceProxy(job.id, self), lambda j: execute_job_sync(j), lambda j: _submit(j)
         try:
             if submit and not printed:
-                await asyncio.to_thread(self.create_print_job, job, actor.user.identifier)
+                await asyncio.to_thread(self.submit, job, actor.user.identifier)
                 # We move the tempdir to the job
                 # and set it here None such that the job execution will cleanup
                 # but still handle exceptions during yielding above
