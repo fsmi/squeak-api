@@ -77,9 +77,9 @@ _DONE = object()
 
 class InvoiceProxy(Invoice):
     job_id: PrintJobId
-    client: PrintManagementClient
+    client: Any
 
-    def __init__(self, job_id: PrintJobId, client: PrintManagementClient):
+    def __init__(self, job_id: PrintJobId, client: Any):
         self.job_id = job_id
         self.client = client
 
