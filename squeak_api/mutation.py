@@ -233,9 +233,9 @@ MarkPrintJobFinishedResult: Any = Annotated[
     Union[None, *transactions.mark_print_finished_errors],
     strawberry.union("MarkPrintJobFinishedResult"),
 ]
-FinalizePrintJobTransactions: Any = Annotated[
+FinalizePrintJobTransactionsResult: Any = Annotated[
     Union[FinalizePrintJobTransactions, *transactions.finalize_prepared_undo_transaction_errors],
-    strawberry.union("FinalizePrintJobTransactions"),
+    strawberry.union("FinalizePrintJobTransactionsResult"),
 ]
 PreparePrintResult: Any = Annotated[
     Union[DocumentIdList, *transactions.prepare_print_errors],
@@ -1219,7 +1219,7 @@ class Mutation:
         transaction_ids: List[PreparedUndoTransactionId],
         payment_method_id: Optional[PaymentMethodId] = None,
         print_job_id: Optional[PrintJobId] = None
-    ) -> FinalizePreparedUndoTransactionResult:
+    ) -> FinalizePrintJobTransactionsResult:
         """
         Attempts to finalize prepared undo transactions, that is actually undo the transactions.
         If a print_job_id is supplied, there is also an attempt to revert the actual invoice created during prior printing.
@@ -1233,17 +1233,17 @@ class Mutation:
         )
         return result
 
-    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.finalize_prepared_undo_transactions)
+    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.revert_print)
     def revert_print_job(
         info: Info[GQLContext, Any],
         print_job_id: PrintJobId,
         payment_method_id: Optional[PaymentMethodId] = None,
-    ) -> FinalizePreparedUndoTransactionResult:
+    ) -> FinalizePrintJobTransactionsResult:
         """
         Attempts to revert a previously made print_job.
         This may however fail. In this case, a new invoice will be created to correct the transactions.
         """
-        result = transactions.revert_print_job(
+        result = transactions.revert_print(
             info.context,
             print_job_id,
             payment_method_id,
