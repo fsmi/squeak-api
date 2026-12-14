@@ -102,7 +102,7 @@ class RpcServer:
         threading.Thread(target=accept_loop, daemon=True, name="squeak-management-rpc-accept").start()
         return listener  
 
-_clients: weakref.WeakSet[RpcClient] = weakref.WeakSet()
+_clients: weakref.WeakSet = weakref.WeakSet()
 atexit.register(lambda: [client.shutdown() for client in list(_clients)])
 
 class RpcClient:
