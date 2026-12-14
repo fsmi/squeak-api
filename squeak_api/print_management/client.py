@@ -153,7 +153,7 @@ class PrintManagementClient:
                 InvoiceProxy,
                 Callable[[],TransactionAbortedError | None],
                 Callable[[],None],
-            ], None, None]:        
+            ]]:        
         if actor.user and actor.user.identifier is not None:
             await asyncio.to_thread(self.check_can_print, actor.user.identifier)
         tempdir = tempfile.mkdtemp(prefix="squeak_print")
@@ -196,7 +196,7 @@ class PrintManagementClient:
             if tempdir is not None:
                 shutil.rmtree(tempdir, ignore_errors=True)
     
-    async def subscribe(self, job_id) -> AsyncGenerator[PrintJobStateDescription, None]:
+    async def subscribe(self, job_id) -> AsyncGenerator[PrintJobStateDescription]:
         loop = asyncio.get_running_loop()
         sub = await asyncio.to_thread(self._subscribe, job_id)
         queue: asyncio.Queue = asyncio.Queue()
