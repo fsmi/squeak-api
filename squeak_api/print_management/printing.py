@@ -336,7 +336,9 @@ class PrintWorker:
                     self.job_progress[job.id] = PrintJobStateDescription(state=PrintJobState.ABORTED)
                 self._finish(job.id)
                 return job.id
+            logging.error(f"debug: waiting at indefinite lock")
             started.wait()                          # it's running, just slow
+            logging.error(f"debug: after indefinite")
         return job.id
 
     def print_sync(self, job: PrintJobDefinition, username: str) -> None | TransactionAbortedError:
@@ -361,7 +363,9 @@ class PrintWorker:
                 )
                 connection.execute(stmt)
             connection.commit()
+        logging.error(f"debug: before setting")
         if (started := self.job_mutex.get(job.id)) is not None:
+            logging.error(f"debug: setting")
             started.set()
         try:
             handler = cfg.files.file_handler
