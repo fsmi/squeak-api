@@ -59,7 +59,7 @@ def initialize_decimal_context() -> None:
 def initialize(config: str = "config.cfg") -> None:
     initialize_decimal_context()
     cfg.initialize(__name__, config)
-    logging.info(f"Initializing database connection [{cfg.database.url}]")
+    logging.info(f"Initializing database connection")
     database.initialize_connection(cfg.database.url)
 
 

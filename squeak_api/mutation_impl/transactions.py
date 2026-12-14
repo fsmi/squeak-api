@@ -541,7 +541,7 @@ def undo_transaction(
             if row is None:
                 raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
             payment_method_id = payment_method_id or row.payment_method_id
-            if row.value < 0:
+            if row.value >= 0:
                 _check_payment_method_can_payout(connection, payment_method_id)
             invoice = cfg.accounting.cash_register.create_invoice(
                 row.accounting_position_id, payment_method_id
