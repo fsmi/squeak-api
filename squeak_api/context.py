@@ -180,16 +180,15 @@ def get_context_for_request(request: Union[Request, WebSocket], print_management
                 claims = jwt.decode(
                     token, cfg.general.secret_key, algorithms=["HS256"]
                 )
-                provider = claims["provider"]
-                if provider is None or provider not in cfg.auth.providers:
-                    pass
-                user = User(
-                    claims["id"],
-                    claims["identifier"],
-                    claims["role"],
-                    claims.get("displayName"),
-                    claims["groups"],
-                )
+                provider = claims.get("provider", None)
+                if provider is not None and provider in cfg.auth.providers:
+                    user = User(
+                        claims["id"],
+                        claims["identifier"],
+                        claims["role"],
+                        claims.get("displayName"),
+                        claims["groups"],
+                    )
             except PyJWTError:
                 # Cannot decode JWT or it is expired, ignore it.
                 pass
