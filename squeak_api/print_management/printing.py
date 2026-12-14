@@ -223,7 +223,7 @@ class PrintWorker:
             stmt = (
                 update(models.PrintJobs)
                 .values(job_state=PrintJobState.UNKNOWN.to_db_str())
-                .where(models.PrintJobs.print_job_id.in_([job.id for job in open_jobs]))
+                .where(models.PrintJobs.print_job_id.in_([job.print_job_id for job in open_jobs]))
             )
             connection.execute(stmt)
 
