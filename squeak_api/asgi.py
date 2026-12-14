@@ -54,6 +54,13 @@ async def lifespan(app: Starlette):
 application = Starlette(routes=routes, lifespan=lifespan)
 application.mount("/metrics", make_asgi_app())
 application.add_middleware(PrometheusHTTPMiddleware)
+from starlette.middleware.cors import CORSMiddleware
+application.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 # application.add_event_handler(
 #     "startup", lambda: logging.info("Startup complete")
 # )
