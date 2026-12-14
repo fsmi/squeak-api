@@ -344,7 +344,7 @@ class PrintWorker:
     def print_sync(self, job: PrintJobDefinition, username: str) -> None | TransactionAbortedError:
         self.check_can_print(username)
         result, _ = self._execute_print(job, sync=True)
-        return result if isinstance(result, TransactionAbortedError) else None
+        return result if isinstance(result, TransactionAbortedError) else self.retrieve_job_result(id)
 
     def _execute_print(self, job: PrintJobDefinition, sync: bool = True) -> Tuple[TransactionAbortedError | Optional[int], models.PreparedUndoTransactions]:
         with database.connect() as connection:
@@ -482,7 +482,22 @@ class PrintWorker:
 
     def mark_job_as_finished(self, id: PrintJobId) -> None | InvalidIdError:
         if id not in self.jobs and id not in self.job_progress:
-            return InvalidIdError(DataKind.PRINT_JOB, id)
+            with database.connect() as connection:
+                stmt = (
+                    select(models.PrintJobs.print_job_id)
+                    .where(models.PrintJobs.print_job_id == id)
+                )
+                row = connection.execute(stmt).one_or_none()
+                if row is None:
+                    return InvalidIdError(DataKind.PRINT_JOB, id)
+                # job is not running anymore -> it is finished
+                # gracefully update the database to ensure the final state is finished
+                stmt = (
+                    update(models.PrintJobs)
+                    .where(models.PrintJobs.print_job_id==id)
+                    .values(job_state=PrintJobState.FINISHED)
+                )
+                
         if self.job_progress[id].state in FINAL_STATES:
             return GeneralError("PRINT_JOB_ALREADY_FINISHED")
         self.job_state_start[id].wait()
