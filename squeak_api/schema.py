@@ -14,7 +14,7 @@ from .prometheus.graphql import PrometheusGraphQLExtension
 
 from . import cfg, database, metadata
 from .accounting import (AccountingPosition, PaymentMethod, Transaction,
-                         TransactionCursor, TransactionSummary)
+                         TransactionCursor, TransactionSummary, PreparedUndoTransaction)
 from .auth import Actor, UserData, AuthProviderInfo
 from .config import CurrencyConfig, DocumentsConfig, PriceConfig, Prices
 from .context import GQLContext
@@ -35,7 +35,7 @@ from .mutation_impl.common import check_id_list_is_valid
 from .order import (Deposit, DepositCursor, DocumentUpload, ExamRequest,
                     ExamRequestCursor, Order, OrderCursor, TaskCursor,
                     UploadCursor)
-from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs, query_print_job_by_id
+from .printing import PrintJob, PrintJobStateDescription, query_users_open_print_jobs, query_print_job_by_id, query_prepared_undo_transaction_by_print_job_id
 from .order_history import OrderHistoryCursor
 from .permission import Permission
 from .query_impl import filter_queries, id_queries
@@ -711,18 +711,20 @@ class Query:
         return result
 
     @gql_field(perm=Permission.PRINT_DOCUMENTS)
+    def prepared_undo_transactions_of_print_job(
+        self,
+        print_job_id: PrintJobId
+    ) -> List[PreparedUndoTransaction]:
+        with database.connect() as connection:
+            return query_prepared_undo_transaction_by_print_job_id(connection, print_job_id)
+
+    @gql_field(perm=Permission.PRINT_DOCUMENTS)
     def print_job_state(
         self,
-        info: Info[GQLContext, Any],
         print_job_id: PrintJobId
-    ) -> PrintJobStateDescription:
+    ) -> Optional[PrintJobStateDescription]:
         with database.connect() as connection:
-            job = query_print_job_by_id(connection, print_job_id)
-            if job is None:
-                return InvalidIdError(DataKind.PRINT_JOB, print_job_id)
-            elif job.username != info.context.actor.user.identifier:
-                return APIPermissionError()
-            return job
+            return query_print_job_by_id(connection, print_job_id)
 
 @gql_type
 class Subscription:

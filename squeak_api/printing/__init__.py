@@ -15,7 +15,7 @@ from strawberry.types import Info
 
 from squeak_api import models
 from squeak_api.auth import UserData
-from squeak_api.accounting import Transaction
+from squeak_api.accounting import Transaction, PreparedUndoTransaction
 from squeak_api.database import printers
 from squeak_api.document import Document
 from squeak_api.error import DataKind
@@ -305,3 +305,14 @@ def query_print_job_by_id(connection: Connection, id: PrintJobId) -> Optional[Pr
     )
     row = connection.execute(stmt).one_or_none()
     return PrintJob.from_db(row) if row is not None else None
+
+def query_prepared_undo_transaction_by_print_job_id(connection: Connection, id: PrintJobId) -> List[PreparedUndoTransaction]:
+    stmt = (
+        select(models.PreparedUndoTransactions)
+        .select_from(models.t_unhandled_failed_print_jobs)
+        .join(models.t_print_jobs_undo_transactions, models.t_print_jobs_undo_transactions.c.print_job_id == models.t_unhandled_failed_print_jobs.c.print_job_id)
+        .join(models.PreparedUndoTransactions, models.PreparedUndoTransactions.prepared_undo_transaction_id == models.t_print_jobs_undo_transactions.c.prepared_undo_transaction_id)
+        .where(models.t_unhandled_failed_print_jobs.c.print_job_id==str(id))
+    )
+    rows = connection.execute(stmt).all()
+    return [PreparedUndoTransaction.from_db(row) for row in rows]
