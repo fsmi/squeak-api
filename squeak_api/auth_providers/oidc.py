@@ -21,7 +21,7 @@ class OIDCAuthProvider(AuthProvider):
 
     # We only need the subsections, thus we assume that config contains dicts.
     def __init__(self, config: Dict[str, Dict[str, str]], role: UserRoles):
-        cfg = config["oidc"]
+        cfg = config
 
         check_value_non_empty(cfg["base-url"], "auth::oidc", "base-url")
         check_value_non_empty(cfg["client-id"], "auth::oidc", "client-id")
