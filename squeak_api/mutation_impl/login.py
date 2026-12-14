@@ -58,7 +58,7 @@ def login(username: str, password: str, provider: str) -> Credentials | GeneralE
             payload: Dict[str, Any] = {
                 "id": str(user.id),
                 "identifier": user.identifier,
-                "role": str(user.role),
+                "role": user.role.value,
                 "provider": provider,
                 "displayName": user.display_name,
                 "groups": user.groups,

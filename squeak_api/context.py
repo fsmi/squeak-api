@@ -13,7 +13,7 @@ from strawberry.subscriptions import MULTIPART_SUBSCRIPTION_PROTOCOL
 
 from . import cfg, database
 from .accounting import AccountingPosition, BillingPoint, PaymentMethod, Transaction
-from .auth import Actor, User, UserData
+from .auth import Actor, User, UserData, UserRoles
 from .document import Document, Examiner, Faculty, Lecture, RewardCategory
 from .information_banner import InformationBannerText
 from .loaders import (calculate_num_documents_and_pages_of_order,
@@ -185,7 +185,7 @@ def get_context_for_request(request: Union[Request, WebSocket], print_management
                     user = User(
                         claims["id"],
                         claims["identifier"],
-                        claims["role"],
+                        UserRoles.from_str(claims["role"]),
                         claims.get("displayName"),
                         claims["groups"],
                     )
