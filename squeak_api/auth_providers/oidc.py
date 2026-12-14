@@ -11,7 +11,7 @@ from squeak_api.utils.general import check_value_non_empty
 from . import AuthProvider
 
 
-class UserOIDCAuthProvider(AuthProvider):
+class OIDCAuthProvider(AuthProvider):
     """
     Provides authentication by checking users against a OIDC server.
     """
