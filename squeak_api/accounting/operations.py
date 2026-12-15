@@ -87,7 +87,8 @@ def _record_transaction_impl(
         connection.execute(stmt)
 
     result.lectures = lectures
-    invoice.record_transaction(result)
+    if invoice:
+        invoice.record_transaction(result)
     return result
 
 
@@ -165,16 +166,17 @@ def undo_transaction(
     # operations stored in "undo_data", while simultaneously calculating the
     # inverse operations (which would be needed to undo the new transaction)
     new_undo_data = {}
-    try:
-        for undo_op_name, value in row.undo_data.items():
-            op = UndoOperation.from_db_str(undo_op_name)
-            inverse_op_data = op.undo_and_get_inverse(connection, value)
-            if inverse_op_data is not None:  # pragma: no cover
-                new_op, new_val = inverse_op_data
-                new_undo_data[new_op] = new_val
+    if row.undo_data != '':
+        try:
+            for undo_op_name, value in row.undo_data.items():
+                op = UndoOperation.from_db_str(undo_op_name)
+                inverse_op_data = op.undo_and_get_inverse(connection, value)
+                if inverse_op_data is not None:  # pragma: no cover
+                    new_op, new_val = inverse_op_data
+                    new_undo_data[new_op] = new_val
 
-    except NoResultFound:
-        raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
+        except NoResultFound:
+            raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
     # The storno transaction is represented by the same transaction type
     # but inversed value.
     return _record_transaction_impl(
@@ -219,7 +221,6 @@ def prepare_undo_transaction(
     row = connection.execute(stmt).one_or_none()
     if row is None:
         raise UserError(GeneralError("UNDO_TRANSACTION_FAILED"))
-
     stmt = (
         insert(models.PreparedUndoTransactions)
         .values(

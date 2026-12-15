@@ -639,7 +639,6 @@ class Mutation:
         available attributes of a document, while the remainder is set by
         the server as fitting for a newly created upload.
         """
-        print("123")
         return uploads.create_upload_for_tag(tag, data, file, user_id)
 
     @gql_mutation(perm=Permission.CREATE_UPLOADS,
@@ -846,11 +845,7 @@ class Mutation:
 
         Returns the currently authenticated user or an according error.
         """
-        try:
-            return login.update_user_specific_data(info, new_data, delete_old_data)
-        except Exception as e:
-            print(e)
-            return e
+        return login.update_user_specific_data(info, new_data, delete_old_data)
 
     @gql_mutation(impl=login.login)
     def login(self, username: str, password: str, provider: AuthProviderId) -> LoginResult:
@@ -895,7 +890,6 @@ class Mutation:
         Returns the new transaction or an according error.
         """
         a = transactions.undo_transaction(info.context, transaction_id, force_undo=force, payment_method_id=payment_method_id)
-        print("sfd", a)
         return a
 
     @gql_mutation(perm=Permission.RECORD_TRANSACTIONS,

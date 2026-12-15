@@ -595,7 +595,7 @@ async def finalize_prepared_undo_transactions(
                 {payment_method_str}
                 {print_job_str}
             ) {{
-                ... on FinalizePreparedUndoTransaction {{
+                ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id

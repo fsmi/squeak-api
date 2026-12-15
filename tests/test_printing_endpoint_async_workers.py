@@ -301,6 +301,38 @@ async def undo_query(transaction_id, print_management: Optional[MockPrintManagem
         print_management._shutdown()
     return result
 
+async def revert_query(print_job_id, print_management: Optional[MockPrintManagementClient] = None, payment_method_id: Optional[PaymentMethodId] = None):
+    payment_method_str = "" if payment_method_id is None else f"""paymentMethodId: "{payment_method_id}" """
+    query = f"""
+        mutation {{
+            revertPrintJob(printJobId: "{print_job_id}", {payment_method_str}) {{
+                ... on FinalizePrintJobTransactions {{
+                    invoiceReverted
+                }}
+                ... on InvalidIdError {{
+                    errorCode
+                    msg
+                    dataKind
+                    invalidId
+                }}
+                ... on PaymentMethodNegativePriceError {{
+                    errorCode
+                    msg
+                }}
+                ... on GeneralError {{
+                    errorCode
+                    msg
+                }}
+            }}
+        }}
+    """
+    print(query)
+    print_management = print_management or MockPrintManagementClient()
+    result = await schema.execute(query, context_value=_context(print_management))
+    if print_management is None:
+        print_management._shutdown()
+    return result
+
 async def print_query(
     documents: List[DocumentId],
     deposits: List[List[LectureId]],
@@ -599,7 +631,7 @@ async def finalize_prepared_undo_transactions(
                 {payment_method_str}
                 {print_job_str}
             ) {{
-                ... on FinalizePreparedUndoTransaction {{
+                ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id
@@ -809,4 +841,57 @@ async def test_workers_correct_error_after_failed_job_submit(timeout):
             assert response.data is not None
             assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timeout", [0, 0.5])
+async def test_workers_invoice_revert(timeout):
+    printer = DoNothingPrinter({}, timeout=timeout, id_to_data=False)
+    fp_test = FrontpageGeneratorMock()
+
+    with override_config({
+        "pricing.price.per_page": Money(Decimal("0.1")),
+        "pricing.price.per_oral_exam_deposit": Money(Decimal(5)),
+        "printing.print_frontpage": True,
+        "printing.reverse_frontpage_orientation": True,
+        "printing.print_billing": True,
+        "printing.frontpage_generator": fp_test,
+        "printing.printer_connection": printer,
+        "rewards.reward_policy": RewardTestPolicy(None),
+    }), setup_tmpdir(), database.connect() as con:
+
+        print_management = MockPrintManagementClient(job_polling_time=0.5)
+
+        current_state = None
+        async def job_state_listener(id):
+            nonlocal current_state
+            async for state in print_job_subscription(PrintJobId(id), print_management=print_management):
+                current_state = state
+
+        response = await print_query(
+            [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
+        )
+        result = response.data["submitPrintDocumentsJob"]['id']
+        assert result is not None
+
+        assert len(get_prepared_undo_statements(con)) == 1
+        assert len(unhandled_failed_print_jobs(con)) == 0
+
+        id = uuid.UUID(result)
+        time.sleep(print_management.printing.job_polling_time/2)
+        task = asyncio.create_task(job_state_listener(id))
+
+        while current_state == None or current_state.data['printJobState'] is None or current_state.data['printJobState']['state'] == "WAITING":
+            await asyncio.sleep(0.1)
+        assert current_state.data['printJobState']['state'] == "PROCESSING"
+
+        printer.advance_print(print_management.printing.job_mapping[id], "finished")
+        while current_state.data['printJobState']['state'] == "PROCESSING":
+            await asyncio.sleep(0.1)
+        assert print_management.printing.job_progress[id].state.to_db_str() == "finished"
+        assert current_state.data['printJobState']['state'] == "FINISHED"
+
+        current_state = None
+        await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
+
+        response = await revert_query(id, print_management=print_management)
+        assert response.data['revertPrintJob']['invoiceReverted'] == True
 

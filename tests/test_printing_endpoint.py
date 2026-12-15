@@ -276,7 +276,7 @@ async def undo_query(transaction_id, print_management: Optional[MockPrintManagem
     payment_method_str = "" if payment_method_id is None else f"""paymentMethodId: "{payment_method_id}" """
     query = f"""
         mutation {{
-            undoTransaction(transactionId: "{transaction_id}",{payment_method_str}) {{
+            undoTransaction(transactionId: "{transaction_id}", force: true, {payment_method_str}) {{
                 ... on Transaction {{
                     id
                     value
@@ -290,13 +290,12 @@ async def undo_query(transaction_id, print_management: Optional[MockPrintManagem
             }}
         }}
     """
-
+    print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management))
     if print_management is None:
         print_management._shutdown()
     return result
-
 
 async def print_query(
     documents: List[DocumentId],
@@ -405,7 +404,7 @@ async def finalize_prepared_undo_transactions(
                 {payment_method_str}
                 {print_job_str}
             ) {{
-                ... on FinalizePreparedUndoTransaction {{
+                ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id
@@ -469,6 +468,7 @@ async def finalize_prepared_undo_transactions(
     print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management))
+    print(result)
     if print_management is None:
         print_management._shutdown()
     return result
@@ -845,6 +845,8 @@ async def test_printing_errors():
             _check_transactions(con, Money(Decimal(0)), n_prints=6, n_deposits=2, n_donations=2)
 
 
+
+
 @pytest.mark.asyncio
 async def test_undo_printing():
     printer = DoNothingPrinter({})
@@ -872,6 +874,8 @@ async def test_undo_printing():
         transactions2 = []
         for transaction in transactions1:
             response = await undo_query(transaction["id"])
+            assert response.data["undoTransaction"]['errorCode'] == "PAYMENT_METHOD_NEGATIVE_PRICE"
+            response = await undo_query(transaction["id"], payment_method_id=PAYMENT_METHOD_3)
             transactions2.append(response.data["undoTransaction"])
         _check_transactions(
             con, Money(Decimal(0)), n_prints=2, n_deposits=2, n_donations=2
@@ -879,8 +883,6 @@ async def test_undo_printing():
 
         for transaction in transactions2:
             response = await undo_query(transaction["id"])
-            assert response.data["undoTransaction"]['errorCode'] == "PAYMENT_METHOD_NEGATIVE_PRICE"
-            response = await undo_query(transaction["id"], payment_method_id=PAYMENT_METHOD_3)
             assert response.data["undoTransaction"]["id"] is not None
         _check_transactions(
             con, Money(Decimal(6)), n_prints=3, n_deposits=3, n_donations=3
