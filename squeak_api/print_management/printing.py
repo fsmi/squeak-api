@@ -346,7 +346,7 @@ class PrintWorker:
         create_print_job(job, username)
         result, _ = self._execute_print(job, sync=True)
         update_print_job_state(job.id, PrintJobState.FINISHED)
-        return result if isinstance(result, TransactionAbortedError) else self.retrieve_job_result(id)
+        return result if isinstance(result, TransactionAbortedError) else self.retrieve_job_result(job.id)
 
     def _execute_print(self, job: PrintJobDefinition, sync: bool = True) -> Tuple[TransactionAbortedError | Optional[int], models.PreparedUndoTransactions]:
         with database.connect() as connection:
