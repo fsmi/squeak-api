@@ -320,7 +320,7 @@ class PrintWorker:
     def check_can_print(self, username: str):                          
         if username and any_unresolved_failed_print_jobs(username):
             raise UserError(GeneralError("PRINT_JOB_FORBIDDEN"))
-
+        
     def submit(self, job: PrintJobDefinition, username: str) -> PrintJobId:
         self.check_can_print(username)
         self._register(job)
@@ -343,7 +343,9 @@ class PrintWorker:
 
     def print_sync(self, job: PrintJobDefinition, username: str) -> None | TransactionAbortedError:
         self.check_can_print(username)
+        create_print_job(job, username)
         result, _ = self._execute_print(job, sync=True)
+        update_print_job_state(job.id, PrintJobState.FINISHED)
         return result if isinstance(result, TransactionAbortedError) else self.retrieve_job_result(id)
 
     def _execute_print(self, job: PrintJobDefinition, sync: bool = True) -> Tuple[TransactionAbortedError | Optional[int], models.PreparedUndoTransactions]:
