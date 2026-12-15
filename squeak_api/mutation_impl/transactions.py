@@ -1270,7 +1270,7 @@ def revert_print(
             )
             trans_data = connection.execute(stmt).all()
             accounting_position_id = trans_data[0].accounting_position_id
-            ids = [transaction.id for transaction in trans_data]
+            ids = [transaction.public_id for transaction in trans_data]
             
             invoice = context.print_management.get_invoice(print_job_id)
 
