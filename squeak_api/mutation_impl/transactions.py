@@ -1293,7 +1293,6 @@ def revert_print(
                 _check_payment_method_can_payout(connection, payment_method_id)
 
             undone_transactions = []
-            logging.error(f"debug: ids: {','.join([str(id) for id in ids])}, rows: {','.join([str(row.public_id) for row in trans_data])}")
             for transaction_id in ids:
                 transaction = operations.undo_transaction(connection, invoice, transaction_id, context.actor, payment_method_id)
                 undone_transactions.append(transaction)
