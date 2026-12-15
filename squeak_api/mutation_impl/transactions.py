@@ -1264,7 +1264,7 @@ def revert_print(
         new_invoice = False
         try:
             stmt = (
-                select(models.Transactions.transaction_id, models.Transactions.accounting_position_id)
+                select(models.Transactions.public_id, models.Transactions.accounting_position_id)
                 .select_from(models.PrintJobs)
                 .join(models.PrintJobs.transaction)
             )
