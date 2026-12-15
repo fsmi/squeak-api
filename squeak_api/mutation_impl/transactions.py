@@ -1292,7 +1292,7 @@ def revert_print(
 
             undone_transactions = []
             for transaction_id in ids:
-                transaction = operations.undo_transaction(connection, transaction_id, transaction_id, payment_method_id, invoice)
+                transaction = operations.undo_transaction(connection, invoice, transaction_id, context.actor, payment_method_id)
                 undone_transactions.append(transaction)
             connection.commit()
             if new_invoice:
