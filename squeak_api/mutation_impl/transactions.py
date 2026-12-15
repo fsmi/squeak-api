@@ -1267,6 +1267,7 @@ def revert_print(
                 select(models.Transactions.public_id, models.Transactions.accounting_position_id)
                 .select_from(models.PrintJobs)
                 .join(models.PrintJobs.transaction)
+                .where(models.PrintJobs.print_job_id == print_job_id)
                 .distinct()
             )
             trans_data = connection.execute(stmt).all()
