@@ -143,7 +143,7 @@ def undo_transaction(
 ) -> Transaction:
     # read the data of the transaction
     import logging
-    logging.error(f"debug: undo_transaction", transaction_id)
+    logging.error(f"debug: undo_transaction {str(transaction_id)}")
     stmt = (
         select(
             transactions.c.transaction_id,
