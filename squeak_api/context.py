@@ -27,7 +27,8 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_lectures_of_document, load_lectures_of_order,
                       load_user_data_from_username, load_texts_of_information_banner,
                       load_documents_of_print_job, load_transactions_of_print_job,
-                      load_num_pages_of_print_job, load_user_of_order)
+                      load_num_pages_of_print_job, load_user_of_order,
+                      load_payment_method_of_transaction)
 from .order import Deposit
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
                       OrderId, RequestId, UploadId, InformationBannerId, PrintJobId, UserId)
@@ -62,6 +63,7 @@ class GQLContext:
     document_of_request: DataLoader[RequestId, Document]
     deposit_of_upload: DataLoader[UploadId, Optional[Deposit]]
     accounting_position_of_transaction: DataLoader[int, AccountingPosition]
+    payment_method_of_transaction: DataLoader[int, PaymentMethod]
     billing_points_of_accounting_position: DataLoader[
         AccountingPositionId, List[BillingPoint]
     ]
@@ -91,6 +93,9 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
     deposit_of_upload = DataLoader(load_fn=load_deposit_of_upload)
     accounting_position_of_transaction = DataLoader(
         load_fn=load_accounting_position_of_transaction
+    )
+    payment_method_of_transaction = DataLoader(
+        load_fn=load_payment_method_of_transaction
     )
     billing_points_of_accounting_position = DataLoader(
         load_fn=load_billing_points_of_accounting_position
@@ -147,6 +152,7 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
         document_of_request,
         deposit_of_upload,
         accounting_position_of_transaction,
+        payment_method_of_transaction,
         billing_points_of_accounting_position,
         user_data,
         texts_of_information_banner,

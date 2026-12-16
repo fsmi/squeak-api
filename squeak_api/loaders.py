@@ -12,7 +12,7 @@ from sqlalchemy.sql.schema import Table  # type: ignore[import]
 from . import database
 from .accounting import AccountingPosition, BillingPoint, PaymentMethod, Transaction
 from .auth import UserData
-from .database import (accounting_positions, billing_points, deposit_lecture,
+from .database import (accounting_positions, payment_methods, billing_points, deposit_lecture,
                        deposits, document_examiner, document_lecture,
                        documents, exam_requests, examiners, faculties,
                        lecture_alias, lectures, order_document, order_examiner,
@@ -414,6 +414,33 @@ async def load_accounting_position_of_transaction(
         mapping = {}
         for row in result:
             mapping[row.transaction_id] = AccountingPosition.from_db(row)
+
+    return [mapping[id] for id in keys]
+
+async def load_payment_method_of_transaction(
+    keys: List[int],
+) -> List[PaymentMethod]:
+    with database.connect() as connection:
+        stmt = (
+            select(
+                transactions.c.transaction_id,
+                payment_methods.c.payment_method_id,
+                payment_methods.c.name,
+            )
+            .select_from(
+                transactions.join(
+                    payment_methods,
+                    transactions.c.payment_method_id
+                    == payment_methods.c.payment_method_id,
+                )
+            )
+            .where(transactions.c.transaction_id.in_(keys))
+        )
+        result = connection.execute(stmt)
+
+        mapping = {}
+        for row in result:
+            mapping[row.transaction_id] = PaymentMethod.from_db(row)
 
     return [mapping[id] for id in keys]
 

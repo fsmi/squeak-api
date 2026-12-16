@@ -300,6 +300,14 @@ class Transaction:
             self.serial_id
         )
 
+    @gql_field
+    async def payment_method(
+        self, info: Info[GQLContext, Any]
+    ) -> PaymentMethod:
+        return await info.context.payment_method_of_transaction.load(
+            self.serial_id
+        )
+
     def __init__(
         self,
         id: TransactionId,
