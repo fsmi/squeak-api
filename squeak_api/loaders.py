@@ -426,6 +426,8 @@ async def load_payment_method_of_transaction(
                 transactions.c.transaction_id,
                 payment_methods.c.payment_method_id,
                 payment_methods.c.name,
+                payment_methods.c.can_payout,
+                payment_methods.c.failure_prone
             )
             .select_from(
                 transactions.join(
