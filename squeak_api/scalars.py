@@ -74,9 +74,6 @@ _define_id_scalar(PaymentMethodId)
 TransactionId = NewType("TransactionId", UUID)
 _define_id_scalar(TransactionId)
 
-PreparedUndoTransactionId = NewType("PreparedUndoTransactionId", UUID)
-_define_id_scalar(PreparedUndoTransactionId)
-
 BillingPointId = NewType("BillingPointId", UUID)
 _define_id_scalar(BillingPointId)
 

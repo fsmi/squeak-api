@@ -88,7 +88,6 @@ class AccountingPositions(Base):
     accounting_positions_ip_mapping: Mapped[list['AccountingPositionsIpMapping']] = relationship('AccountingPositionsIpMapping', back_populates='accounting_position')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='accounting_position')
     billing_points: Mapped[list['BillingPoints']] = relationship('BillingPoints', back_populates='accounting_position')
-    prepared_undo_transactions: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', back_populates='accounting_position')
 
 
 t_active_deposits = Table(
@@ -278,7 +277,6 @@ class PaymentMethods(Base):
 
     accounting_position: Mapped[list['AccountingPositions']] = relationship('AccountingPositions', secondary='accounting_position_payment_method', back_populates='payment_method')
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='payment_method')
-    prepared_undo_transactions: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', back_populates='payment_method')
 
 
 class Printers(Base):
@@ -430,7 +428,6 @@ class Users(Base):
     transactions: Mapped[list['Transactions']] = relationship('Transactions', back_populates='users')
     transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='user_transactions_mapping', back_populates='user')
     user_order_history: Mapped[list['UserOrderHistory']] = relationship('UserOrderHistory', back_populates='user')
-    prepared_undo_transactions: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', back_populates='users')
     uploads: Mapped[list['Uploads']] = relationship('Uploads', back_populates='users')
     upload: Mapped[list['Uploads']] = relationship('Uploads', secondary='user_own_upload_mapping', back_populates='user')
 
@@ -575,7 +572,6 @@ class PrintJobs(Base):
     printer: Mapped['Printers'] = relationship('Printers', back_populates='print_jobs')
     users: Mapped['Users'] = relationship('Users', back_populates='print_jobs')
     transaction: Mapped[list['Transactions']] = relationship('Transactions', secondary='print_job_transactions', back_populates='print_job')
-    prepared_undo_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', secondary='print_jobs_undo_transactions', back_populates='print_job')
 
 
 t_printer_accounting_position = Table(
@@ -625,8 +621,6 @@ class Transactions(Base):
     users: Mapped[Optional['Users']] = relationship('Users', back_populates='transactions')
     user: Mapped[list['Users']] = relationship('Users', secondary='user_transactions_mapping', back_populates='transaction')
     billing_points: Mapped[list['BillingPoints']] = relationship('BillingPoints', back_populates='transactions')
-    prepared_undo_transactions_created_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', foreign_keys='[PreparedUndoTransactions.created_transaction]', back_populates='transactions')
-    prepared_undo_transactions_transaction: Mapped[list['PreparedUndoTransactions']] = relationship('PreparedUndoTransactions', foreign_keys='[PreparedUndoTransactions.transaction_id]', back_populates='transaction')
 
 
 class UserOrderHistory(Base):
@@ -711,36 +705,6 @@ class LectureAlias(Base):
     alias: Mapped[str] = mapped_column(String(255), primary_key=True)
 
     lecture: Mapped['Lectures'] = relationship('Lectures', back_populates='lecture_alias')
-
-
-class PreparedUndoTransactions(Base):
-    __tablename__ = 'prepared_undo_transactions'
-    __table_args__ = (
-        ForeignKeyConstraint(['accounting_position_id'], ['accounting_positions.accounting_position_id'], name='prepared_undo_transactions_accounting_position_id_fkey'),
-        ForeignKeyConstraint(['created_transaction'], ['transactions.transaction_id'], name='prepared_undo_transactions_created_transaction_fkey'),
-        ForeignKeyConstraint(['payment_method_id'], ['payment_methods.payment_method_id'], name='prepared_undo_transactions_payment_method_id_fkey'),
-        ForeignKeyConstraint(['transaction_id'], ['transactions.transaction_id'], name='prepared_undo_transactions_transaction_id_fkey'),
-        ForeignKeyConstraint(['username'], ['users.identifier'], name='prepared_undo_transactions_username_fkey'),
-        PrimaryKeyConstraint('prepared_undo_transaction_id', name='prepared_undo_transactions_pkey')
-    )
-
-    prepared_undo_transaction_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, server_default=text('gen_random_uuid()'))
-    transaction_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    value: Mapped[int] = mapped_column(Integer, nullable=False)
-    taxes: Mapped[int] = mapped_column(Integer, nullable=False)
-    transaction_type: Mapped[TransactionType] = mapped_column(Enum(TransactionType, values_callable=lambda cls: [member.value for member in cls], name='transaction_type'), nullable=False)
-    accounting_position_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
-    created_transaction: Mapped[Optional[int]] = mapped_column(Integer)
-    payment_method_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
-    username: Mapped[Optional[str]] = mapped_column(Text)
-
-    accounting_position: Mapped['AccountingPositions'] = relationship('AccountingPositions', back_populates='prepared_undo_transactions')
-    transactions: Mapped[Optional['Transactions']] = relationship('Transactions', foreign_keys=[created_transaction], back_populates='prepared_undo_transactions_created_transaction')
-    payment_method: Mapped[Optional['PaymentMethods']] = relationship('PaymentMethods', back_populates='prepared_undo_transactions')
-    transaction: Mapped['Transactions'] = relationship('Transactions', foreign_keys=[transaction_id], back_populates='prepared_undo_transactions_transaction')
-    users: Mapped[Optional['Users']] = relationship('Users', back_populates='prepared_undo_transactions')
-    print_job: Mapped[list['PrintJobs']] = relationship('PrintJobs', secondary='print_jobs_undo_transactions', back_populates='prepared_undo_transaction')
 
 
 t_print_job_documents = Table(
@@ -835,16 +799,6 @@ t_user_transactions_mapping = Table(
     ForeignKeyConstraint(['transaction_id'], ['transactions.public_id'], name='user_transactions_mapping_transaction_id_fkey'),
     ForeignKeyConstraint(['user_id'], ['users.user_id'], ondelete='CASCADE', name='user_transactions_mapping_user_id_fkey'),
     PrimaryKeyConstraint('user_id', 'transaction_id', name='user_transactions_mapping_pkey')
-)
-
-
-t_print_jobs_undo_transactions = Table(
-    'print_jobs_undo_transactions', Base.metadata,
-    Column('print_job_id', Uuid, primary_key=True),
-    Column('prepared_undo_transaction_id', Uuid, primary_key=True),
-    ForeignKeyConstraint(['prepared_undo_transaction_id'], ['prepared_undo_transactions.prepared_undo_transaction_id'], name='print_jobs_undo_transactions_prepared_undo_transaction_id_fkey'),
-    ForeignKeyConstraint(['print_job_id'], ['print_jobs.print_job_id'], name='print_jobs_undo_transactions_print_job_id_fkey'),
-    PrimaryKeyConstraint('print_job_id', 'prepared_undo_transaction_id', name='print_jobs_undo_transactions_pkey')
 )
 
 

@@ -7,9 +7,8 @@ from typing import List, Tuple, Optional, AsyncGenerator, Callable, Dict, Set, A
 from dataclasses import dataclass
 from uuid import uuid4
 from datetime import datetime
-from sqlalchemy import update, insert, select, delete, Connection
+from sqlalchemy import update, insert, select, Connection
 import time
-import asyncio
 from queue import Queue
 import threading
 import shutil
@@ -19,7 +18,7 @@ from squeak_api import cfg, database, models
 from squeak_api.printing import PrintJobState
 from squeak_api.frontpage import BillingEntry, BillingInformation, EntryType
 from squeak_api.scalars import DocumentId, PrinterId, PaymentMethodId, AccountingPositionId, PrintJobId
-from squeak_api.accounting import Money, Transaction, Lecture, TransactionType, operations, PreparedUndoTransaction
+from squeak_api.accounting import Money, Transaction, Lecture, TransactionType, operations
 from squeak_api.error import (map_error, InvalidIdError, StringTooLargeError, PriceError, DataKind,
                               PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError, UserError)
 from squeak_api.files import FileHandler
@@ -39,25 +38,10 @@ def _get_undo_payment_method(connection: Connection, payment_method_id: PaymentM
         undo_payment_method_id = default_payout
     return undo_payment_method_id
 
-def _generate_prepare_undo_statements(
-    connection: Connection,
-    job: PrintJobDefinition,
-    undo_payment_method_id: PaymentMethodId
-) -> List[models.PreparedUndoTransactions]:
-    undo_transactions = []
-    for transaction in job.rollback_info.done_transactions:
-        undo_transactions.append(
-            operations.prepare_undo_transaction(
-                connection, transaction.id, job.rollback_info.username, undo_payment_method_id
-            )
-        )
-    return undo_transactions
-
 def recover_from_printing_error_after_submission(
     job: PrintJobDefinition,
     e: Exception,
-    undo_transactions: Optional[List[PreparedUndoTransaction]] = None
-) -> Tuple[TransactionAbortedError, models.PreparedUndoTransactions]:
+) -> TransactionAbortedError:
     payment_method_id = job.rollback_info.payment_method_id
     done_transactions = job.rollback_info.done_transactions
 
@@ -74,23 +58,7 @@ def recover_from_printing_error_after_submission(
     logging.error(f"Encountered exception: {e}")
 
     with database.connect() as connection:
-        undo_payment_method_id = payment_method_id
-
         undo_payment_method_id = _get_undo_payment_method(connection, job.rollback_info.payment_method_id)
-        if undo_transactions is None:
-            stmt = (
-                select(models.PreparedUndoTransactions)
-                .select_from(models.PreparedUndoTransactions)
-                .join(models.PreparedUndoTransactions.print_job)
-                .where(models.PrintJobs.print_job_id==job.id)
-            )
-            undo_transactions = connection.execute(stmt).mappings().all()
-            if len(undo_transactions) == 0:
-                undo_transactions = _generate_prepare_undo_statements(connection, job, undo_payment_method_id)
-        stmt = (
-            select(models.PreparedUndoTransactions)
-        )
-        connection.commit()
 
     aborted_transactions = transactions_by_id([transaction.id for transaction in done_transactions])
 
@@ -110,11 +78,10 @@ def recover_from_printing_error_after_submission(
         reason=error,
         error_message=error_message,
         aborted_transactions=aborted_transactions,
-        undo_transactions=[PreparedUndoTransaction.from_model(transaction) for transaction in undo_transactions],
         payment_method_id=payment_method_id,
         undo_payment_method_id=undo_payment_method_id
     )
-    return transaction_aborted_error, aborted_transactions
+    return transaction_aborted_error
 
 
 def create_print_job(
@@ -278,8 +245,7 @@ class PrintWorker:
     def _recover_open_jobs(self):
         # check whether there are unfinished jobs noted in the db, e.g. after a power loss or server crash.
         # If so, then try to retrieve their current status and handle them until they finish.
-        # As the undo statements are already created, there won't be much different to the normal handling of the jobs.
-        # If there status cannot be retrieved anymore, handle them as cancelled and thus offload the verification of the job to the client/user.
+        # If their status cannot be retrieved anymore, handle them as cancelled and thus offload the verification of the job to the client/user.
         open_jobs = []
         with database.connect() as connection:
             stmt = (
@@ -327,44 +293,26 @@ class PrintWorker:
         started = self.job_mutex[job.id]
         future = self.executor.submit(self._handle_print_job, job, username)
         if not started.wait(self.TIMEOUT):
-            if future.cancel():                     # never started, so treat it as failed (no zombie job)
-                logging.error("print executor busy, job %s never started", job.id)
-                error, _ = recover_from_printing_error_after_submission(
+            if future.cancel():
+                error = recover_from_printing_error_after_submission(
                     job, TimeoutError("print job could not be started"))
                 with self._lock:
                     self.job_results[job.id] = error
                     self.job_progress[job.id] = PrintJobStateDescription(state=PrintJobState.ABORTED)
                 self._finish(job.id)
                 return job.id
-            logging.error(f"debug: waiting at indefinite lock")
-            started.wait()                          # it's running, just slow
-            logging.error(f"debug: after indefinite")
+            started.wait()
         return job.id
 
     def print_sync(self, job: PrintJobDefinition, username: str) -> None | TransactionAbortedError:
         self.check_can_print(username)
         create_print_job(job, username)
-        result, _ = self._execute_print(job, sync=True)
+        result = self._execute_print(job)
+        # TODO: set state to aborted on error
         update_print_job_state(job.id, PrintJobState.FINISHED)
         return result if isinstance(result, TransactionAbortedError) else None
 
-    def _execute_print(self, job: PrintJobDefinition, sync: bool = True) -> Tuple[TransactionAbortedError | Optional[int], models.PreparedUndoTransactions]:
-        with database.connect() as connection:
-            payment_method_id = _get_undo_payment_method(connection, job.rollback_info.payment_method_id)
-            prepared_undo_transactions = _generate_prepare_undo_statements(connection, job, payment_method_id)
-            if not sync:
-                # we have a separate job, connect the undo statements to the print job
-                stmt = (
-                    insert(models.t_print_jobs_undo_transactions)
-                    .values([
-                        { 
-                            "print_job_id": job.id, 
-                            "prepared_undo_transaction_id": transaction.prepared_undo_transaction_id 
-                        } for transaction in prepared_undo_transactions
-                    ])
-                )
-                connection.execute(stmt)
-            connection.commit()
+    def _execute_print(self, job: PrintJobDefinition) -> TransactionAbortedError | Optional[int]:
         logging.error(f"debug: before setting")
         if (started := self.job_mutex.get(job.id)) is not None:
             logging.error(f"debug: setting")
@@ -391,16 +339,16 @@ class PrintWorker:
                 )
             
             logging.info("Print job sent")
-            return id, prepared_undo_transactions
+            return id
         except Exception as e:
             logging.error(f"received during printing: {e}")
-            return recover_from_printing_error_after_submission(job, e, prepared_undo_transactions)
+            return recover_from_printing_error_after_submission(job, e)
             
     def _handle_print_job(self, job: PrintJobDefinition, username: str):
         try:
             print_job = create_print_job(job, username)
             self._set_progress(job.id, PrintJobStateDescription(state=print_job.job_state))
-            mapped_id, undo_transactions = self._execute_print(job, sync=False)
+            mapped_id = self._execute_print(job)
 
             if isinstance(mapped_id, TransactionAbortedError):
                 logging.error(
@@ -418,7 +366,7 @@ class PrintWorker:
             self._poll_job_state(job.id, job.printer_id, cfg.printing.printer_connection)
             if (state := self.job_progress[job.id]).state in [PrintJobState.CANCELLED, PrintJobState.ABORTED]:
                 msg = Exception(f"Print job was cancelled or aborted. Last reason: {state.reason}; {state.message}")
-                result, _ = recover_from_printing_error_after_submission(job, msg, undo_transactions)
+                result = recover_from_printing_error_after_submission(job, msg)
             else:
                 result = job.rollback_info.done_transactions
                 shutil.rmtree(job.output_path, ignore_errors=True)
@@ -428,7 +376,7 @@ class PrintWorker:
             logging.exception("print job %s crashed, keeping %s", job.id, job.output_path)
             if job.id not in self.job_results:
                 try:
-                    error, _ = recover_from_printing_error_after_submission(job, e)
+                    error = recover_from_printing_error_after_submission(job, e)
                     self.job_results[job.id] = error
                     update_print_job_state(job.id, PrintJobState.ABORTED)
                 finally:
@@ -522,26 +470,6 @@ class PrintWorker:
             # print was successfull, we don't need the data anymore
             self.invalidate_invoice(id)
             self.job_results.pop(id, None)
-
-            with database.connect() as connection:
-                stmt = (
-                    delete(models.t_print_jobs_undo_transactions)
-                    .where(models.t_print_jobs_undo_transactions.c.print_job_id==id)
-                    .returning(models.t_print_jobs_undo_transactions.c.prepared_undo_transaction_id)
-                )
-                ids = connection.execute(stmt).scalars().all()
-                stmt = (
-                    delete(models.PreparedUndoTransactions)
-                    .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(ids))
-                )
-                if (count := connection.execute(stmt).rowcount) != len(ids):
-                    logging.error(
-                        f"Print job {id} attempted to delete {count} many prepared undo statements, "
-                        f"however, only {len(ids)} many are associated to it."
-                    )
-                    connection.rollback()
-                else:
-                    connection.commit()
         return result
 
     def get_state(self, job_id) -> PrintJobStateDescription | InvalidIdError:

@@ -24,7 +24,7 @@ from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                UploadId, PreparedUndoTransactionId, PrintJobId)
+                                UploadId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 from tests.utils.print_management import MockPrintManagementClient
@@ -368,9 +368,6 @@ async def print_query(
                     }}
                     errorMessage
                     undoPaymentMethodId
-                    undoTransactions {{
-                        id
-                    }}
                     abortedTransactions {{
                         id
                         isUndone
@@ -388,64 +385,20 @@ async def print_query(
         print_management._shutdown()
     return result
 
-async def finalize_prepared_undo_transactions(
-    transaction_ids: List[PreparedUndoTransactionId],
+async def revert_print_job(
+    print_job_id: PrintJobId,
     payment_method_id: Optional[PaymentMethodId] = None,
-    print_job_id: Optional[PrintJobId] = None,
     print_management: Optional[MockPrintManagementClient] = None
 ):
-    transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
     payment_method_str = f"""paymentMethodId: "{payment_method_id}",""" if payment_method_id is not None else ""
-    print_job_str = f"""printJobId: "{print_job_id}",""" if print_job_id is not None else ""
     query = f"""
         mutation {{
-            finalizePreparedUndoTransactions(
-                transactionIds: [{transaction_str}],
-                {payment_method_str}
-                {print_job_str}
-            ) {{
+            revertPrintJob(printJobId: "{print_job_id}", {payment_method_str}) {{
                 ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id
-                        value
-                        netValue
-                        taxes
-                        associatedTag
-                        comment
-                        transactionType
-                        timestamp
-                        isUndone
-                        username
-                        lectures {{
-                            id
-                            displayName
-                            validated
-                            comment
-                            aliases
-                            faculty {{
-                                id
-                                displayName
-                            }}
-                            availableRewards {{
-                                documentType
-                                language
-                            }}
-                        }}
                         isStorno
-                        serialId
-                        user {{
-                            identifier
-                            displayName
-                        }}
-                        accountingPosition {{
-                            id
-                            name
-                            billingPoints {{
-                                id
-                                timestamp
-                            }}
-                        }}
                     }}
                 }}
                 ... on InvalidIdError {{
@@ -454,18 +407,17 @@ async def finalize_prepared_undo_transactions(
                     dataKind
                     invalidId
                 }}
-                ... on GeneralError {{
+                ... on PaymentMethodNegativePriceError {{
                     errorCode
                     msg
                 }}
-                ... on PaymentMethodNegativePriceError {{
+                ... on GeneralError {{
                     errorCode
                     msg
                 }}
             }}
         }}
     """
-    print(query)
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management))
     print(result)
@@ -775,19 +727,20 @@ async def test_printing_errors():
             response = (await print_query(
                 [DOCUMENT_0], [], Money(Decimal("0.1"))
             ))
+            print(response)
             response = response.data['printDocuments']
             assert response["printJobId"] is not None
             assert response['errorCode'] == 'CRITICAL_PRINTING_ERROR'
             assert response['paymentMethodId'] == str(PAYMENT_METHOD)
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
             assert len(response['abortedTransactions']) == 1
-            assert len(response['undoTransactions']) == 1
             assert not response['abortedTransactions'][0]['isUndone']
             assert response['errorMessage'] == "Some critical error happened"
             # _check_transactions(con, Money(Decimal("0.1")), n_prints=2)
 
-            ids = [transaction['id'] for transaction in response['undoTransactions']]
-            undo_response = (await finalize_prepared_undo_transactions(ids, payment_method_id=PAYMENT_METHOD_3, print_job_id=response["printJobId"])).data['finalizePreparedUndoTransactions']
+            id = response['printJobId']
+            undo_response = (await revert_print_job(id, payment_method_id=PAYMENT_METHOD_3)).data['revertPrintJob']
+            print(undo_response)
             assert len(undo_response['transactions']) == 1
             assert undo_response['transactions'][0]['isStorno']
 
@@ -805,10 +758,10 @@ async def test_printing_errors():
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD)
             assert response['errorMessage'] == "Some critical error happened"
 
-            ids = [transaction['id'] for transaction in response['undoTransactions']]
-            undo_response = (await finalize_prepared_undo_transactions(ids)).data['finalizePreparedUndoTransactions']
+            id = response['printJobId']
+            undo_response = (await revert_print_job(id)).data['revertPrintJob']
             assert undo_response['errorCode'] == "PAYMENT_METHOD_NEGATIVE_PRICE"
-            undo_response = (await finalize_prepared_undo_transactions(ids, payment_method_id=PAYMENT_METHOD_3, print_job_id=response["printJobId"])).data['finalizePreparedUndoTransactions']
+            undo_response = (await revert_print_job(id, payment_method_id=PAYMENT_METHOD_3)).data['revertPrintJob']
             assert undo_response['transactions'][0]['isStorno']
 
             # the transactions are already created but then undone
@@ -834,13 +787,11 @@ async def test_printing_errors():
             assert response['paymentMethodId'] == str(PAYMENT_METHOD_2)
             assert response['undoPaymentMethodId'] == str(PAYMENT_METHOD_3)
             assert len(response['abortedTransactions']) == 1
-            assert len(response['undoTransactions']) == 1
-            # assert response['undoTransactions'][0]['isStorno']
             assert not response['abortedTransactions'][0]['isUndone']
             assert response['errorMessage'] == "Some critical error happened"
 
-            ids = [transaction['id'] for transaction in response['undoTransactions']]
-            undo_response = (await finalize_prepared_undo_transactions(ids)).data['finalizePreparedUndoTransactions']
+            id = response['printJobId']
+            undo_response = (await revert_print_job(id, payment_method_id=PAYMENT_METHOD_3)).data['revertPrintJob']
             assert undo_response['transactions'][0]['isStorno']
             _check_transactions(con, Money(Decimal(0)), n_prints=6, n_deposits=2, n_donations=2)
 

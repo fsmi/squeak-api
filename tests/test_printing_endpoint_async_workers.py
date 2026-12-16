@@ -30,7 +30,7 @@ from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                UploadId, PreparedUndoTransactionId, PrintJobId)
+                                UploadId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 from tests.utils.print_management import MockPrintManagementClient
@@ -396,9 +396,6 @@ async def print_query(
                     }}
                     errorMessage
                     undoPaymentMethodId
-                    undoTransactions {{
-                        id
-                    }}
                     abortedTransactions {{
                         id
                         isUndone
@@ -449,9 +446,6 @@ async def finalize_print_job(
                     abortedTransactions {{
                         id
                         value
-                    }}
-                    undoTransactions {{
-                        id
                     }}
                     paymentMethodId
                     undoPaymentMethodId
@@ -615,64 +609,20 @@ async def query_own_print_jobs(
         print_management._shutdown()
     return result
 
-async def finalize_prepared_undo_transactions(
-    transaction_ids: List[PreparedUndoTransactionId],
+async def revert_print_job(
+    print_job_id: PrintJobId,
     payment_method_id: Optional[PaymentMethodId] = None,
-    print_job_id: Optional[PrintJobId] = None,
     print_management: Optional[MockPrintManagementClient] = None
 ):
-    transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
-    payment_method_str = f"""paymentMethodId: "{payment_method_id},""" if payment_method_id is not None else ""
-    print_job_str = f"""paymentMethodId: "{print_job_id},""" if print_job_id is not None else ""
+    payment_method_str = f"""paymentMethodId: "{payment_method_id}",""" if payment_method_id is not None else ""
     query = f"""
         mutation {{
-            finalizePreparedUndoTransactions(
-                transactionIds: [{transaction_str}],
-                {payment_method_str}
-                {print_job_str}
-            ) {{
+            revertPrintJob(printJobId: "{print_job_id}", {payment_method_str}) {{
                 ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id
-                        value
-                        netValue
-                        taxes
-                        associatedTag
-                        comment
-                        transactionType
-                        timestamp
-                        isUndone
-                        username
-                        lectures {{
-                            id
-                            displayName
-                            validated
-                            comment
-                            aliases
-                            faculty {{
-                                id
-                                displayName
-                            }}
-                            availableRewards {{
-                                documentType
-                                language
-                            }}
-                        }}
                         isStorno
-                        serialId
-                        user {{
-                            username
-                            displayName
-                        }}
-                        accountingPosition {{
-                            id
-                            name
-                            billingPoints {{
-                                id
-                                timestamp
-                            }}
-                        }}
                     }}
                 }}
                 ... on InvalidIdError {{
@@ -680,6 +630,10 @@ async def finalize_prepared_undo_transactions(
                     msg
                     dataKind
                     invalidId
+                }}
+                ... on PaymentMethodNegativePriceError {{
+                    errorCode
+                    msg
                 }}
                 ... on GeneralError {{
                     errorCode
@@ -724,10 +678,6 @@ class FrontpageGeneratorMock(FrontpageGenerator):
 
 def assert_no_pending_undo(con):
     assert len(unhandled_failed_print_jobs(con)) == 0
-    assert len(get_prepared_undo_statements(con)) == 0
-
-def get_prepared_undo_statements(connection: Connection) -> List[models.PreparedUndoTransactions]:
-    return connection.execute(select(models.PreparedUndoTransactions)).mappings().all()
 
 def unhandled_failed_print_jobs(connection: Connection) -> List[models.PrintJobs]:
     return connection.execute(select(models.t_unhandled_failed_print_jobs)).mappings().all()
@@ -809,7 +759,6 @@ async def test_workers_correct_error_after_failed_job_submit(timeout):
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
-        assert len(get_prepared_undo_statements(con)) == 1
         assert len(unhandled_failed_print_jobs(con)) == 0
 
         id = uuid.UUID(result)
@@ -872,7 +821,6 @@ async def test_workers_invoice_revert(timeout):
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
-        assert len(get_prepared_undo_statements(con)) == 1
         assert len(unhandled_failed_print_jobs(con)) == 0
 
         id = uuid.UUID(result)

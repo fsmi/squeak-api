@@ -28,7 +28,7 @@ from squeak_api.printing.simple import DoNothingPrinter
 from squeak_api.rewards.no_rewards import NoRewards
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                UploadId, PreparedUndoTransactionId, PrintJobId)
+                                UploadId, PrintJobId)
 from tests.utils.config import override_config
 from tests.utils.general import tempdir
 from tests.utils.print_management import MockPrintManagementClient
@@ -360,9 +360,6 @@ async def print_query(
                     }}
                     errorMessage
                     undoPaymentMethodId
-                    undoTransactions {{
-                        id
-                    }}
                     abortedTransactions {{
                         id
                         isUndone
@@ -405,6 +402,7 @@ async def finalize_print_job(
                 ... on TransactionAbortedError {{
                     errorCode
                     msg
+                    printJobId
                     reason {{
                         errorCode
                         msg
@@ -413,9 +411,6 @@ async def finalize_print_job(
                     abortedTransactions {{
                         id
                         value
-                    }}
-                    undoTransactions {{
-                        id
                     }}
                     paymentMethodId
                     undoPaymentMethodId
@@ -579,64 +574,20 @@ async def query_own_print_jobs(
         print_management._shutdown()
     return result
 
-async def finalize_prepared_undo_transactions(
-    transaction_ids: List[PreparedUndoTransactionId],
+async def revert_print_job(
+    print_job_id: PrintJobId,
     payment_method_id: Optional[PaymentMethodId] = None,
-    print_job_id: Optional[PrintJobId] = None,
     print_management: Optional[MockPrintManagementClient] = None
 ):
-    transaction_str = ", ".join(f'"{id}"' for id in transaction_ids)
-    payment_method_str = f"""paymentMethodId: "{payment_method_id},""" if payment_method_id is not None else ""
-    print_job_str = f"""paymentMethodId: "{print_job_id},""" if print_job_id is not None else ""
+    payment_method_str = f"""paymentMethodId: "{payment_method_id}",""" if payment_method_id is not None else ""
     query = f"""
         mutation {{
-            finalizePreparedUndoTransactions(
-                transactionIds: [{transaction_str}],
-                {payment_method_str}
-                {print_job_str}
-            ) {{
+            revertPrintJob(printJobId: "{print_job_id}", {payment_method_str}) {{
                 ... on FinalizePrintJobTransactions {{
                     invoiceReverted
                     transactions {{
                         id
-                        value
-                        netValue
-                        taxes
-                        associatedTag
-                        comment
-                        transactionType
-                        timestamp
-                        isUndone
-                        username
-                        lectures {{
-                            id
-                            displayName
-                            validated
-                            comment
-                            aliases
-                            faculty {{
-                                id
-                                displayName
-                            }}
-                            availableRewards {{
-                                documentType
-                                language
-                            }}
-                        }}
                         isStorno
-                        serialId
-                        user {{
-                            identifier
-                            displayName
-                        }}
-                        accountingPosition {{
-                            id
-                            name
-                            billingPoints {{
-                                id
-                                timestamp
-                            }}
-                        }}
                     }}
                 }}
                 ... on InvalidIdError {{
@@ -644,6 +595,10 @@ async def finalize_prepared_undo_transactions(
                     msg
                     dataKind
                     invalidId
+                }}
+                ... on PaymentMethodNegativePriceError {{
+                    errorCode
+                    msg
                 }}
                 ... on GeneralError {{
                     errorCode
@@ -654,6 +609,7 @@ async def finalize_prepared_undo_transactions(
     """
     print_management = print_management or MockPrintManagementClient()
     result = await schema.execute(query, context_value=_context(print_management))
+    print(result)
     if print_management is None:
         print_management._shutdown()
     return result
@@ -712,6 +668,7 @@ async def test_basic_async_job(print_management: MockPrintManagementClient, time
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
         )
+        print(response)
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
         id = uuid.UUID(result)
@@ -760,7 +717,6 @@ async def test_basic_async_job(print_management: MockPrintManagementClient, time
         assert response.data is not None
 
         assert len(unhandled_failed_print_jobs(con)) == 0
-        assert len(get_prepared_undo_statements(con)) == 0
 
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
@@ -796,18 +752,13 @@ async def test_basic_async_job(print_management: MockPrintManagementClient, time
         assert print_management.has_invoice(id)
         assert id in print_management.printing.job_results
         result = print_management.printing.job_results[id]
-        assert isinstance(result, TransactionAbortedError) and len(result.aborted_transactions) == 1 and len(result.undo_transactions) == 1
-        assert result.aborted_transactions[0].serial_id == result.undo_transactions[0].transaction_id
+        assert isinstance(result, TransactionAbortedError) and len(result.aborted_transactions) == 1
 
         # verify that the subscription actually ended
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
         assert len(unhandled_failed_print_jobs(con)) == 1
-        assert len(get_prepared_undo_statements(con)) == 1
         print_management._shutdown(True)
-
-def get_prepared_undo_statements(connection: Connection) -> List[models.PreparedUndoTransactions]:
-    return connection.execute(select(models.PreparedUndoTransactions)).mappings().all()
 
 def unhandled_failed_print_jobs(connection: Connection) -> List[models.PrintJobs]:
     return connection.execute(select(models.t_unhandled_failed_print_jobs)).mappings().all()
@@ -842,7 +793,6 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         id = uuid.UUID(result)
@@ -859,7 +809,6 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         assert print_management.printing.job_progress[id].state.to_db_str() == fail_state
         assert current_state.data['printJobState']['state'] == fail_state.upper()
 
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         current_state = None
@@ -873,15 +822,14 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
         assert "unresolved, failed print job" in response.data['submitPrintDocumentsJob']['msg']
 
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         error = response.data['finalizePrintDocumentsJob']
-        assert len(error["undoTransactions"]) == 1 and len(error["abortedTransactions"]) == 1
-        put = error["undoTransactions"][0]
+        assert len(error["abortedTransactions"]) == 1
+        id = error["printJobId"]
 
         response = await print_query(
             [DOCUMENT_0], [], Money(Decimal("0.1")), print_frontpage=False, print_management=print_management
@@ -890,9 +838,8 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         assert response.data['submitPrintDocumentsJob']['errorCode'] == "PRINT_JOB_FORBIDDEN"
         assert "unresolved, failed print job" in response.data['submitPrintDocumentsJob']['msg']
 
-        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_management=print_management)).data['finalizePreparedUndoTransactions']
+        undo_response = (await revert_print_job(id, print_management=print_management)).data['revertPrintJob']
         assert len(undo_response['transactions']) == 1
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
@@ -914,7 +861,6 @@ async def test_no_submit_after_failed(print_management: MockPrintManagementClien
         while current_state.data['printJobState']['state'] in ["PROCESSING"]:
             await asyncio.sleep(0.1)
 
-        assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1
         print_management._shutdown(True)
 
@@ -967,19 +913,16 @@ async def test_cancel_print(print_management: MockPrintManagementClient, timeout
         current_state = None
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         error = response.data['finalizePrintDocumentsJob']
-        assert len(error["undoTransactions"]) == 1 and len(error["abortedTransactions"]) == 1
-        put = error["undoTransactions"][0]
+        assert len(error["abortedTransactions"]) == 1
 
-        undo_response = (await finalize_prepared_undo_transactions([put['id']], print_management=print_management)).data['finalizePreparedUndoTransactions']
+        undo_response = (await revert_print_job(error["printJobId"], print_management=print_management)).data['revertPrintJob']
         assert len(undo_response['transactions']) == 1
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
@@ -1003,7 +946,6 @@ async def test_cancel_print(print_management: MockPrintManagementClient, timeout
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 
-        assert len(get_prepared_undo_statements(connection)) == 3
         assert len(unhandled_failed_print_jobs(connection)) == 1
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
         print_management._shutdown(True)
@@ -1060,7 +1002,6 @@ async def test_mark_finished(print_management: MockPrintManagementClient, timeou
         current_state = None
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
-        assert len(get_prepared_undo_statements(connection)) == 1
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         response = await print_query(
@@ -1090,7 +1031,6 @@ async def test_mark_finished(print_management: MockPrintManagementClient, timeou
             await asyncio.sleep(0.1)
         assert current_state.data['printJobState']['state'] == "CANCELLED"
 
-        assert len(get_prepared_undo_statements(connection)) == 2
         assert len(unhandled_failed_print_jobs(connection)) == 1
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
 
@@ -1185,7 +1125,6 @@ async def test_no_invoice_after_partial_undo(print_management: MockPrintManageme
         result = response.data["submitPrintDocumentsJob"]['id']
         assert result is not None
 
-        assert len(get_prepared_undo_statements(connection)) == 2
         assert len(unhandled_failed_print_jobs(connection)) == 0
 
         id = uuid.UUID(result)
@@ -1202,21 +1141,19 @@ async def test_no_invoice_after_partial_undo(print_management: MockPrintManageme
         assert print_management.printing.job_progress[id].state.to_db_str() == "aborted"
         assert current_state.data['printJobState']['state'] == "ABORTED"
 
-        assert len(get_prepared_undo_statements(connection)) == 2
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         current_state = None
         await asyncio.wait_for(task, timeout=print_management.printing.job_polling_time + 2)
         assert len(connection.execute(select(models.t_unhandled_failed_print_jobs)).all()) == 1
 
-        assert len(get_prepared_undo_statements(connection)) == 2
         assert len(unhandled_failed_print_jobs(connection)) == 1
 
         response = await finalize_print_job(id, print_management=print_management)
         assert response.data is not None
         assert response.errors is None
         error = response.data['finalizePrintDocumentsJob']
-        assert len(error["undoTransactions"]) == 2 and len(error["abortedTransactions"]) == 2
+        assert len(error["abortedTransactions"]) == 2
         transaction = error["abortedTransactions"][0]
         assert transaction['value'] == Money(Decimal("0.1")).serialize()
 

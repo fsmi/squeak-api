@@ -26,7 +26,7 @@ import strawberry
 if TYPE_CHECKING:
     # prevent circular import issues as we need those imports only for type checking
     # use strawberry lazy type imports using annotated to resolve those types later on.
-    from squeak_api.accounting import Transaction, PaymentMethodId, PreparedUndoTransaction
+    from squeak_api.accounting import Transaction, PaymentMethodId
 
 
 class ErrorInfo:
@@ -92,9 +92,6 @@ class TransactionAbortedError(Error):
     aborted_transactions: List[Annotated["Transaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
         """The already created, but undone transactions"""
     )
-    undo_transactions: List[Annotated["PreparedUndoTransaction", strawberry.lazy("squeak_api.accounting")]] = gql_field(
-        """The transactions created to undo the previously created ones"""
-    )
     payment_method_id: Annotated["PaymentMethodId", strawberry.lazy("squeak_api.accounting")] = gql_field(
         """The payment method used to pay the original transactions."""
     )
@@ -107,7 +104,6 @@ class TransactionAbortedError(Error):
         self,
         print_job_id: PrintJobId,
         aborted_transactions: List[Transaction],
-        undo_transactions: List[Transaction],
         payment_method_id: PaymentMethodId,
         undo_payment_method_id: PaymentMethodId,
         reason: Optional[Error] = None,
@@ -118,7 +114,6 @@ class TransactionAbortedError(Error):
         self.reason = reason
         self.error_message = error_message
         self.aborted_transactions = aborted_transactions
-        self.undo_transactions = undo_transactions
         self.payment_method_id = payment_method_id
         self.undo_payment_method_id = undo_payment_method_id
 
@@ -127,7 +122,6 @@ class TransactionAbortedError(Error):
                 self.print_job_id,
                 self.print_job_id,
                 self.aborted_transactions,
-                self.undo_transactions,
                 self.payment_method_id,
                 self.undo_payment_method_id,
                 self.reason,

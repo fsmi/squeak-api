@@ -24,7 +24,7 @@ from squeak_api.document import Lecture
 from squeak_api.error import DataKind
 from squeak_api.permission import Permission
 from squeak_api.scalars import (AccountingPositionId, BillingPointId, Cursor,
-                                Money, PaymentMethodId, TransactionId, PreparedUndoTransactionId)
+                                Money, PaymentMethodId, TransactionId)
 from squeak_api.utils.gql_annotations import gql_enum, gql_field, gql_type
 from squeak_api.utils.query import uuid_to_data
 
@@ -391,121 +391,6 @@ class TransactionCursor:
         self.results = results
         self.cursor = cursor
         self.total_available = total_available
-
-@gql_type
-class PreparedUndoTransaction:
-    """
-    A prepared undo transaction recorded for accounting to undo already made transactions.
-    """
-
-    id: PreparedUndoTransactionId
-    """serial transaction id to be undone"""
-    transaction_id: Private[int]
-
-    value: Money = gql_field(
-        """
-        The pre-tax (brutto) value of the transaction. A positive sign
-        represents revenue, a negative sign represents expenditure.
-        """
-    )
-    taxes: int = gql_field(
-        """Taxes for this transaction as tenth percent (e.g. 70 = 7%)."""
-    )
-    transaction_type: TransactionType
-    username: Optional[str] = gql_field(
-        """
-        Username of user who performed the transaction (null if user was not
-        logged in).
-        """
-    )
-    payment_method_id: PaymentMethodId
-    accounting_position_id: AccountingPositionId
-
-    @gql_field(perm=Permission.QUERY_FINANCE_DATA, name="transactionSerialId")
-    def serial_id_gql(self) -> int:
-        """Each transaction has a serial id in ascending order."""
-        return self.transaction_id
-
-    @gql_field(perm=Permission.ACCESS_USER_DATA)
-    async def user(self, info: Info[GQLContext, Any]) -> Optional[UserData]:
-        """
-        User who performed the transaction (null if user was not logged in).
-        """
-        if self.username is not None:
-            return await info.context.user_data.load(self.username)
-        return None
-
-    @gql_field
-    async def accounting_position(
-        self, info: Info[GQLContext, Any]
-    ) -> AccountingPosition:
-        return await info.context.accounting_positions_of_prepared_undo_transactions.load(
-            self.id
-        )
-
-    @gql_field
-    async def payment_method(
-        self, info: Info[GQLContext, Any]
-    ) -> PaymentMethod:
-        return await info.context.payment_methods_of_prepared_undo_transactions.load(
-            self.id
-        )
-
-    def __init__(
-        self,
-        id: PreparedUndoTransactionId,
-        transaction_id: int,
-        value: Money,
-        taxes: int,
-        accounting_position_id: AccountingPositionId,
-        payment_method_id: PaymentMethodId,
-        transaction_type: TransactionType,
-        username: Optional[str],
-    ):
-        assert (
-            isinstance(id, UUID)
-            and isinstance(transaction_id, int)
-            and isinstance(value, Money)
-            and isinstance(taxes, int)
-            and isinstance(transaction_type, TransactionType)
-            and isinstance(accounting_position_id, UUID)
-            and isinstance(payment_method_id, UUID)
-            and (not username or isinstance(username, str))
-        )
-        self.id = id
-        self.transaction_id = transaction_id
-        self.value = value
-        self.taxes = taxes
-        self.transaction_type = transaction_type
-        self.username = username
-        self.accounting_position_id = accounting_position_id
-        self.payment_method_id = payment_method_id
-
-    @staticmethod
-    def from_db(row: Any) -> PreparedUndoTransaction:
-        return PreparedUndoTransaction(
-            PreparedUndoTransactionId(row.id),
-            row.transaction_id,
-            Money.from_db(row.value),
-            row.taxes,
-            row.accounting_position_id,
-            row.payment_method_id,
-            TransactionType.from_db_str(row.transaction_type),
-            row.username,
-        )
-
-    @staticmethod
-    def from_model(model: models.PreparedUndoTransactions) -> PreparedUndoTransaction:
-        return PreparedUndoTransaction(
-            model.prepared_undo_transaction_id,
-            model.transaction_id,
-            Money.from_db(model.value),
-            model.taxes,
-            AccountingPositionId(model.accounting_position_id),
-            PaymentMethodId(model.payment_method_id),
-            TransactionType.from_db_str(str(model.transaction_type.value)),
-            model.username,
-        )
 
 @gql_type
 class FinalizePrintJobTransactions:

@@ -45,7 +45,7 @@ def main():
         signal.signal(sig, lambda: stop.set())
     server = RpcServer()
     listener = server.serve(service, str(SOCKET_PATH), authkey(), stop)
-    logging.info(f"listenting on {str(SOCKET_PATH)} (pid {os.getpid()})")
+    logging.info(f"listenting on {str(SOCKET_PATH)} (pid {os.getpid()})")    
     try:
         while not stop.wait(1.0):
             if args.watch_pid and not _alive(args.watch_pid):

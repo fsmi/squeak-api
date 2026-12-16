@@ -26,8 +26,6 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_faculty_of_lecture, load_lectures_of_deposit,
                       load_lectures_of_document, load_lectures_of_order,
                       load_user_data_from_username, load_texts_of_information_banner,
-                      load_accounting_positions_of_prepared_undo_transactions,
-                      load_payment_methods_of_prepared_undo_transactions,
                       load_documents_of_print_job, load_transactions_of_print_job,
                       load_num_pages_of_print_job, load_user_of_order)
 from .order import Deposit
@@ -69,8 +67,6 @@ class GQLContext:
     ]
     user_data: DataLoader[str, UserData]
     texts_of_information_banner: DataLoader[InformationBannerId, List[InformationBannerText]]
-    payment_methods_of_prepared_undo_transactions: DataLoader[int, PaymentMethod]
-    accounting_positions_of_prepared_undo_transactions: DataLoader[int, AccountingPosition]
     documents_of_print_job: DataLoader[PrintJobId, List[Document]]
     transactions_of_print_job: DataLoader[PrintJobId, List[Transaction]]
     num_pages_of_print_job: DataLoader[PrintJobId, int]
@@ -101,8 +97,6 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
     )
     user_data = DataLoader(load_fn=load_user_data_from_username)
     texts_of_information_banner = DataLoader(load_fn=load_texts_of_information_banner)
-    payment_methods_of_prepared_undo_transactions = DataLoader(load_fn=load_payment_methods_of_prepared_undo_transactions)
-    accounting_positions_of_prepared_undo_transactions = DataLoader(load_fn=load_accounting_positions_of_prepared_undo_transactions)
     documents_of_print_job = DataLoader(load_fn=load_documents_of_print_job)
     transactions_of_print_job = DataLoader(load_fn=load_transactions_of_print_job)
     num_pages_of_print_job = DataLoader(load_fn=load_num_pages_of_print_job)
@@ -156,8 +150,6 @@ def create_context(actor: Actor, request: Request, print_management: Optional[Pr
         billing_points_of_accounting_position,
         user_data,
         texts_of_information_banner,
-        payment_methods_of_prepared_undo_transactions,
-        accounting_positions_of_prepared_undo_transactions,
         documents_of_print_job,
         transactions_of_print_job,
         num_pages_of_print_job,

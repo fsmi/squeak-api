@@ -35,7 +35,7 @@ from .permission import Permission
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, FacultyId, InformationBannerId, LectureId, Money,
                       OrderId, PaymentMethodId, PrinterId, RequestId,
-                      TransactionId, Upload, UploadId, PrintJobId, PreparedUndoTransactionId, 
+                      TransactionId, Upload, UploadId, PrintJobId, 
                       AuthProviderId, UserId)
 from .utils.gql_annotations import gql_mutation, gql_type
 
@@ -233,9 +233,9 @@ MarkPrintJobFinishedResult: Any = Annotated[
     Union[None, *transactions.mark_print_finished_errors],
     strawberry.union("MarkPrintJobFinishedResult"),
 ]
-FinalizePrintJobTransactionsResult: Any = Annotated[
-    Union[FinalizePrintJobTransactions, *transactions.finalize_prepared_undo_transaction_errors],
-    strawberry.union("FinalizePrintJobTransactionsResult"),
+RevertPrintJobTransactionsResult: Any = Annotated[
+    Union[FinalizePrintJobTransactions, *transactions.revert_print_errors],
+    strawberry.union("RevertPrintJobTransactionsResult"),
 ]
 PreparePrintResult: Any = Annotated[
     Union[DocumentIdList, *transactions.prepare_print_errors],
@@ -1207,32 +1207,12 @@ class Mutation:
         """
         return transactions.mark_print_documents_job_as_finished(info.context, print_job_id)
 
-    @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.finalize_prepared_undo_transactions)
-    def finalize_prepared_undo_transactions(
-        info: Info[GQLContext, Any],
-        transaction_ids: List[PreparedUndoTransactionId],
-        payment_method_id: Optional[PaymentMethodId] = None,
-        print_job_id: Optional[PrintJobId] = None
-    ) -> FinalizePrintJobTransactionsResult:
-        """
-        Attempts to finalize prepared undo transactions, that is actually undo the transactions.
-        If a print_job_id is supplied, there is also an attempt to revert the actual invoice created during prior printing.
-        This may however fail. In this case (or if no print job was specified), a new invoice will be created to correct the transactions.
-        """
-        result = transactions.finalize_prepared_undo_transactions(
-            info.context,
-            transaction_ids,
-            payment_method_id,
-            print_job_id
-        )
-        return result
-
     @gql_mutation(perm=Permission.PRINT_DOCUMENTS, impl=transactions.revert_print)
     def revert_print_job(
         info: Info[GQLContext, Any],
         print_job_id: PrintJobId,
         payment_method_id: Optional[PaymentMethodId] = None,
-    ) -> FinalizePrintJobTransactionsResult:
+    ) -> RevertPrintJobTransactionsResult:
         """
         Attempts to revert a previously made print_job.
         This may however fail. In this case, a new invoice will be created to correct the transactions.

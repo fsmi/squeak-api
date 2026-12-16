@@ -25,7 +25,7 @@ from .order import Deposit
 from .information_banner import InformationBannerText
 from .scalars import (AccountingPositionId, BillingPointId, DepositId,
                       DocumentId, ExaminerId, LectureId, OrderId, RequestId,
-                      UploadId, InformationBannerId, PreparedUndoTransactionId,
+                      UploadId, InformationBannerId,
                       PrintJobId, UserId)
 from .utils.general import none_if_empty
 
@@ -414,46 +414,6 @@ async def load_accounting_position_of_transaction(
         mapping = {}
         for row in result:
             mapping[row.transaction_id] = AccountingPosition.from_db(row)
-
-    return [mapping[id] for id in keys]
-
-async def load_accounting_positions_of_prepared_undo_transactions(
-    keys: List[PreparedUndoTransactionId],
-) -> List[AccountingPosition]:
-    with database.connect() as connection:
-        stmt = (
-            select(
-                models.PreparedUndoTransactions.prepared_undo_transaction_id,
-                models.AccountingPositions
-            )
-            .join(models.PreparedUndoTransactions.accounting_position)
-            .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(keys))
-        )
-        result = connection.execute(stmt)
-
-        mapping = {}
-        for row in result:
-            mapping[row.transaction_id] = AccountingPosition.from_db(row)
-
-    return [mapping[id] for id in keys]
-
-async def load_payment_methods_of_prepared_undo_transactions(
-    keys: List[PreparedUndoTransactionId],
-) -> List[PaymentMethod]:
-    with database.connect() as connection:
-        stmt = (
-            select(
-                models.PreparedUndoTransactions.prepared_undo_transaction_id,
-                models.PaymentMethods
-            )
-            .join(models.PreparedUndoTransactions.payment_method)
-            .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(keys))
-        )
-        result = connection.execute(stmt)
-
-        mapping = {}
-        for row in result:
-            mapping[row.transaction_id] = PaymentMethod.from_db(row)
 
     return [mapping[id] for id in keys]
 

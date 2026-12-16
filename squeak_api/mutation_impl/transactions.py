@@ -38,7 +38,7 @@ from squeak_api.order import (Deposit, DepositInput, DepositUpdateInput,
                               ReturnDepositInput, UploadState)
 from squeak_api.scalars import (AccountingPositionId, DepositId, DocumentId,
                                 LectureId, Money, PaymentMethodId, PrinterId,
-                                TransactionId, UploadId, PrintJobId, PreparedUndoTransactionId, UserId)
+                                TransactionId, UploadId, PrintJobId, UserId)
 from squeak_api.utils.general import new_tmp_path
 from squeak_api.query_impl.id_queries import transactions_by_id
 
@@ -56,7 +56,7 @@ prepare_print_errors = (InvalidIdError,GeneralError)
 cancel_print_errors = (InvalidIdError, GeneralError)
 finalize_print_errors = (InvalidIdError, TransactionAbortedError, GeneralError)
 mark_print_finished_errors = (InvalidIdError, GeneralError)
-finalize_prepared_undo_transaction_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
+revert_print_errors = (InvalidIdError, PaymentMethodNegativePriceError, GeneralError)
 print_errors = (InvalidIdError, StringTooLargeError, PriceError, PaymentMethodNegativePriceError, TransactionAbortedError, GeneralError)
 
 def _get_associated_lectures(
@@ -1178,73 +1178,6 @@ def mark_print_documents_job_as_finished(
     print_job_id: PrintJobId
 ) -> None | InvalidIdError | GeneralError:
     return context.print_management.mark_as_finished(print_job_id)
-
-@possible_errors(
-    error_codes=[
-        "INVALID_ID", 
-        "PRINT_JOB_ALREADY_FINISHED", 
-        "DOUBLE_UNDO", 
-        "UNDO_TRANSACTION_FAILED",
-        "PAYMENT_METHOD_NEGATIVE_PRICE",
-    ]
-)
-def finalize_prepared_undo_transactions(
-    context: GQLContext,
-    transaction_ids: List[PreparedUndoTransactionId],
-    payment_method_id: Optional[PaymentMethodId],
-    print_job_id: Optional[PrintJobId]
-) -> FinalizePrintJobTransactions | PaymentMethodNegativePriceError | InvalidIdError | GeneralError:
-    with database.connect() as connection:
-        new_invoice = False
-        try:
-            ids = operations.get_accounting_positions_of_prepared_undo_transactions(connection, transaction_ids)
-            if len(set(ids)) != 1:
-                return GeneralError("MIXED_ACCOUNTING_POSITIONS_IN_UNDO")
-            accounting_position_id = ids[0]
-            if payment_method_id is None:
-                ids = operations.get_payment_methods_of_prepared_undo_transactions(connection, transaction_ids)
-                if len(set(ids)) != 1:
-                    return GeneralError("MIXED_PAYMENT_METHODS_IN_UNDO")
-                payment_method_id = ids[0]
-
-
-            filtered_ids = operations.filter_unresolved_prepared_undo_statements(connection, transaction_ids)
-            if len(transaction_ids) == len(filtered_ids):
-                # all given ids are of unresolved prepared statements
-                # so we can try to revert the invoice
-                invoice = context.print_management.get_invoice(print_job_id)
-
-            if invoice is not None:
-                invoice.revert()
-                invoice = None
-            else:
-                # create a new undo-invoice
-                invoice = cfg.accounting.cash_register.create_invoice(accounting_position_id, payment_method_id)
-                new_invoice = True
-                _check_payment_method_can_payout(connection, payment_method_id)
-
-            stmt = (
-                select(models.PreparedUndoTransactions.prepared_undo_transaction_id, models.Transactions.undo_data)
-                .select_from(models.Transactions)
-                .join(models.PreparedUndoTransactions.transaction)
-                .where(models.PreparedUndoTransactions.prepared_undo_transaction_id.in_(filtered_ids))
-            )
-            rows = connection.execute(stmt).all()
-            undo_data_mapping = { row.prepared_undo_transaction_id: row.undo_data for row in rows }
-            undone_transactions = []
-            for transaction_id in transaction_ids:
-                transaction = operations.finalize_undo_transaction(connection, transaction_id, undo_data_mapping[transaction_id], payment_method_id, invoice)
-                undone_transactions.append(transaction)
-            connection.commit()
-            if new_invoice:
-                invoice.commit()
-            return FinalizePrintJobTransactions(undone_transactions, not new_invoice)
-        except Exception as e:
-            logging.error(e)
-            connection.rollback()
-            if new_invoice:
-                invoice.revert()
-            return map_error(e, print_errors)
 
 @possible_errors(
     error_codes=[
