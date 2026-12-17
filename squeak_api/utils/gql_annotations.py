@@ -38,7 +38,7 @@ class APIPermission(BasePermission):
     def has_permission(
         self, source: Any, info: Info[GQLContext, Any], **kwargs: Any
     ) -> bool:
-        return info.context.actor.has_permissions(self.perm)
+        return info.context.has_permissions(self.perm)
 
 
 def gql_type[T: type](

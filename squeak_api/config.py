@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module, resources
-from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast, TypedDict
+from typing import Any, Dict, Iterable, List, Optional, Set, Union, cast, TypedDict, Tuple
 import json
 import ipaddress
 import re
@@ -141,7 +141,7 @@ class Config:
             the default configuration values
         :param filenames: file or list of files to load user configuration from
         """
-        cfg = ConfigParser()
+        cfg = ConfigParser(delimiters=("=",),)
         with resources.files(import_name).joinpath(
             # for some reason, old mypy versions (wrongly) report an error here
             "defaults.cfg"  # type: ignore[arg-type]
@@ -816,6 +816,7 @@ class AuthProviderConfig(TypedDict):
 class AuthConfig:
     providers: Dict[str, AuthProviderConfig]
     default_permissions: Set[Permission]
+    ip_based_permissions: List[Tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, Set[Permission]]]
     subsections: Dict[str, Dict[str, Any]]
 
     def __init__(
@@ -823,11 +824,13 @@ class AuthConfig:
         *,
         providers: Dict[str, AuthProvider],
         default_permissions: Iterable[Permission],
+        ip_based_permissions: List[Tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, Set[Permission]]],
         subsections: Dict[str, Dict[str, Any]] = dict()
     ):
         self.providers = providers
         self.default_permissions = set(default_permissions)
         self.subsections = subsections
+        self.ip_based_permissions = ip_based_permissions
 
     def permissions_for_group(self, group: str, provider: str) -> Set[Permission]:
         return self.providers[provider]['mapping'][group] if group in self.providers[provider]['mapping'] else set()
@@ -837,8 +840,21 @@ class AuthConfig:
         s = get_config_sections("auth", cfg)
         provider_pattern = re.compile(r"provider::\w*$")
         providers: Dict[str, AuthProviderConfig] = {}
+        ip_permissions = []
         for key, section in s.items():
-            if provider_pattern.match(key) is not None:
+            if key == "ip_permissions":
+                print(f"{s!r}")
+                for subnet, perms in (s[f"{key}"] or {}).items():
+                    permissions = set(
+                        str_to_enum_list(
+                            perms, Permission,
+                            error_msg=f"[auth::{key}::mapping] every line must be "
+                            "formatted as follows: some-group = "
+                            '["QUERY_DOCUMENTS", "QUERY_PRICE", ...]',
+                        )
+                    )
+                    ip_permissions.append((ipaddress.ip_network(subnet, strict=False), permissions))
+            elif provider_pattern.match(key) is not None:
                 check_value_non_empty(section["role"], f"auth::{key}", "role")
                 role = UserRoles.from_str(section["role"])
                 name = key[10:]
@@ -872,6 +888,7 @@ class AuthConfig:
         return AuthConfig(
             providers=providers,
             default_permissions=default_permissions,
+            ip_based_permissions=ip_permissions
         )
 
 

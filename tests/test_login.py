@@ -228,7 +228,7 @@ def test_authorized_query():
             headers={"authorization": "bearer " + token},
             assert_no_errors=False
         )
-
+        print(result)
         # The response is supposed to be empty (but not None) because no
         # lectures were added to the test database.
         assert result.data["documents"]["results"] == []
@@ -518,3 +518,78 @@ def test_login_creates_and_updates_user_data():
         second_login = get_last_login(user.identifier)
         # assert that timestamp was updated
         assert second_login > first_login
+
+def test_ip_based_permissions():
+    context = context_with_permissions([], provider="test")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data["documents"]["results"] == []
+    assert result.errors == None
+
+    context = context_with_permissions([], provider="test", ip="127.0.0.2")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context,
+    )
+    assert result.data is None
+    assert (
+        "Access denied. Required permission: QUERY_DOCUMENTS"
+        in result.errors[0].message
+    )
+
+    context = context_with_permissions([], provider="test")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context,
+    )
+    assert result.data["documents"]["results"] == []
+    assert result.errors == None
+
+
+    context = context_with_permissions([], provider="test", ip="127.0.1.195")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data["documents"]["results"] == []
+    assert result.errors == None
+
+    context = context_with_permissions([], provider="test", ip="::2")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data is None
+    assert (
+        "Access denied. Required permission: QUERY_DOCUMENTS"
+        in result.errors[0].message
+    )
+
+    context = context_with_permissions([], provider="test", ip="::1")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data["documents"]["results"] == []
+    assert result.errors == None
+
+    context = context_with_permissions([], provider="test", ip="::1:ef")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data["documents"]["results"] == []
+    assert result.errors == None
+
+    context = context_with_permissions([], provider="test", ip="2a00:1398:5:fc0f:921b:eff:fefe:826e")
+    result = schema.execute_sync(
+        DOCUMENTS_QUERY,
+        context_value=context
+    )
+    assert result.data is None
+    assert (
+        "Access denied. Required permission: QUERY_DOCUMENTS"
+        in result.errors[0].message
+    )

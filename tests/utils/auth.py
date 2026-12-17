@@ -13,7 +13,8 @@ def context_with_permissions(
     permissions: Union[Iterable[Permission], Permission],
     user: Optional[User] = None,
     print_management: Optional[MockPrintManagementClient | MagicMock] = None,
-    provider: Optional[str] = None
+    provider: Optional[str] = None,
+    ip: str = "127.0.0.1"
 ) -> GQLContext:
     permission_set: set[Permission]
     if isinstance(permissions, Permission):
@@ -27,7 +28,7 @@ def context_with_permissions(
             return permission_set
         
     mock_request = SimpleNamespace(
-        client=SimpleNamespace(host="127.0.0.1"),
+        client=SimpleNamespace(host=ip),
         headers={},
         app=SimpleNamespace(
             state=SimpleNamespace(

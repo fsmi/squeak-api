@@ -1,6 +1,7 @@
 from dataclasses import dataclass
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union, Iterable
 
+import ipaddress
 import jwt
 from jwt.exceptions import PyJWTError  # type: ignore[import]
 from starlette.requests import Request
@@ -30,6 +31,7 @@ from .loaders import (calculate_num_documents_and_pages_of_order,
                       load_num_pages_of_print_job, load_user_of_order,
                       load_payment_method_of_transaction)
 from .order import Deposit
+from .permission import Permission
 from .scalars import (AccountingPositionId, DepositId, DocumentId, LectureId,
                       OrderId, RequestId, UploadId, InformationBannerId, PrintJobId, UserId)
 from typing import TYPE_CHECKING
@@ -74,6 +76,23 @@ class GQLContext:
     num_pages_of_print_job: DataLoader[PrintJobId, int]
     order_user: DataLoader[OrderId, Optional[UserId]]
 
+    def has_permissions(
+        self,
+        permissions: Union[Iterable[Permission], Permission],
+    ) -> bool:
+        try:
+            ip = ipaddress.ip_address(self.request.client.host)
+            if isinstance(permissions, Permission):
+                _permissions = {permissions}
+            else:
+                _permissions = set(permissions)
+            for (net, perms) in cfg.auth.ip_based_permissions:
+                if ip in net and ip.version == net.version:
+                    if _permissions.issubset(perms):
+                        return True
+        except ValueError:
+            pass
+        return self.actor.has_permissions(permissions)
 
 def create_context(actor: Actor, request: Request, print_management: Optional[PrintManagementClient] = None) -> GQLContext:
     print_management = print_management or request.app.state.print_management
