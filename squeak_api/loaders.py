@@ -282,7 +282,10 @@ async def load_documents_of_order(keys: List[OrderId]) -> List[List[Document]]:
                 func.array_agg(documents.c.document_id),
                 func.array_agg(documents.c.exam_date),
                 func.array_agg(documents.c.semester),
-                func.array_agg(documents.c.languages),
+                # json_agg is needed, because languages stores arrays
+                # of different lengths, which array_agg cannot handle
+                # json arrays are automatically decoded to list[list[str]] by psycopg
+                func.json_agg(documents.c.languages),
                 func.array_agg(documents.c.public_comment),
                 func.array_agg(documents.c.internal_comment),
                 func.array_agg(documents.c.document_type),
@@ -518,7 +521,10 @@ async def load_documents_of_print_job(
                 func.array_agg(documents.c.document_id),
                 func.array_agg(documents.c.exam_date),
                 func.array_agg(documents.c.semester),
-                func.array_agg(documents.c.languages),
+                # json_agg is needed, because languages stores arrays
+                # of different lengths, which array_agg cannot handle
+                # json arrays are automatically decoded to list[list[str]] by psycopg
+                func.json_agg(documents.c.languages),
                 func.array_agg(documents.c.public_comment),
                 func.array_agg(documents.c.internal_comment),
                 func.array_agg(documents.c.document_type),
