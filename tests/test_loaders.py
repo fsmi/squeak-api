@@ -115,6 +115,7 @@ def setup_data():
                 create_document(DOCUMENT_0, num_pages=3),
                 create_document(
                     DOCUMENT_1,
+                    languages=["de", "en"],
                     internal_comment="not published",
                     published_on=None,
                     num_pages=1,
